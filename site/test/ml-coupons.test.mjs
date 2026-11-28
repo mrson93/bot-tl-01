@@ -72,5 +72,5 @@ test('site: cupom encerrado vence agora e aparece apagado como "Encerrado"',asyn
   const html=couponCard({source:'Mercado Livre',title:'20% OFF em LIQUIDA',ended:true});
   assert.match(html,/coupon-ended/);
   assert.match(html,/<small>Encerrado<\/small>/);
-  assert.doesNotMatch(html,/Ativar voucher/);
+  assert.doesNotMatch(html,/Ativar cupom/);
 });

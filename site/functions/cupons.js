@@ -67,8 +67,9 @@ export function couponCard(coupon) {
     :`<strong class="coupon-code coupon-title">${html(primary)}</strong>`;
   const origin=coupon.external
     ?`<p class="coupon-origin">Fonte complementar: <a href="${html(coupon.origin)}" target="_blank" rel="noopener noreferrer nofollow">CupomDesconto</a> · confirme o código no carrinho.</p>`:'';
+  // Cupom de ativar (sem código): diz o passo a passo.
   const voucherAction=!hasCode
-    ?`<div class="coupon-actions coupon-actions-single"><a class="buy" href="${html(href)}" target="_blank" rel="nofollow sponsored noopener">Ativar voucher ↗</a></div>`:'';
+    ?`<p class="coupon-hint">Não precisa de código: toque em Ativar cupom, entre na sua conta, toque em Aplicar neste cupom e compre normalmente — o desconto entra sozinho.</p><div class="coupon-actions coupon-actions-single"><a class="buy" href="${html(href)}" target="_blank" rel="nofollow sponsored noopener">✅ Ativar cupom ↗</a></div>`:'';
   return `<article class="coupon-card"><div class="coupon-card-head"><span>${html(coupon.source)}</span><small>${html(validity)}</small></div>${primaryAction}${coupon.condition?`<p>${html(coupon.condition)}</p>`:'<p>Confira as condições no aplicativo antes de finalizar.</p>'}${origin}${voucherAction}${datas}</article>`;
 }
 

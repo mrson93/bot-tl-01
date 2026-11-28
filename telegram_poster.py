@@ -649,8 +649,15 @@ def texto_cupom(cupom: dict, html_ok: bool = True) -> str:
         linhas.append(f"🏷 <b>{esc(titulo)}</b>" if html_ok else f"🏷 {titulo}")
     linhas += [esc(l) for l in linhas_do_cupom(cupom)]
     linhas.append("")
-    linhas.append("👉 Copie o código e use no carrinho." if codigo
-                  else "👉 Ative o cupom na página da loja e compre logado.")
+    if codigo:
+        linhas.append("👉 Copie o código e use no carrinho.")
+    else:
+        # Cupom de ativar (Mercado Livre): não tem código para digitar.
+        botao = "Ativar cupom" if html_ok else "o link abaixo"
+        linhas += ["✅ Não precisa de código:",
+                   f"1️⃣ Toque em {botao} e entre na sua conta",
+                   "2️⃣ Na página de cupons, toque em Aplicar neste cupom",
+                   "3️⃣ Compre normalmente: o desconto entra sozinho no carrinho"]
     return "\n".join(linhas)
 
 
@@ -662,7 +669,7 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     # Com código: "Copiar código" (copia com um toque) e "Ativar na loja".
     botoes = ([[{"text": "📋 Copiar código", "copy_text": {"text": codigo}}],
                [{"text": "🛒 Ativar na loja", "url": link_afiliado}]] if codigo
-              else [[{"text": "🎟 Ativar cupom", "url": link_afiliado}]])
+              else [[{"text": "✅ Ativar cupom", "url": link_afiliado}]])
     dados = {
         "chat_id": canal_cupons(), "text": texto, "disable_web_page_preview": True,
         "parse_mode": "HTML", "reply_markup": {"inline_keyboard": botoes},

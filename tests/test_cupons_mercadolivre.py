@@ -140,10 +140,12 @@ class CanalDeCuponsTest(unittest.TestCase):
 
     def test_voucher_sem_codigo_tem_so_o_botao_de_ativar(self):
         _, corpo = self._postar({"fonte": "Mercado Livre", "codigo": "", "titulo": "20% OFF em LIQUIDA"})
-        self.assertEqual([[{"text": "🎟 Ativar cupom", "url": "https://s.shopee.com.br/x"}]],
+        self.assertEqual([[{"text": "✅ Ativar cupom", "url": "https://s.shopee.com.br/x"}]],
                          corpo["reply_markup"]["inline_keyboard"])
         self.assertIn("🎟 <b>CUPOM DISPONÍVEL · MERCADO LIVRE</b>", corpo["text"])
         self.assertIn("🏷 <b>20% OFF em LIQUIDA</b>", corpo["text"])
+        self.assertIn("✅ Não precisa de código:", corpo["text"])
+        self.assertIn("2️⃣ Na página de cupons, toque em Aplicar neste cupom", corpo["text"])
 
     def test_convite_diario_no_canal_de_ofertas(self):
         treze = datetime(2026, 11, 27, 13, 5, tzinfo=main.FUSO_BRASILIA)
