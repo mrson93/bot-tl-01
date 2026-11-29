@@ -218,7 +218,7 @@ class CuponsNasRedesTest(unittest.TestCase):
         self.assertEqual("🎟 CUPOM DISPONÍVEL · SHOPEE\n\n🔑 Código: BLACK20\n💸 15% OFF\n🔝 Desconto máximo R$ 60\n\n"
                          "👉 Copie o código e use no carrinho.", texto)
 
-    def test_cupons_do_radar_vao_so_para_as_redes_com_teto_por_dia(self):
+    def test_cupons_do_radar_vao_so_para_as_redes_bluesky_sem_teto(self):
         agora = int(time.time())
         resposta = Mock(status_code=200)
         resposta.json.return_value = {"coupons": [
@@ -232,18 +232,69 @@ class CuponsNasRedesTest(unittest.TestCase):
         self.assertEqual(["radar_shopee_BLACK20"], [c["id"] for c in radar])
         self.assertEqual("https://canaltabarato.com.br/cupom/radar_shopee_BLACK20", radar[0]["destino"])
         telegram, bluesky = Mock(NOME="Telegram", TRACKING_ID=""), Mock(NOME="Bluesky", TRACKING_ID="")
-        outros = [dict(radar[0], id=f"radar_shopee_X{i}", codigo=f"X{i}") for i in range(3)]
+        x, face = Mock(NOME="X", TRACKING_ID="x"), Mock(NOME="Facebook", TRACKING_ID="")
+        outros = [dict(radar[0], id=f"radar_shopee_X{i}", codigo=f"X{i}") for i in range(9)]
         with patch.object(main.config, "CUPOM_ALERTA_SEPARADO", True), \
              patch.object(main.config, "CUPOM_ALERTAS_POR_RODADA", 1), \
+             patch.object(main.config, "CUPOM_BLUESKY_POR_RODADA", 3), \
              patch.object(main.config, "CUPOM_REDES_POR_DIA", 2), \
+             patch.object(main.config, "CUPOM_REDES_RESUMO", {"X", "Facebook"}), \
              patch.object(main.site_publisher, "esta_configurado", return_value=True), \
              patch.object(main.site_publisher, "publicar_cupom") as site, \
-             patch.object(main, "canais_ativos", return_value=[telegram, bluesky]):
+             patch.object(main, "canais_ativos", return_value=[telegram, bluesky, x, face]):
+            main.publicar_cupons(radar + outros)
+            self.assertEqual(3, bluesky.postar_cupom.call_count)   # até 3 por rodada
             for _ in range(4):
                 main.publicar_cupons(radar + outros)
         telegram.postar_cupom.assert_not_called()      # o Worker já postou no canal de cupons
         site.assert_not_called()                       # e no site
-        self.assertEqual(2, bluesky.postar_cupom.call_count)   # teto do dia nas redes
+        self.assertEqual(10, bluesky.postar_cupom.call_count)  # Bluesky sem teto por dia
+        x.postar_cupom.assert_not_called()             # X e Facebook vão no resumo
+        face.postar_cupom.assert_not_called()
+
+    def test_resumo_de_cupons_no_x_e_facebook_nas_horas_marcadas(self):
+        for i in range(7):
+            store.salvar_cupom({"id": f"radar_shopee_C{i}", "fonte": "Shopee", "codigo": f"C{i}",
+                                "condicao": "R$ 20 OFF", "destino": "https://canaltabarato.com.br/cupom/x"})
+        x = Mock(NOME="X")
+        store.registrar_entrega_cupom("radar_shopee_C0", "X", True)   # já saiu antes
+        meio_dia = main.datetime(2026, 11, 30, 12, 5, tzinfo=main.FUSO_BRASILIA)
+        with patch.object(main.config, "CUPOM_RESUMO_HORAS", [12, 20]), \
+             patch.object(main.config, "CUPOM_RESUMO_MAX_ITENS", 5), \
+             patch.object(main.config, "CUPOM_REDES_RESUMO", {"X", "Facebook"}), \
+             patch.object(main.site_publisher, "_api_path", side_effect=lambda c: "https://canaltabarato.com.br" + c), \
+             patch.object(main, "canais_ativos", return_value=[x, Mock(NOME="Bluesky")]):
+            self.assertEqual(0, main.enviar_resumo_cupons_redes(meio_dia.replace(hour=13)))
+            self.assertEqual(1, main.enviar_resumo_cupons_redes(meio_dia))
+            self.assertEqual(0, main.enviar_resumo_cupons_redes(meio_dia))       # uma vez na hora
+            self.assertEqual(0, main.enviar_resumo_cupons_redes(meio_dia.replace(hour=20)))  # nada novo
+        cupons, link, chave = x.postar_resumo_cupons.call_args.args
+        self.assertEqual(5, len(cupons))
+        self.assertNotIn("radar_shopee_C0", [c["id"] for c in cupons])
+        self.assertEqual(("https://canaltabarato.com.br/cupons", "2026-11-30-12"), (link, chave))
+        self.assertFalse(any(store.cupom_pendente(f"radar_shopee_C{i}", "X") for i in range(7)))
+
+    def test_resumo_no_x_cabe_em_280_e_no_facebook_vai_inteiro(self):
+        import buffer_x, facebook
+        cupons = [{"id": f"c{i}", "fonte": "Mercado Livre", "titulo": f"R$ {i}00 OFF em Smartphones e Celulares",
+                   "codigo": "", "condicao": "Compra mínima R$ 1.999 · Limite de R$ 300"} for i in range(1, 6)]
+        cupons.append({"id": "s", "fonte": "Shopee", "titulo": "SHOPEE20", "codigo": "SHOPEE20", "condicao": "R$ 20 OFF"})
+        with patch.object(buffer_x, "esta_configurada", return_value=True), \
+             patch.object(buffer_x, "_chave", return_value="k"), patch.object(buffer_x, "_canal", return_value="c"), \
+             patch.object(buffer_x.buffer_api, "publicar_confirmado", side_effect=lambda oid, nome, criar, **k: criar()) as conf, \
+             patch.object(buffer_x.buffer_api, "publicar_no_canal") as no_canal:
+            buffer_x.postar_resumo_cupons(cupons, "https://canaltabarato.com.br/cupons", "2026-11-30-12")
+        texto = no_canal.call_args.args[0]
+        self.assertLessEqual(buffer_x._comprimento_x(texto), 280)
+        self.assertTrue(texto.startswith("🎟 CUPONS DO MOMENTO\n• Mercado Livre: R$ 100 OFF em Smartphones e Celulares (mín. R$ 1.999)"))
+        self.assertTrue(texto.endswith("https://canaltabarato.com.br/cupons"))
+        self.assertEqual("https://canaltabarato.com.br/img/cupom-mercadolivre.jpg", no_canal.call_args.args[2])
+        self.assertEqual("resumo_cupons_2026-11-30-12", conf.call_args.args[0])
+        with patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
+             patch.object(facebook.buffer_facebook, "publicar_confirmado", side_effect=lambda oid, nome, criar: criar()), \
+             patch.object(facebook.buffer_facebook, "publicar") as publicar:
+            facebook.postar_resumo_cupons(cupons, "https://canaltabarato.com.br/cupons", "2026-11-30-12")
+        self.assertIn("• Shopee: R$ 20 OFF · código SHOPEE20", publicar.call_args.args[0])
 
     def test_x_e_facebook_recebem_o_cupom_em_texto(self):
         import buffer_x, facebook

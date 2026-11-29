@@ -235,3 +235,16 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
                                             lambda: buffer_facebook.publicar(texto, None, fmt.imagem_cupom(cupom.get("fonte"))))
         return
     _publicar("feed", {"message": texto, "link": link_afiliado, "published": "true"})
+
+
+def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str) -> None:
+    """Vários cupons num post só na página das ofertas."""
+    import telegram_poster as fmt
+    link = seguranca.validar_url_https_publica(link, "Página de cupons")
+    cabeca, linhas, rodape = fmt.texto_resumo_redes(cupons, link)
+    texto = "\n".join([cabeca, "", *linhas, "", rodape])
+    if buffer_facebook.esta_configurado():
+        buffer_facebook.publicar_confirmado(f"resumo_cupons_{chave_resumo}", NOME,
+                                            lambda: buffer_facebook.publicar(texto, None, fmt.imagem_resumo_cupons(cupons)))
+        return
+    _publicar("feed", {"message": texto, "link": link, "published": "true"})

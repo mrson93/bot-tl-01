@@ -445,6 +445,11 @@ BLACK_FRIDAY_MAX_PERCENTUAL = max(0.0, min(100.0, _float("BLACK_FRIDAY_MAX_PERCE
 # copiados, vencidos ou sem destino verificavel.
 CUPOM_ALERTA_SEPARADO = _bool("CUPOM_ALERTA_SEPARADO", True)
 CUPOM_ALERTAS_POR_RODADA = max(0, _int("CUPOM_ALERTAS_POR_RODADA", 1))
+# Bluesky: todo cupom novo, sem teto por dia, até N por rodada.
+CUPOM_BLUESKY_POR_RODADA = max(0, _int("CUPOM_BLUESKY_POR_RODADA", 3))
+# Redes que recebem os cupons juntos num post só (nas CUPOM_RESUMO_HORAS),
+# em vez de um post por cupom: poupa a cota do Buffer.
+CUPOM_REDES_RESUMO = {x.strip() for x in (_get("CUPOM_REDES_RESUMO") or "X,Facebook").split(",") if x.strip()}
 # Teto de alertas de cupom por dia nos canais (os cupons do Mercado Livre são
 # dezenas: sem teto, sairia um a cada rodada).
 CUPOM_ALERTAS_POR_DIA = max(0, _int("CUPOM_ALERTAS_POR_DIA", 8))

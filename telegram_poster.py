@@ -634,6 +634,36 @@ def linhas_do_cupom(cupom: dict) -> list:
     return linhas
 
 
+def linha_resumo_cupom(cupom: dict) -> str:
+    """Uma linha curta (texto puro) do cupom para o resumo nas redes."""
+    codigo = str(cupom.get("codigo") or "").strip()
+    titulo = " ".join(str(cupom.get("titulo") or "").split())
+    partes = [" ".join(p.split()).rstrip(".") for p in str(cupom.get("condicao") or "").split("·")]
+    desconto = titulo if titulo and titulo != codigo else next(
+        (p for p in partes if re.search(r"\bOFF\b", p, re.I)), "")
+    linha = f"• {cupom.get('fonte') or 'Loja'}: " + (desconto or "cupom")
+    if codigo:
+        linha += f" · código {codigo}"
+    minimo = next((p for p in partes if p.lower().startswith("compra mínima")), "")
+    if minimo:
+        linha += " (mín. " + minimo[len("compra mínima"):].strip() + ")"
+    return linha
+
+
+def texto_resumo_redes(cupons: list, link: str) -> tuple:
+    """Cabeçalho, linhas dos cupons e o rodapé com o link da página de cupons."""
+    return ("🎟 CUPONS DO MOMENTO", [linha_resumo_cupom(c) for c in cupons],
+            "👉 Ative com o nosso link: " + link)
+
+
+def imagem_resumo_cupons(cupons: list):
+    """Logo da loja com mais cupons no resumo."""
+    contagem = {}
+    for cupom in cupons:
+        contagem[cupom.get("fonte")] = contagem.get(cupom.get("fonte"), 0) + 1
+    return imagem_cupom(max(contagem, key=contagem.get)) if contagem else None
+
+
 def texto_cupom(cupom: dict, html_ok: bool = True) -> str:
     """Post do cupom (Telegram em HTML; nas outras redes em texto puro)."""
     esc = html.escape if html_ok else (lambda t: t)

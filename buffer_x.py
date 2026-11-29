@@ -193,3 +193,21 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
         lambda: buffer_api.publicar_no_canal(texto, None, fmt.imagem_cupom(cupom.get("fonte")), _canal(), api_key=chave),
         api_key=chave,
     )
+
+
+def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str) -> None:
+    """Vários cupons num post só (cabe nos 280 caracteres; o link vai sempre)."""
+    if not esta_configurada():
+        raise RuntimeError("Buffer não configurado para o X")
+    cabeca, linhas, rodape = fmt.texto_resumo_redes(cupons, link)
+    while linhas and _comprimento_x("\n".join([cabeca, *linhas, rodape])) > 280:
+        linhas.pop()
+    if not linhas:
+        raise RuntimeError("Nenhum cupom coube no post do X")
+    texto = "\n".join([cabeca, *linhas, rodape])
+    chave = _chave()
+    buffer_api.publicar_confirmado(
+        f"resumo_cupons_{chave_resumo}", NOME,
+        lambda: buffer_api.publicar_no_canal(texto, None, fmt.imagem_resumo_cupons(cupons), _canal(), api_key=chave),
+        api_key=chave,
+    )

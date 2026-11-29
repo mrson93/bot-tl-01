@@ -721,11 +721,17 @@ def publicar_cupons(cupons) -> int:
     dia = datetime.now(FUSO_BRASILIA).date().isoformat()
     # Teto por canal e por dia: no canal de cupons cabem mais; nas redes das
     # ofertas (Bluesky, Facebook, X) poucos, para não abafar as ofertas.
-    feitos_hoje, nesta_rodada = {}, set()
+    feitos_hoje, nesta_rodada = {}, {}
 
     def limite_do_canal(nome):
-        return (config.CUPOM_ALERTAS_POR_DIA if nome == telegram_poster.NOME
-                else config.CUPOM_REDES_POR_DIA)
+        if nome == telegram_poster.NOME:
+            return config.CUPOM_ALERTAS_POR_DIA
+        if nome == "Bluesky":
+            return None  # sem teto por dia
+        return config.CUPOM_REDES_POR_DIA
+
+    def limite_da_rodada(nome):
+        return config.CUPOM_BLUESKY_POR_RODADA if nome == "Bluesky" else config.CUPOM_ALERTAS_POR_RODADA
 
     def ja_feitos(nome):
         if nome not in feitos_hoje:
@@ -755,12 +761,14 @@ def publicar_cupons(cupons) -> int:
                       f"{seguranca.redigir_segredos(erro)}")
         if not config.CUPOM_ALERTA_SEPARADO:
             continue
-        # Um cupom novo por canal a cada rodada, até o teto do dia.
+        # Poucos cupons por canal a cada rodada, até o teto do dia. X e
+        # Facebook ficam para o resumo (um post com vários cupons).
         pendentes = [canal for canal in canais_ativos()
                      if hasattr(canal, "postar_cupom")
-                     and canal.NOME not in nesta_rodada
-                     and len(nesta_rodada & {canal.NOME}) < config.CUPOM_ALERTAS_POR_RODADA
-                     and ja_feitos(canal.NOME) < limite_do_canal(canal.NOME)
+                     and canal.NOME not in config.CUPOM_REDES_RESUMO
+                     and nesta_rodada.get(canal.NOME, 0) < limite_da_rodada(canal.NOME)
+                     and (limite_do_canal(canal.NOME) is None
+                          or ja_feitos(canal.NOME) < limite_do_canal(canal.NOME))
                      and store.cupom_pendente(cupom["id"], canal.NOME)]
         for canal in pendentes:
             try:
@@ -773,7 +781,7 @@ def publicar_cupons(cupons) -> int:
                 if mensagem_id and canal.NOME == telegram_poster.NOME:
                     store.registrar_mensagem_cupom(cupom["id"], canal.NOME, mensagem_id)
                 publicados += 1
-                nesta_rodada.add(canal.NOME)
+                nesta_rodada[canal.NOME] = nesta_rodada.get(canal.NOME, 0) + 1
                 feitos_hoje[canal.NOME] = ja_feitos(canal.NOME) + 1
                 store._definir_estado(f"cupom_alertas:{dia}:{canal.NOME}", feitos_hoje[canal.NOME])
             except Exception as erro:
@@ -909,6 +917,38 @@ def enviar_resumo_cupons_se_preciso(agora=None) -> bool:
     except Exception as erro:
         print(f"⚠️ Resumo de cupons falhou: {seguranca.redigir_segredos(erro)}")
         return False
+
+
+def enviar_resumo_cupons_redes(agora=None) -> int:
+    """X e Facebook: um post com os cupons novos desde o último resumo."""
+    agora = agora or datetime.now(FUSO_BRASILIA)
+    if agora.hour not in config.CUPOM_RESUMO_HORAS:
+        return 0
+    chave = agora.strftime("%Y-%m-%d-%H")
+    feitos = 0
+    for canal in canais_ativos():
+        if canal.NOME not in config.CUPOM_REDES_RESUMO or not hasattr(canal, "postar_resumo_cupons"):
+            continue
+        estado = f"resumo_cupons_redes:{canal.NOME}:{chave}"
+        if store._estado(estado) == "1":
+            continue
+        novos = [c for c in store.cupons_ativos(200, agora.timestamp())
+                 if store.cupom_pendente(c["id"], canal.NOME)]
+        if not novos:
+            continue
+        try:
+            canal.postar_resumo_cupons(novos[:config.CUPOM_RESUMO_MAX_ITENS],
+                                       site_publisher._api_path("/cupons"), chave)
+        except Exception as erro:
+            print(f"   ⚠️  Resumo de cupons falhou no {canal.NOME}: {seguranca.redigir_segredos(erro)}")
+            continue
+        # Os que ficaram de fora estão na página de cupons do site.
+        for cupom in novos:
+            store.registrar_entrega_cupom(cupom["id"], canal.NOME, True)
+        store._definir_estado(estado, "1")
+        feitos += 1
+        print(f"🎟 Resumo com {min(len(novos), config.CUPOM_RESUMO_MAX_ITENS)} cupom(ns) no {canal.NOME}.")
+    return feitos
 
 
 def _escolher_top(ofertas, limite=5):
@@ -1957,6 +1997,7 @@ def main():
             # O relatorio diario nao depende de haver uma oferta liberada agora.
             enviar_relatorio_seguro()
             enviar_resumo_cupons_se_preciso()
+            enviar_resumo_cupons_redes()
             enviar_convite_cupons_se_preciso()
             enviar_top_whatsapp_se_preciso()
             radar_cupons_seguro()
@@ -1976,6 +2017,7 @@ def main():
         # Ele roda por ultimo para nunca atrasar a publicacao nem o agendamento.
         enviar_relatorio_seguro()
         enviar_resumo_cupons_se_preciso()
+        enviar_resumo_cupons_redes()
         enviar_convite_cupons_se_preciso()
         enviar_top_whatsapp_se_preciso()
         radar_cupons_seguro()
