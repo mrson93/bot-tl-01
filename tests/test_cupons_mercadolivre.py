@@ -46,6 +46,16 @@ class CuponsMercadoLivreTest(unittest.TestCase):
         self.assertTrue(primeiro["destino"].startswith("https://www.mercadolivre.com.br/cupons?"))
         self.assertIn("matt_tool=71195511", primeiro["destino"])
 
+    def test_cupom_traz_a_lista_de_produtos_com_o_nosso_afiliado(self):
+        agora = time.time()
+        cupons = [{"id": "13305789", "title": "10% OFF Maquininhas", "min_value": 85, "cap_value": 50,
+                   "expires_at": int(agora) + 86400,
+                   "products_url": "https://lista.mercadolivre.com.br/_Container_13305789?coupon_campaign_id=13305789"}]
+        with patch.object(mercadolivre.site_publisher, "ler_cupons_mercadolivre", return_value=(agora, cupons)):
+            cupom = mercadolivre.buscar_cupons()[0]
+        self.assertEqual("https://lista.mercadolivre.com.br/_Container_13305789?coupon_campaign_id=13305789"
+                         "&matt_word=canaltabarato&matt_tool=71195511", cupom["produtos"])
+
     def test_copia_de_cupons_velha_e_ignorada(self):
         with patch.object(mercadolivre.site_publisher, "ler_cupons_mercadolivre",
                           return_value=(time.time() - 30 * 3600, [{"id": "1", "title": "X OFF"}])):
@@ -113,10 +123,10 @@ class CupomEncerradoTest(unittest.TestCase):
              patch.object(main.telegram_poster.config, "TELEGRAM_CHANNEL", "@canal"):
             main.telegram_poster.encerrar_cupom({"fonte": "Mercado Livre", "titulo": "20% OFF em LIQUIDA"}, "555")
         corpo = post.call_args.kwargs["json"]
-        self.assertTrue(post.call_args.args[0].endswith("/editMessageText"))
+        self.assertTrue(post.call_args.args[0].endswith("/editMessageCaption"))
         self.assertEqual((555, []), (corpo["message_id"], corpo["reply_markup"]["inline_keyboard"]))
-        self.assertIn("CUPOM ENCERRADO · MERCADO LIVRE", corpo["text"])
-        self.assertIn("<s>20% OFF em LIQUIDA</s>", corpo["text"])
+        self.assertIn("CUPOM ENCERRADO · MERCADO LIVRE", corpo["caption"])
+        self.assertIn("<s>20% OFF em LIQUIDA</s>", corpo["caption"])
 
 
 class CanalDeCuponsTest(unittest.TestCase):
@@ -128,12 +138,16 @@ class CanalDeCuponsTest(unittest.TestCase):
              patch.object(main.telegram_poster.config, "TELEGRAM_CHANNEL", "@CanalTaBarato"), \
              patch.object(main.telegram_poster.config, "TELEGRAM_CANAL_CUPONS", "@CanalTaBaratoCupons"):
             mensagem = main.telegram_poster.postar_cupom(cupom, "https://s.shopee.com.br/x")
-        return mensagem, post.call_args.kwargs["json"]
+        self.assertTrue(post.call_args_list[0].args[0].endswith("/sendPhoto"))
+        corpo = dict(post.call_args_list[0].kwargs["json"])
+        corpo["text"] = corpo.get("caption")
+        return mensagem, corpo
 
     def test_cupom_com_codigo_vai_para_o_canal_de_cupons_com_copiar_e_ativar(self):
         mensagem, corpo = self._postar({"fonte": "Shopee", "codigo": "BLACK20", "titulo": "R$ 20 OFF"})
         self.assertEqual(77, mensagem)
         self.assertEqual("@CanalTaBaratoCupons", corpo["chat_id"])
+        self.assertEqual("https://canaltabarato.com.br/img/cupom-shopee.jpg", corpo["photo"])
         self.assertEqual([[{"text": "📋 Copiar código", "copy_text": {"text": "BLACK20"}}],
                           [{"text": "🛒 Ativar na loja", "url": "https://s.shopee.com.br/x"}]],
                          corpo["reply_markup"]["inline_keyboard"])
@@ -241,6 +255,7 @@ class CuponsNasRedesTest(unittest.TestCase):
             buffer_x.postar_cupom(cupom, "https://canaltabarato.com.br/cupom/radar_shopee_BLACK20")
         self.assertIn("🔑 Código: BLACK20", no_canal.call_args.args[0])
         self.assertIsNone(no_canal.call_args.args[1])
+        self.assertEqual("https://canaltabarato.com.br/img/cupom-shopee.jpg", no_canal.call_args.args[2])
         with patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
              patch.object(facebook.buffer_facebook, "publicar_confirmado", side_effect=lambda oid, nome, criar: criar()), \
              patch.object(facebook.buffer_facebook, "publicar") as publicar:

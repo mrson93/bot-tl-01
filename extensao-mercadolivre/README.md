@@ -17,7 +17,7 @@ usa essa cópia quando a API não traz ofertas (até 3 h de idade,
 
 ## Cupons
 
-A cada 6 h a extensão também lê https://www.mercadolivre.com.br/cupons e
+A cada 30 minutos a extensão também lê https://www.mercadolivre.com.br/cupons e
 envia ao site (`/api/ml-coupons`) só os cupons públicos de campanha ("Em
 produtos selecionados"). Os de seguidor, de loja e da aba "Meus cupons" são
 pessoais e ficam de fora. O bot publica os melhores em /cupons e nos canais

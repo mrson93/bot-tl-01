@@ -32,6 +32,7 @@ export function cleanCoupon(raw,now=Math.floor(Date.now()/1000)){
     starts_at:momento(raw?.starts_at),
     expires_at:momento(raw?.expires_at),
     group:texto(raw?.group,30),
+    products_url:(()=>{try{const u=new URL(String(raw?.products_url||''));return u.protocol==='https:'&&u.hostname==='lista.mercadolivre.com.br'?u.href.slice(0,300):null;}catch{return null;}})(),
   };
   if(!CAMPANHA.test(coupon.id)||!coupon.title||!/OFF/i.test(coupon.title)) return null;
   if(coupon.expires_at&&coupon.expires_at<=now) return null;

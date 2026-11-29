@@ -190,6 +190,6 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     chave = _chave()
     buffer_api.publicar_confirmado(
         str(cupom.get("id") or ""), NOME,
-        lambda: buffer_api.publicar_no_canal(texto, None, None, _canal(), api_key=chave),
+        lambda: buffer_api.publicar_no_canal(texto, None, fmt.imagem_cupom(cupom.get("fonte")), _canal(), api_key=chave),
         api_key=chave,
     )

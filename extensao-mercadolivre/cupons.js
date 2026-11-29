@@ -29,7 +29,17 @@ function epoch(iso) {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
-export function lerCupom(bruto, grupo) {
+// Lista de produtos onde o cupom vale: o "Conferir" do cupom já ativado, ou
+// o padrão da campanha (lista.mercadolivre.com.br/_Container_<campanha>).
+export function linkDosProdutos(campanha, conferir) {
+  try {
+    const url = new URL(String(conferir || ""));
+    if (url.protocol === "https:" && url.hostname === "lista.mercadolivre.com.br") return url.href;
+  } catch { /* sem link: usa o padrão */ }
+  return `https://lista.mercadolivre.com.br/_Container_${campanha}?coupon_campaign_id=${campanha}`;
+}
+
+export function lerCupom(bruto, grupo, conferir) {
   const titulo = String(bruto?.title?.text || "").replace(/\s+/g, " ").trim();
   const subtitulo = String(bruto?.initial_subtitle?.text || "").trim();
   const campanha = String(bruto?.campaign_id || "");
@@ -49,6 +59,7 @@ export function lerCupom(bruto, grupo) {
     starts_at: epoch(info.start_date),
     expires_at: epoch(info.expiration_date),
     group: String(grupo || "").slice(0, 30),
+    products_url: linkDosProdutos(campanha, conferir),
   };
 }
 
@@ -56,11 +67,18 @@ export function lerCupom(bruto, grupo) {
 export function lerCupons(html) {
   const grupos = dados(html)?.appProps?.pageProps?.landingData?.groupings;
   if (!Array.isArray(grupos)) return [];
+  // Links "Conferir" dos cupons exibidos (vêm nos cartões, não nos dados brutos).
+  const conferir = new Map();
+  for (const grupo of grupos) {
+    for (const exibido of Array.isArray(grupo?.coupons) ? grupo.coupons : []) {
+      if (exibido?.action?.type === "link" && exibido?.campaignId) conferir.set(String(exibido.campaignId), exibido.action.value);
+    }
+  }
   const vistos = new Map();
   for (const grupo of grupos) {
     if (GRUPOS_PESSOAIS.has(grupo?.key)) continue;
     for (const bruto of Array.isArray(grupo?.rawCoupons) ? grupo.rawCoupons : []) {
-      const cupom = lerCupom(bruto, grupo.key);
+      const cupom = lerCupom(bruto, grupo.key, conferir.get(String(bruto?.campaign_id || "")));
       if (cupom && !vistos.has(cupom.id)) vistos.set(cupom.id, cupom);
     }
   }

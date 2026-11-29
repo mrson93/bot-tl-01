@@ -141,6 +141,21 @@ async function telegram(env, metodo, corpo, fetchImpl) {
   return dados.result;
 }
 
+// Post com foto (logo da loja): a edição vai na legenda; post antigo, só
+// texto, edita o texto.
+async function editarPost(env, mensagem, texto, marcacao, fetchImpl) {
+  const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
+  try {
+    return await telegram(env, "editMessageCaption", { chat_id: canal, message_id: mensagem, caption: texto.slice(0, 1024),
+      parse_mode: "HTML", reply_markup: marcacao }, fetchImpl);
+  } catch {
+    return telegram(env, "editMessageText", { chat_id: canal, message_id: mensagem, text: texto, parse_mode: "HTML",
+      disable_web_page_preview: true, reply_markup: marcacao }, fetchImpl).catch(() => null);
+  }
+}
+
+export const imagemDaLoja = (slug) => `${SITE}/img/cupom-${slug}.jpg`;
+
 async function garantirTabela(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS radar_cupons(chave TEXT PRIMARY KEY,loja TEXT NOT NULL,codigo TEXT NOT NULL,
     canal TEXT NOT NULL,regra TEXT,visto_em INTEGER NOT NULL,status TEXT NOT NULL,mensagem_canal INTEGER,cupom_id TEXT,link_slug TEXT)`).run();
@@ -194,10 +209,14 @@ async function publicar(env, cupom, agora, fetchImpl) {
   const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
   const { linkSlug, destino } = await linkDaLoja(env.MONITOR_DB, cupom.slug);
   cupom.linkSlug = linkSlug;
-  const post = await telegram(env, "sendMessage", {
+  // Foto com o logo da loja; se o Telegram não baixar a imagem, vai em texto.
+  const post = await telegram(env, "sendPhoto", {
+    chat_id: canal, photo: imagemDaLoja(cupom.slug), caption: textoDoPost(cupom), parse_mode: "HTML",
+    reply_markup: botoesDoPost(cupom),
+  }, fetchImpl).catch(() => telegram(env, "sendMessage", {
     chat_id: canal, text: textoDoPost(cupom), parse_mode: "HTML", disable_web_page_preview: true,
     reply_markup: botoesDoPost(cupom),
-  }, fetchImpl);
+  }, fetchImpl));
   const cupomId = `radar_${cupom.slug}_${cupom.codigo}`.slice(0, 100);
   if (destino) {
     await env.MONITOR_DB.prepare(`INSERT INTO coupons(id,source,code,title,kind,condition,destination,active_at,expires_at,published_at)
@@ -219,11 +238,9 @@ async function publicar(env, cupom, agora, fetchImpl) {
 async function encerrar(env, linha, agora, fetchImpl) {
   const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
   if (linha.mensagem_canal) {
-    await telegram(env, "editMessageText", {
-      chat_id: canal, message_id: linha.mensagem_canal, parse_mode: "HTML",
-      text: `❌ <b>CUPOM ENCERRADO · ${escaparHtml(linha.loja.toUpperCase())}</b>\n\n🔑 <s>${escaparHtml(linha.codigo)}</s>\n\nEste cupom acabou. Ative as notificações para pegar o próximo.`,
-      reply_markup: { inline_keyboard: [] },
-    }, fetchImpl).catch(() => {});
+    await editarPost(env, linha.mensagem_canal,
+      `❌ <b>CUPOM ENCERRADO · ${escaparHtml(linha.loja.toUpperCase())}</b>\n\n🔑 <s>${escaparHtml(linha.codigo)}</s>\n\nEste cupom acabou. Ative as notificações para pegar o próximo.`,
+      { inline_keyboard: [] }, fetchImpl);
   }
   if (linha.cupom_id) {
     await env.MONITOR_DB.prepare("UPDATE coupons SET expires_at=MIN(COALESCE(expires_at,?),?) WHERE id=?")
@@ -245,8 +262,7 @@ async function corrigirRegra(env, linha, cupom, fetchImpl) {
   if (linha.mensagem_canal) {
     const [slug] = linha.chave.split(":");
     const post = { loja: linha.loja, slug, codigo: linha.codigo, regra: cupom.regra, nota: cupom.nota, linkSlug: linha.link_slug };
-    await telegram(env, "editMessageText", { chat_id: canal, message_id: linha.mensagem_canal, parse_mode: "HTML",
-      disable_web_page_preview: true, text: textoDoPost(post), reply_markup: botoesDoPost(post) }, fetchImpl).catch(() => {});
+    await editarPost(env, linha.mensagem_canal, textoDoPost(post), botoesDoPost(post), fetchImpl);
   }
 }
 
@@ -269,8 +285,7 @@ async function consertarRegras(env, fetchImpl) {
         .bind(regra || null, link.destino, linha.cupom_id).run();
     }
     if (linha.mensagem_canal) {
-      await telegram(env, "editMessageText", { chat_id: canal, message_id: linha.mensagem_canal, parse_mode: "HTML",
-        disable_web_page_preview: true, text: textoDoPost(cupom), reply_markup: botoesDoPost(cupom) }, fetchImpl).catch(() => {});
+      await editarPost(env, linha.mensagem_canal, textoDoPost(cupom), botoesDoPost(cupom), fetchImpl);
     }
   }
 }

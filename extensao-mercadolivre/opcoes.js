@@ -31,7 +31,7 @@ async function mostrarProximo() {
 
 const cuponsInfo = document.getElementById("cupons");
 function mostrarCupons(ultimo) {
-  if (!ultimo) { cuponsInfo.textContent = "Cupons: nenhum envio ainda (a cada 6 h)."; return; }
+  if (!ultimo) { cuponsInfo.textContent = "Cupons: nenhum envio ainda (a cada 30 min)."; return; }
   const quando = new Date(ultimo.em).toLocaleString("pt-BR");
   cuponsInfo.textContent = ultimo.ok ? `Cupons: ${ultimo.cupons} enviados em ${quando}.` : `Cupons: falhou em ${quando}: ${ultimo.erro}`;
 }

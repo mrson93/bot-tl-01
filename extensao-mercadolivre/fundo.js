@@ -12,7 +12,7 @@ export const CATEGORIAS_PADRAO = ["MLB1574", "MLB5726", "MLB1000", "MLB1648", "M
 const ALARME = "enviar-mais-vendidos";
 const ALARME_CUPONS = "enviar-cupons";
 const SITE_CUPONS = "https://canaltabarato.com.br/api/ml-coupons";
-const CUPONS_MINUTOS = 360;
+const CUPONS_MINUTOS = 30;
 const INTERVALO_MINUTOS = 60;
 const POR_RODADA = 4;
 const PAUSA_MS = 4000;
@@ -96,7 +96,7 @@ async function garantirAgendamento() {
   if (!(await chrome.alarms.get(ALARME_CUPONS))) agendarCupons();
 }
 
-// Cupons públicos da página de cupons, a cada 6 h (mudam bem menos que os preços).
+// Cupons públicos da página de cupons, a cada 30 minutos.
 async function enviarCupons() {
   const { tokenSite } = await chrome.storage.local.get("tokenSite");
   let resultado;

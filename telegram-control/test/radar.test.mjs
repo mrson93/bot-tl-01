@@ -77,10 +77,11 @@ test("radar: publica sozinho os códigos novos de Shopee, Amazon e Mercado Livre
   assert.deepEqual(await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:02:00Z") }, env, impl), { publicados: 0, encerrados: 0 });
   assert.equal(await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:01:00Z") }, env, impl), null);   // minuto ímpar
   const [post, aviso] = telegram;
-  assert.equal(post[0], "sendMessage");
+  assert.equal(post[0], "sendPhoto");
+  assert.equal(post[1].photo, "https://canaltabarato.com.br/img/cupom-shopee.jpg");
   assert.equal(post[1].chat_id, "@CanalTaBaratoCupons");
-  assert.match(post[1].text, /<code>BLACK20<\/code>/);
-  assert.match(post[1].text, /💸 R\$ 20 OFF\n🛒 Compra mínima R\$ 99/);
+  assert.match(post[1].caption, /<code>BLACK20<\/code>/);
+  assert.match(post[1].caption, /💸 R\$ 20 OFF\n🛒 Compra mínima R\$ 99/);
   assert.equal(aviso[1].chat_id, "999");
   assert.equal(aviso[1].reply_markup.inline_keyboard[0][0].callback_data, "rc:del:shopee:BLACK20");
   assert.equal(db.coupons.get("radar_shopee_BLACK20").code, "BLACK20");
@@ -96,8 +97,8 @@ test("radar: quando o canal diz que esgotou, o post vira encerrado; o botão Apa
   await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:00:00Z") }, env, impl);
   const r = await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:04:00Z") }, env, impl);
   assert.equal(r.encerrados, 1);
-  const edicao = telegram.find(([m]) => m === "editMessageText");
-  assert.match(edicao[1].text, /CUPOM ENCERRADO · SHOPEE/);
+  const edicao = telegram.find(([m]) => m === "editMessageCaption");
+  assert.match(edicao[1].caption, /CUPOM ENCERRADO · SHOPEE/);
   assert.deepEqual(edicao[1].reply_markup.inline_keyboard, []);
   assert.equal(db.radar.get("shopee:BLACK20").status, "encerrado");
   assert.ok(db.coupons.get("radar_shopee_BLACK20").expires_at <= Date.parse("2026-11-27T16:04:00Z") / 1000);
@@ -136,7 +137,7 @@ test("radar: post publicado com o atalho da loja (perfil) é refeito quando a p�
   };
   const { impl, telegram } = fakeFetch([""]);
   await runRadarCupons({ scheduledTime: Date.parse("2026-11-28T03:00:00Z") }, { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "1" }, impl);
-  const edicao = telegram.find(([m]) => m === "editMessageText");
+  const edicao = telegram.find(([m]) => m === "editMessageCaption");
   assert.equal(edicao[1].reply_markup.inline_keyboard[1][0].url, "https://canaltabarato.com.br/loja/cupons-mercadolivre");
   assert.equal(db.radar.get("mercadolivre:VALEHOJE").link_slug, "cupons-mercadolivre");
 });
@@ -149,8 +150,8 @@ test("radar: formato do @baixouprecofcupons (regra antes do código) e aviso do 
   const r = await runRadarCupons({ scheduledTime: Date.parse("2026-11-28T16:00:00Z") },
     { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "1", RADAR_CUPONS_CANAIS: "baixouprecofcupons" }, impl);
   assert.equal(r.publicados, 1);
-  const post = telegram.find(([m, c]) => m === "sendMessage" && c.chat_id === "@CanalTaBaratoCupons");
-  assert.match(post[1].text, /🔑 Código: <code>BFMP100<\/code>\n💸 R\$ 200 OFF\n🛒 Compra mínima R\$ 500\n💳 Só no cartão Mercado Pago/);
+  const post = telegram.find(([m, c]) => m === "sendPhoto" && c.chat_id === "@CanalTaBaratoCupons");
+  assert.match(post[1].caption, /🔑 Código: <code>BFMP100<\/code>\n💸 R\$ 200 OFF\n🛒 Compra mínima R\$ 500\n💳 Só no cartão Mercado Pago/);
   assert.equal(db.radar.has("mercadolivre:SOLTO10"), false);
 });
 
@@ -162,7 +163,7 @@ test("radar: cupom que some do canal de origem por 12 h vira encerrado", async (
   const r = await runRadarCupons({ scheduledTime: Date.parse("2026-11-28T16:00:00Z") }, { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "1" }, impl);
   assert.equal(r.encerrados, 1);
   assert.equal(db.radar.get("shopee:VELHO20").status, "encerrado");
-  assert.ok(telegram.some(([m, c]) => m === "editMessageText" && /CUPOM ENCERRADO/.test(c.text)));
+  assert.ok(telegram.some(([m, c]) => m === "editMessageCaption" && /CUPOM ENCERRADO/.test(c.caption)));
 });
 
 test("radar: regra de mensagem com um código só corrige o cupom tirado de uma lista", async () => {
@@ -177,10 +178,10 @@ test("radar: regra de mensagem com um código só corrige o cupom tirado de uma 
   const linha = db.radar.get("mercadolivre:BFMP100");
   assert.equal(linha.regra, "R$ 200 OFF · compra mínima R$ 500");
   assert.equal(linha.regra_unica, 1);
-  const edicao = telegram.find(([m]) => m === "editMessageText");
-  assert.match(edicao[1].text, /💸 R\$ 200 OFF\n🛒 Compra mínima R\$ 500\n💳 Só no cartão Mercado Pago/);
+  const edicao = telegram.find(([m]) => m === "editMessageCaption");
+  assert.match(edicao[1].caption, /💸 R\$ 200 OFF\n🛒 Compra mínima R\$ 500\n💳 Só no cartão Mercado Pago/);
   // Já corrigido: não edita de novo.
   const antes = telegram.length;
   await runRadarCupons({ scheduledTime: Date.parse("2026-11-28T16:02:00Z") }, env, impl);
-  assert.equal(telegram.filter(([m]) => m === "editMessageText").length, telegram.slice(0, antes).filter(([m]) => m === "editMessageText").length);
+  assert.equal(telegram.filter(([m]) => m === "editMessageCaption").length, telegram.slice(0, antes).filter(([m]) => m === "editMessageCaption").length);
 });

@@ -661,8 +661,17 @@ def texto_cupom(cupom: dict, html_ok: bool = True) -> str:
     return "\n".join(linhas)
 
 
+IMAGENS_CUPOM = {"Mercado Livre": "mercadolivre", "Shopee": "shopee", "Amazon": "amazon"}
+
+
+def imagem_cupom(fonte):
+    """Imagem do cupom com o logo da loja (site/public/img/cupom-<loja>.jpg)."""
+    slug = IMAGENS_CUPOM.get(str(fonte or ""))
+    return f"https://canaltabarato.com.br/img/cupom-{slug}.jpg" if slug else None
+
+
 def postar_cupom(cupom: dict, link_afiliado: str) -> None:
-    """Cupom no canal de cupons: código para copiar e botão para ativar na loja."""
+    """Cupom no canal de cupons: foto da loja, código para copiar e botão para ativar."""
     link_afiliado = seguranca.validar_url_https_publica(link_afiliado, "Link do cupom")
     codigo = str(cupom.get("codigo") or "").strip()
     texto = texto_cupom(cupom) + "\n⏳ Pode acabar a qualquer momento."
@@ -670,16 +679,38 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     botoes = ([[{"text": "📋 Copiar código", "copy_text": {"text": codigo}}],
                [{"text": "🛒 Ativar na loja", "url": link_afiliado}]] if codigo
               else [[{"text": "✅ Ativar cupom", "url": link_afiliado}]])
-    dados = {
-        "chat_id": canal_cupons(), "text": texto, "disable_web_page_preview": True,
-        "parse_mode": "HTML", "reply_markup": {"inline_keyboard": botoes},
-    }
-    resposta = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN,
-                                        metodo="sendMessage"), json=dados, timeout=30)
-    corpo = resposta.json()
+    if cupom.get("produtos"):
+        botoes.append([{"text": "🛍 Ver produtos do cupom", "url": cupom["produtos"]}])
+    marcacao = {"inline_keyboard": botoes}
+    imagem = imagem_cupom(cupom.get("fonte"))
+    corpo = {}
+    if imagem:
+        corpo = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="sendPhoto"), json={
+            "chat_id": canal_cupons(), "photo": imagem, "caption": texto[:1024],
+            "parse_mode": "HTML", "reply_markup": marcacao,
+        }, timeout=30).json()
+    if not corpo.get("ok"):
+        # Sem imagem (ou o Telegram não baixou a foto): vai em texto.
+        corpo = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="sendMessage"), json={
+            "chat_id": canal_cupons(), "text": texto, "disable_web_page_preview": True,
+            "parse_mode": "HTML", "reply_markup": marcacao,
+        }, timeout=30).json()
     if not corpo.get("ok"):
         raise RuntimeError(seguranca.redigir_segredos(f"Telegram recusou cupom: {corpo}"))
     return (corpo.get("result") or {}).get("message_id")
+
+
+def editar_post_cupom(mensagem_id, texto, marcacao):
+    """Edita a legenda (post com foto) ou, se o post for só texto, o texto."""
+    url = API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="editMessageCaption")
+    corpo = requests.post(url, json={"chat_id": canal_cupons(), "message_id": int(mensagem_id),
+                                     "caption": texto[:1024], "parse_mode": "HTML", "reply_markup": marcacao},
+                          timeout=30).json()
+    if not corpo.get("ok") and "not modified" not in str(corpo.get("description", "")):
+        corpo = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="editMessageText"), json={
+            "chat_id": canal_cupons(), "message_id": int(mensagem_id), "text": texto,
+            "parse_mode": "HTML", "reply_markup": marcacao}, timeout=30).json()
+    return corpo
 
 
 def encerrar_cupom(cupom: dict, mensagem_id) -> None:
@@ -689,16 +720,12 @@ def encerrar_cupom(cupom: dict, mensagem_id) -> None:
     titulo = html.escape(str(cupom.get("titulo") or "").strip()[:180])
     linhas = [f"❌ <b>CUPOM ENCERRADO · {fonte.upper()}</b>", ""]
     if codigo:
-        linhas.append(f"🎟 <s>{codigo}</s>")
+        linhas.append(f"🔑 <s>{codigo}</s>")
     elif titulo:
         linhas.append(f"🎟 <s>{titulo}</s>")
     linhas += ["", "Este cupom acabou ou saiu da página da loja. Fique de olho no canal: "
                "avisamos os próximos assim que aparecerem."]
-    resposta = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="editMessageText"), json={
-        "chat_id": canal_cupons(), "message_id": int(mensagem_id), "text": "\n".join(linhas),
-        "parse_mode": "HTML", "reply_markup": {"inline_keyboard": []},
-    }, timeout=30)
-    corpo = resposta.json()
+    corpo = editar_post_cupom(mensagem_id, "\n".join(linhas), {"inline_keyboard": []})
     # "message is not modified" = já estava encerrada: tudo certo.
     if not corpo.get("ok") and "not modified" not in str(corpo.get("description", "")):
         raise RuntimeError(seguranca.redigir_segredos(f"Telegram recusou editar o cupom: {corpo}"))

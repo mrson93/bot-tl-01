@@ -24,7 +24,8 @@ test('extensão: lê só os cupons públicos de campanha, sem repetir',()=>{
   const cupons=lerCupons(html);
   assert.deepEqual(cupons.map(c=>c.id),['14034559','444444']);
   assert.deepEqual(cupons[0],{id:'14034559',title:'20% OFF em LIQUIDA',min_text:'Sem compra mínima.',cap_text:'Limite de R$ 1.000',
-    min_value:0,cap_value:1000,starts_at:Date.parse('2026-11-05T14:15Z')/1000,expires_at:Date.parse('2026-12-01T02:59Z')/1000,group:'ce_vertical'});
+    min_value:0,cap_value:1000,starts_at:Date.parse('2026-11-05T14:15Z')/1000,expires_at:Date.parse('2026-12-01T02:59Z')/1000,group:'ce_vertical',
+    products_url:'https://lista.mercadolivre.com.br/_Container_14034559?coupon_campaign_id=14034559'});
   assert.equal(cupons[1].min_value,1100.01);
   assert.equal(JSON.stringify(cupons).includes('TOKENSECRETO'),false);   // o token pessoal não sai
   assert.equal(valorEmReais('Limite de R$ 10.000'),10000);
@@ -73,4 +74,16 @@ test('site: cupom encerrado vence agora e aparece apagado como "Encerrado"',asyn
   assert.match(html,/coupon-ended/);
   assert.match(html,/<small>Encerrado<\/small>/);
   assert.doesNotMatch(html,/Ativar cupom/);
+});
+
+import {linkDosProdutos} from '../../extensao-mercadolivre/cupons.js';
+
+test('extensão: link da lista de produtos do cupom (Conferir ou padrão da campanha)', () => {
+  assert.equal(linkDosProdutos('13305789','https://lista.mercadolivre.com.br/_Container_13305789?coupon_campaign_id=13305789'),
+    'https://lista.mercadolivre.com.br/_Container_13305789?coupon_campaign_id=13305789');
+  assert.equal(linkDosProdutos('14034559'), 'https://lista.mercadolivre.com.br/_Container_14034559?coupon_campaign_id=14034559');
+  assert.equal(linkDosProdutos('1', 'https://evil.com/x'), 'https://lista.mercadolivre.com.br/_Container_1?coupon_campaign_id=1');
+  assert.equal(cleanCoupon({...bom, products_url:'https://evil.com/x'},1_900_000_000).products_url, null);
+  assert.equal(cleanCoupon({...bom, products_url:'https://lista.mercadolivre.com.br/_Container_1'},1_900_000_000).products_url,
+    'https://lista.mercadolivre.com.br/_Container_1');
 });

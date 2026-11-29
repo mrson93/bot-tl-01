@@ -316,7 +316,14 @@ def buscar_cupons() -> list:
             continue
         regras = [str(cupom.get(c) or "").strip().rstrip(".") for c in ("min_text", "cap_text")]
         condicao = " · ".join([r for r in regras if r] + ["ative na página de cupons do Mercado Livre"])
+        produtos = None
+        if cupom.get("products_url"):
+            try:
+                produtos = mercadolivre_api.link_afiliado(str(cupom["products_url"]))
+            except ValueError:
+                produtos = None
         resultado.append({
+            "produtos": produtos,
             "id": f"mercadolivre_cupom_{cupom.get('id')}",
             "fonte": NOME, "codigo": "", "titulo": titulo, "tipo": "voucher",
             "condicao": condicao[:220], "destino": destino,

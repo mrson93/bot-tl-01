@@ -232,6 +232,6 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     texto = fmt.texto_cupom(cupom, html_ok=False) + "\n\n🔗 " + link_afiliado
     if buffer_facebook.esta_configurado():
         buffer_facebook.publicar_confirmado(str(cupom.get("id") or ""), NOME,
-                                            lambda: buffer_facebook.publicar(texto, None, None))
+                                            lambda: buffer_facebook.publicar(texto, None, fmt.imagem_cupom(cupom.get("fonte"))))
         return
     _publicar("feed", {"message": texto, "link": link_afiliado, "published": "true"})
