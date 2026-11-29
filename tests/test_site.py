@@ -166,24 +166,34 @@ class SitePublisherTest(unittest.TestCase):
                          post.call_args.kwargs["json"]["destination"])
         self.assertEqual("https://shopee.com.br/", Fonte.chamada[0])
 
-    def test_mercado_livre_nao_tem_atalho_generico_no_site(self):
-        fonte = type("Fonte", (), {"NOME": "Mercado Livre"})()
-        with self.assertRaisesRegex(RuntimeError, "sem página principal"):
-            site_publisher.publicar_loja(fonte)
-
-    def test_amazon_publica_atalho_para_lista_curada(self):
-        fonte = type("Fonte", (), {"NOME": "Amazon"})()
+    def _publicar_loja(self, fonte, **extra):
         resposta = type("Resposta", (), {"status_code": 201})()
-        with patch.object(site_publisher.config, "AMAZON_LIST_URL",
-                          "https://amzn.to/lista-curada"), \
-             patch.object(site_publisher.config, "SITE_API_URL",
+        with patch.object(site_publisher.config, "SITE_API_URL",
                           "https://canaltabarato.com.br/api/publish"), \
              patch.object(site_publisher.config, "SITE_API_TOKEN", "segredo"), \
+             patch.object(site_publisher.config, "SITE_TRACKING_ID", "site"), \
+             patch.object(site_publisher.config, "AMAZON_LIST_URL",
+                          "https://www.amazon.com.br/shop/fulano/list/ABC123"), \
+             patch.object(site_publisher.config, "MERCADOLIVRE_AFILIADO_PARAMETROS",
+                          "matt_word=canaltabarato&matt_tool=71195511"), \
              patch.object(site_publisher.requests, "post", return_value=resposta) as post:
             site_publisher.publicar_loja(fonte)
-        self.assertEqual("Amazon", post.call_args.kwargs["json"]["source"])
-        self.assertEqual("https://amzn.to/lista-curada",
-                         post.call_args.kwargs["json"]["destination"])
+        return post.call_args.kwargs["json"]["destination"]
+
+    def test_mercado_livre_atalho_vai_para_a_pagina_inicial_com_afiliado(self):
+        fonte = type("Fonte", (), {"NOME": "Mercado Livre"})()
+        destino = self._publicar_loja(fonte)
+        self.assertEqual("https://www.mercadolivre.com.br/?matt_word=canaltabarato&matt_tool=71195511", destino)
+        self.assertNotIn("/social/", destino)
+
+    def test_amazon_atalho_vai_para_a_pagina_inicial_com_tag_e_sem_vitrine(self):
+        import amazon
+        with patch.object(amazon.config, "AMAZON_ASSOCIATE_TAG", "canaltabarato-20"), \
+             patch.object(amazon.config, "AMAZON_TAGS_CANAIS", {}):
+            destino = self._publicar_loja(amazon)
+        self.assertTrue(destino.startswith("https://www.amazon.com.br/"))
+        self.assertIn("tag=canaltabarato-20", destino)
+        self.assertNotIn("/shop/", destino)
 
     def test_publica_link_do_shopee_vip_e_cria_atalho_rastreavel(self):
         resposta = type("Resposta", (), {"status_code": 201})()

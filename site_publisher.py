@@ -20,7 +20,7 @@ PAGINAS_INICIAIS = {
     "Shopee": "https://shopee.com.br/",
     "AliExpress": "https://pt.aliexpress.com/",
     "Amazon": "https://www.amazon.com.br/",
-    "Mercado Livre": None,
+    "Mercado Livre": "https://www.mercadolivre.com.br/",
 }
 
 
@@ -264,18 +264,15 @@ def encerrar_cupom(cupom_id):
 
 def publicar_loja(fonte):
     """Gera e publica o atalho afiliado para a página principal da loja."""
-    if fonte.NOME == "Amazon" and config.AMAZON_LIST_URL:
-        # A vitrine da Amazon tem a lista curada do afiliado como destino.
-        # A página inicial genérica não representa a curadoria nem preserva
-        # com segurança a atribuição da lista.
-        destino = seguranca.validar_url_https_em_hosts(
-            config.AMAZON_LIST_URL, ("amzn.to", "amazon.com.br"),
-            "Lista afiliada da Amazon",
-        )
+    # Página inicial da loja com o nosso código de afiliado. Nada de vitrine,
+    # lista ou perfil de afiliado: esses endereços mostram o nome da conta.
+    pagina = PAGINAS_INICIAIS.get(fonte.NOME)
+    if not pagina:
+        raise RuntimeError(f"Loja sem página principal cadastrada: {fonte.NOME}")
+    if fonte.NOME == "Mercado Livre":
+        import mercadolivre_api
+        destino = mercadolivre_api.link_afiliado(pagina)
     else:
-        pagina = PAGINAS_INICIAIS.get(fonte.NOME)
-        if not pagina:
-            raise RuntimeError(f"Loja sem página principal cadastrada: {fonte.NOME}")
         destino = fonte.gerar_link(pagina, config.SITE_TRACKING_ID,
                                    ["site", "loja", fonte.NOME.lower()])
     resposta = requests.post(

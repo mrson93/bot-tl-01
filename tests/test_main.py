@@ -490,15 +490,16 @@ class MainTest(unittest.TestCase):
         publicar.assert_called_once_with(fonte)
         marcar.assert_called_once_with("2026-09-06", "Shopee")
 
-    def test_nao_publica_atalho_generico_do_mercado_livre_no_site(self):
+    def test_publica_atalho_do_mercado_livre_no_site(self):
         fonte = type("Fonte", (), {"NOME": "Mercado Livre"})()
         momento = datetime(2026, 9, 6, 10, 0, tzinfo=main.FUSO_BRASILIA)
         with patch.object(main.site_publisher, "esta_configurado", return_value=True), \
+             patch.object(main.store, "link_loja_site_sincronizado", return_value=False), \
+             patch.object(main.site_publisher, "publicar_paginas_cupons", return_value=[]), \
              patch.object(main.site_publisher, "publicar_loja") as publicar, \
-             patch.object(main.store, "marcar_link_loja_site_sincronizado") as marcar:
-            self.assertEqual(0, main.sincronizar_links_lojas_site([fonte], momento))
-        publicar.assert_not_called()
-        marcar.assert_not_called()
+             patch.object(main.store, "marcar_link_loja_site_sincronizado"):
+            self.assertEqual(1, main.sincronizar_links_lojas_site([fonte], momento))
+        publicar.assert_called_once_with(fonte)
 
     def test_shopee_vip_publica_uma_vez_por_janela_sem_criar_nova_execucao(self):
         manha = datetime(2026, 9, 7, 10, 15, tzinfo=main.FUSO_BRASILIA)

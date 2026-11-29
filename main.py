@@ -96,10 +96,6 @@ def sincronizar_links_lojas_site(lojas, agora=None):
     data = (agora or datetime.now(FUSO_BRASILIA)).date().isoformat()
     atualizados = 0
     for fonte in lojas:
-        # A lista do Mercado Livre é uma fila de produtos, não um atalho
-        # genérico de loja para a vitrine do site.
-        if fonte.NOME == "Mercado Livre":
-            continue
         if store.link_loja_site_sincronizado(data, fonte.NOME):
             continue
         try:
