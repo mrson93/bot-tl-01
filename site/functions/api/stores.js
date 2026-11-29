@@ -7,6 +7,7 @@ const STORES={
   'Cartão Amazon':{slug:'cartao-amazon',name:'Cartão Amazon'},
   AliExpress:{slug:'aliexpress',name:'AliExpress'},
   Amazon:{slug:'amazon',name:'Amazon'},
+  'Mercado Livre':{slug:'mercadolivre',name:'Mercado Livre'},
   // Páginas de cupons de cada loja (link de afiliado sem mostrar o nosso
   // perfil): usadas pelos botões "Ativar na loja" dos cupons, fora da vitrine.
   'Cupons Shopee':{slug:'cupons-shopee',name:'Cupons Shopee'},
@@ -15,7 +16,7 @@ const STORES={
 };
 
 export async function onRequestGet({env}) {
-  const result=await env.DB.prepare("SELECT slug,name,updated_at FROM store_links WHERE slug<>'mercadolivre' AND slug NOT LIKE 'cupons-%' ORDER BY name").all();
+  const result=await env.DB.prepare("SELECT slug,name,updated_at FROM store_links WHERE slug NOT LIKE 'cupons-%' ORDER BY name").all();
   return json({stores:result.results||[]},200,'public, max-age=300, stale-while-revalidate=900');
 }
 
@@ -28,6 +29,11 @@ export async function onRequestPost({request,env}) {
   const store=STORES[String(body.source||'').trim()];
   const destination=safeUrl(body.destination,env.ALLOWED_DESTINATION_HOSTS);
   if(!store||!destination) return json({error:'invalid_store'},400);
+  // Mercado Livre só com o código de afiliado (e nunca o perfil /social/).
+  if(store.slug==='mercadolivre'){
+    const u=new URL(destination);
+    if(!u.searchParams.get('matt_tool')||u.pathname.startsWith('/social/')) return json({error:'invalid_store'},400);
+  }
   const now=Math.floor(Date.now()/1000);
   await env.DB.prepare(`INSERT INTO store_links(slug,name,destination,updated_at)
     VALUES(?,?,?,?) ON CONFLICT(slug) DO UPDATE SET name=excluded.name,
