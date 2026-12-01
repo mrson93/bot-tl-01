@@ -216,3 +216,40 @@ class MercadoLivreTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EtiquetaPorCanalTest(unittest.TestCase):
+    def test_cada_canal_sai_com_a_sua_etiqueta_e_sempre_com_o_matt_tool(self):
+        from unittest.mock import patch
+        import mercadolivre_api
+        url = ("https://www.mercadolivre.com.br/produto/p/MLB1?x=1"
+               "&matt_word=canaltabarato&matt_tool=71195511")
+        etiquetas = {"telegram": "tbtelegram", "bsky": "tbbluesky", "x": "tbx",
+                     "facebook": "tbfacebook", "site": "tbsite"}
+        with patch.object(mercadolivre.config, "MERCADOLIVRE_ETIQUETAS_CANAIS", etiquetas), \
+             patch.object(mercadolivre.config, "MERCADOLIVRE_AFILIADO_PARAMETROS",
+                          "matt_word=canaltabarato&matt_tool=71195511"):
+            for canal, etiqueta in etiquetas.items():
+                link = mercadolivre.gerar_link(url, canal)
+                self.assertEqual("https://www.mercadolivre.com.br/produto/p/MLB1?x=1"
+                                 f"&matt_word={etiqueta}&matt_tool=71195511", link)
+            # Canal sem etiqueta configurada fica com a padrão.
+            self.assertEqual(url, mercadolivre.gerar_link(url, "instagram"))
+            self.assertEqual(url, mercadolivre.gerar_link(url, None))
+            # Sem matt_tool não há comissão: não mexe no link.
+            sem_tool = "https://www.mercadolivre.com.br/produto/p/MLB1?matt_word=canaltabarato"
+            self.assertEqual(sem_tool, mercadolivre.gerar_link(sem_tool, "bsky"))
+            # Páginas da loja e de cupons do site usam a etiqueta do site.
+            self.assertEqual("https://www.mercadolivre.com.br/cupons?matt_word=tbsite&matt_tool=71195511",
+                             mercadolivre_api.link_afiliado("https://www.mercadolivre.com.br/cupons", "site"))
+            self.assertEqual("https://www.mercadolivre.com.br/cupons?matt_word=canaltabarato&matt_tool=71195511",
+                             mercadolivre_api.link_afiliado("https://www.mercadolivre.com.br/cupons"))
+
+    def test_etiquetas_invalidas_na_variavel_sao_ignoradas(self):
+        import importlib, os
+        from unittest.mock import patch
+        import config
+        with patch.dict(os.environ, {"MERCADOLIVRE_ETIQUETAS_CANAIS": "telegram=tbtelegram, bsky = tb bluesky,x=,=y"}):
+            importlib.reload(config)
+            self.assertEqual({"telegram": "tbtelegram"}, config.MERCADOLIVRE_ETIQUETAS_CANAIS)
+        importlib.reload(config)

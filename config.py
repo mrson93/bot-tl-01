@@ -235,6 +235,15 @@ AMAZON_TAGS_CANAIS = {
     )
     if chave.strip() and re.fullmatch(r"[a-z0-9-]{3,40}-2[01]", valor.strip())
 }
+# Etiqueta (matt_word) do Mercado Livre por canal: "telegram=tbtelegram,bsky=tbbluesky".
+# Chave = TRACKING_ID do canal; canal sem etiqueta usa a de MERCADOLIVRE_AFILIADO_PARAMETROS.
+MERCADOLIVRE_ETIQUETAS_CANAIS = {
+    chave.strip(): valor.strip()
+    for chave, _, valor in (
+        item.partition("=") for item in (_get("MERCADOLIVRE_ETIQUETAS_CANAIS") or "").split(",")
+    )
+    if chave.strip() and re.fullmatch(r"[A-Za-z0-9_-]{2,40}", valor.strip())
+}
 AMAZON_LIST_URL = _get("AMAZON_LIST_URL")
 AMAZON_LIST_SOURCE_TAGS = tuple(
     tag.strip() for tag in (_get("AMAZON_LIST_SOURCE_TAGS") or "").split(",")

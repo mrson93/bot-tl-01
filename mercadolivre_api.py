@@ -143,12 +143,26 @@ def categorias_da_rodada() -> list:
     return escolhidas
 
 
-def link_afiliado(url: str) -> str:
+def link_afiliado(url: str, canal: str = None) -> str:
     url = seguranca.validar_url_https_em_hosts(url, _HOSTS_PRODUTO, "Produto do Mercado Livre")
     partes = urlsplit(url)
     parametros = [(c, v) for c, v in parse_qsl(partes.query) if not c.startswith("matt_")]
     parametros += parametros_afiliado()
-    return urlunsplit((partes.scheme, partes.netloc, partes.path, urlencode(parametros), ""))
+    return etiqueta_do_canal(
+        urlunsplit((partes.scheme, partes.netloc, partes.path, urlencode(parametros), "")), canal)
+
+
+def etiqueta_do_canal(url: str, canal: str = None) -> str:
+    """Troca só o matt_word pela etiqueta do canal; matt_tool e o resto ficam."""
+    etiqueta = config.MERCADOLIVRE_ETIQUETAS_CANAIS.get(str(canal or ""))
+    partes = urlsplit(url)
+    parametros = parse_qsl(partes.query, keep_blank_values=True)
+    if not etiqueta or not any(c == "matt_tool" for c, _ in parametros):
+        return url
+    parametros = [(c, etiqueta if c == "matt_word" else v) for c, v in parametros]
+    if not any(c == "matt_word" for c, _ in parametros):
+        parametros.append(("matt_word", etiqueta))
+    return urlunsplit((partes.scheme, partes.netloc, partes.path, urlencode(parametros), partes.fragment))
 
 
 def _imagem(dados) -> str:

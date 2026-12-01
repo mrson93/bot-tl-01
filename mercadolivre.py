@@ -460,7 +460,8 @@ def revalidar_oferta(oferta: dict):
 
 
 def gerar_link(url_produto: str, tracking_id: str = None, etiquetas=None) -> str:
-    """Preserva o link rastreado criado pelo próprio Mercado Livre."""
-    return seguranca.validar_url_https_em_hosts(
+    """Preserva o link rastreado do Mercado Livre, com a etiqueta do canal."""
+    url = seguranca.validar_url_https_em_hosts(
         url_produto, _HOSTS_PAGINA, "Link afiliado do Mercado Livre"
     )
+    return mercadolivre_api.etiqueta_do_canal(url, tracking_id)

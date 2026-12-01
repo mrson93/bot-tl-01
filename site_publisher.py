@@ -271,7 +271,7 @@ def publicar_loja(fonte):
         raise RuntimeError(f"Loja sem página principal cadastrada: {fonte.NOME}")
     if fonte.NOME == "Mercado Livre":
         import mercadolivre_api
-        destino = mercadolivre_api.link_afiliado(pagina)
+        destino = mercadolivre_api.link_afiliado(pagina, config.SITE_TRACKING_ID)
     else:
         destino = fonte.gerar_link(pagina, config.SITE_TRACKING_ID,
                                    ["site", "loja", fonte.NOME.lower()])
@@ -307,7 +307,7 @@ def link_pagina_cupons(loja):
         return shopee.gerar_link(pagina, config.SHOPEE_SUBID, ["cupons"])
     if loja == "Mercado Livre":
         import mercadolivre_api
-        return mercadolivre_api.link_afiliado(pagina)
+        return mercadolivre_api.link_afiliado(pagina, config.SITE_TRACKING_ID)
     tag = config.AMAZON_TAGS_CANAIS.get("telegram") or config.AMAZON_ASSOCIATE_TAG
     if not tag:
         raise RuntimeError("Sem tag de associado da Amazon")
