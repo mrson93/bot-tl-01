@@ -118,8 +118,8 @@ async function lerNaAba(abaId) {
 }
 
 async function buscarOfertas(forcar = false) {
-  const opcoes = { buscaAuto: false, descontoAuto: 30, maxAuto: 20, vendasMin: 0,
-    ...(await chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto", "vendasMin"])) };
+  const opcoes = { buscaAuto: false, descontoAuto: 30, maxAuto: 20,
+    ...(await chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto"])) };
   if (!opcoes.buscaAuto && !forcar) return null;
   const { tokenSite } = await chrome.storage.local.get("tokenSite");
   let resultado;
@@ -133,7 +133,9 @@ async function buscarOfertas(forcar = false) {
     if (!lidas.length) throw new Error("A página de ofertas veio sem produtos.");
     const ofertas = escolherOfertas(lidas, {
       descontoMin: Number(opcoes.descontoAuto) || 30,
-      vendasMin: Number(opcoes.vendasMin) || 0,
+      // Os cartões da Ofertas do Dia não mostram "compras no mês": esse filtro
+      // descartaria tudo, então a busca usa só o desconto.
+      vendasMin: 0,
       max: Number(opcoes.maxAuto) || 20,
     });
     const resposta = await fetch(SITE_OFERTAS, {

@@ -82,8 +82,10 @@ aba em segundo plano, lê os produtos, fecha a aba e envia ao site
 (`/api/amazon-deals`) os que passam nos filtros:
 
 - desconto mínimo (padrão 30%), calculado do preço "de" que a própria Amazon mostra;
-- o mesmo **Mínimo de compras no mês passado** do filtro da página;
-- no máximo 20 por busca (ajustável), os mais comprados primeiro.
+- no máximo 20 por busca (ajustável), os de maior desconto primeiro.
+
+Os cartões da Ofertas do Dia não mostram o selo de compras no mês, por isso o
+filtro "Mínimo de compras" da página não vale para a busca automática.
 
 O bot junta essas ofertas às da lista; produto que também está na lista fica com
 os dados da lista. Oferta automática passa por todos os filtros do bot (sem o
