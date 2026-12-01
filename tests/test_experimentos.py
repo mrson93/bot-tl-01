@@ -21,7 +21,8 @@ class ExperimentosTest(unittest.TestCase):
 
     def test_categoria_incerta_nao_entra_no_teste_ab(self):
         oferta = {"oferta_id": "produto-123", "categoria": "outros"}
-        with patch.object(experimentos.config, "AB_TEST_ATIVO", True):
+        with patch.object(experimentos.config, "AB_TEST_ATIVO", True), \
+             patch.object(experimentos.config, "CHAMADAS_HUMANAS_ATIVAS", True):
             resultado = experimentos.aplicar(oferta)
         self.assertEqual(resultado["variante"], "controle")
         self.assertIsNone(resultado["experimento"])

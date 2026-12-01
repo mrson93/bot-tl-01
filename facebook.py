@@ -89,8 +89,15 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     prazo = fmt.linha_prazo(oferta)
     if prazo:
         linhas.append(prazo)
+    unidade = fmt.linha_preco_unidade(oferta)
+    if unidade:
+        linhas.append(unidade)
+    passos = fmt.passos_para_o_valor(oferta)
+    if passos:
+        linhas.extend(("", "PRA CHEGAR NO VALOR:"))
+        linhas.extend(f"{i}. {passo}" for i, passo in enumerate(passos, 1))
     prime = fmt.linha_prime(oferta)
-    if prime:
+    if prime and not passos:
         linhas.append(prime)
 
     reputacao = []
@@ -99,13 +106,16 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     if oferta.get("sales"):
         reputacao.append(f"🛍️ {fmt._milhar(oferta['sales'])} vendidos")
     loja = str(oferta.get("shopName") or "").strip()
-    if loja:
+    oficial = fmt.linha_loja_oficial(oferta)
+    if loja and not oficial:
         reputacao.append(f"🏬 {loja}")
     if reputacao:
         linhas.extend(("", " · ".join(reputacao)))
+    if oficial:
+        linhas.append(oficial)
 
     cupom = str(oferta.get("cupom") or "").strip()
-    if cupom:
+    if cupom and not passos:
         linhas.extend(("", f"🎟 Cupom: {cupom}"))
         condicao = str(oferta.get("cupomCondicao") or "").strip()
         if condicao:

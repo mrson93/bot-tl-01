@@ -373,6 +373,10 @@ def _ofertas_da_extensao() -> list:
                 item.get("position"))
             # O preço do cartão de mais vendidos é o do Pix quando a página diz.
             oferta["precoNoPix"] = bool(item.get("pix"))
+            # Selo "Loja oficial" lido do cartão pela extensão.
+            loja = " ".join(str(item.get("official_store") or "").split())[:60]
+            if loja:
+                oferta["lojaOficial"] = loja
             ofertas.append(oferta)
         except (KeyError, TypeError, ValueError):
             descartados += 1

@@ -97,9 +97,109 @@ def chamada_inicial(oferta: dict) -> str:
     selo = linha_black_friday(oferta)
     if selo:
         return selo
+    if experimentos.usa_formato_fatos(oferta):
+        return chamada_fato(oferta)
     return (desempenho.chamada_humana(oferta)
             if config.CHAMADAS_HUMANAS_ATIVAS
             and experimentos.usa_chamada_humana(oferta) else "")
+
+
+# Valores redondos para "POR MENOS DE R$ X": só quando o preço fica até 15%
+# abaixo do valor (R$ 196 → "menos de R$ 200"; R$ 120 não).
+_PATAMARES = (20, 30, 50, 100, 150, 200, 300, 400, 500, 1000, 1500, 2000,
+              2500, 3000, 4000, 5000, 7000, 10000)
+
+
+def _numero(valor):
+    try:
+        n = float(valor)
+    except (TypeError, ValueError):
+        return 0.0
+    return n if n > 0 else 0.0
+
+
+def desconto_real(oferta: dict) -> int:
+    """Desconto calculado do preço "de" que a própria loja mostra (0 sem ele)."""
+    preco, original = _numero(oferta.get("price")), _numero(oferta.get("precoOriginal"))
+    if not preco or not original or original <= preco:
+        return 0
+    return int((1 - preco / original) * 100)
+
+
+def chamada_fato(oferta: dict) -> str:
+    """Chamada em maiúsculas feita só de fatos da oferta; vazio se não houver."""
+    historico = _texto_historico(oferta)
+    if historico:
+        return historico.upper()
+    desconto = desconto_real(oferta)
+    if desconto >= 50:
+        return f"🔥 {desconto}% DE DESCONTO"
+    preco = _numero(oferta.get("price"))
+    for patamar in _PATAMARES:
+        if preco < patamar:
+            if preco >= patamar * 0.85:
+                sufixo = sufixo_preco(oferta).upper()
+                return f"💸 POR MENOS DE R$ {_milhar(patamar)}{sufixo}"
+            break
+    return ""
+
+
+# Quantidade de unidades no título ("Kit com 12", "Pack 6 unidades", "Kit 3x").
+# Faixas ("de 2 a 10") e peças de um conjunto ficam de fora: o preço por
+# unidade só sai quando o título diz sem dúvida quantas unidades vêm.
+_UNIDADES = (
+    re.compile(r"\b(?:kit|pack|caixa|combo|fardo|leve)\s+(?:com\s+|de\s+|c/\s*)?(\d{1,3})\s*(?:x\b|un\b|unid|unidades\b)?(?!\s*(?:a|à|-|ou)\s*\d)(?!\s*(?:peças|pçs|pcs|em\s+1|cm|mm|ml|l\b|g\b|kg|m\b|w\b|v\b|gb|tb|metros|litros|portas|bocas|lugares|camadas|velocidades|funções|cores)\b)", re.I),
+    re.compile(r"\b(\d{1,3})\s*(?:unidades|unids?\.?|latas|garrafas|pacotes|rolos|sachês)\b", re.I),
+)
+
+
+def unidades_no_titulo(titulo: str) -> int:
+    for padrao in _UNIDADES:
+        achado = padrao.search(str(titulo or ""))
+        if achado:
+            n = int(achado.group(1))
+            return n if 2 <= n <= 200 else 0
+    return 0
+
+
+def linha_preco_unidade(oferta: dict) -> str:
+    if not experimentos.usa_formato_fatos(oferta):
+        return ""
+    n = unidades_no_titulo(oferta.get("productName"))
+    preco = _numero(oferta.get("price"))
+    if not n or not preco:
+        return ""
+    return f"👉 R$ {_preco(preco / n)} cada ({n} unidades)"
+
+
+def passos_para_o_valor(oferta: dict) -> list:
+    """Condições reais do preço; só vira passo a passo com duas ou mais."""
+    if not experimentos.usa_formato_fatos(oferta):
+        return []
+    passos = []
+    if oferta.get("exclusivoPrime"):
+        passos.append("Oferta exclusiva para membros Prime")
+    cupom = str(oferta.get("cupom") or "").strip()
+    if cupom:
+        passos.append(f"Use o cupom {cupom}")
+    elif oferta.get("cupomResgate"):
+        passos.append("Resgate o cupom do anúncio")
+    if oferta.get("precoNoPix"):
+        passos.append("Pague no Pix")
+    if oferta.get("precoNoApp"):
+        passos.append("Compre pelo app")
+    return passos if len(passos) >= 2 else []
+
+
+def linha_loja_oficial(oferta: dict) -> str:
+    """Selo "Loja oficial" lido do próprio cartão da loja."""
+    if not experimentos.usa_formato_fatos(oferta):
+        return ""
+    loja = " ".join(str(oferta.get("lojaOficial") or "").split())[:60]
+    if not loja:
+        return ""
+    plataforma = nome_plataforma(oferta)
+    return f"✅ Loja oficial {loja} {_PREPOSICAO.get(plataforma, 'na')} {plataforma}"
 
 
 def rotulo_publicidade(oferta: dict) -> str:
@@ -165,6 +265,14 @@ _MIN_DIAS_HISTORICO = 7
 
 
 def linha_historico(oferta: dict) -> str:
+    """Motivo verificável para comprar agora; no formato novo ele vira a chamada."""
+    texto = _texto_historico(oferta)
+    if texto and experimentos.usa_formato_fatos(oferta) and not oferta.get("blackFriday"):
+        return ""
+    return texto
+
+
+def _texto_historico(oferta: dict) -> str:
     """Motivo verificável para comprar agora, a partir do histórico do bot."""
     try:
         preco = float(oferta.get("price") or 0)
@@ -275,7 +383,22 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     prazo = linha_prazo(oferta)
     if prazo:
         linhas.append(f"<b>{prazo}</b>")
-    if oferta.get("exclusivoPrime"):
+    unidade = linha_preco_unidade(oferta)
+    if unidade:
+        linhas.append(html.escape(unidade))
+    passos = passos_para_o_valor(oferta)
+    if passos:
+        linhas.extend(("", "<b>PRA CHEGAR NO VALOR:</b>"))
+        cupom_passo = str(oferta.get("cupom") or "").strip()
+        for i, passo in enumerate(passos, 1):
+            texto_passo = html.escape(passo)
+            if cupom_passo and passo == f"Use o cupom {cupom_passo}":
+                texto_passo = f"Use o cupom <code>{html.escape(cupom_passo)}</code>"
+            linhas.append(f"{i}. {texto_passo}")
+        link_prime = link_teste_prime(oferta)
+        if link_prime:
+            linhas.append(f'👑 <a href="{html.escape(link_prime, quote=True)}">Teste o Prime grátis</a>')
+    elif oferta.get("exclusivoPrime"):
         link_prime = link_teste_prime(oferta)
         linhas.append("<b>👑 Exclusivo para membros Prime</b>" + (
             f' · <a href="{html.escape(link_prime, quote=True)}">Teste o Prime grátis</a>'
@@ -287,14 +410,17 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
         reput.append(f"⭐ {float(rating):.1f}")
     if vendas:
         reput.append(f"🛍️ {_milhar(vendas)} vendidos")
-    if loja:
+    oficial = linha_loja_oficial(oferta)
+    if loja and not oficial:
         reput.append(f"🏬 {loja}")
     if reput:
         linhas.append("")
         linhas.append(" · ".join(reput))
+    if oficial:
+        linhas.append(html.escape(oficial))
 
     cupom = str(oferta.get("cupom") or "").strip()
-    if cupom:
+    if cupom and not passos:
         linhas.append("")
         linhas.append(f"🎟 Cupom: <code>{html.escape(cupom)}</code>")
         condicao = str(oferta.get("cupomCondicao") or "").strip()

@@ -38,7 +38,7 @@ test('extensão: tira id, título, preço, foto e link de cada cartão, na ordem
     id:'MLB5410852112',product_id:'MLB24028629',title:'Fone Soundcore P20i',price:118.75,original_price:149.9,
     image:'https://http2.mlstatic.com/D_Q_NP_2X_730568-MLA99983575997_112025-AB.webp',
     url:'https://www.mercadolivre.com.br/produto-MLB5410852112/p/MLB24028629',
-    category:'MLB1000',position:1,pix:true,
+    category:'MLB1000',position:1,pix:true,official_store:null,
   });
   assert.equal(produtos[1].original_price,null);
   assert.equal(produtos[1].position,2);
@@ -138,4 +138,17 @@ test('extensão: envio atrasado só depois de 70 min sem sucesso e sem outro env
   assert.equal(deveEnviarAtrasado(undefined,agora,0),true);
   assert.equal(deveEnviarAtrasado(agora-7*60*min,agora,agora-2*min),false);   // envio em andamento
   assert.equal(deveEnviarAtrasado(agora-7*60*min,agora,agora-10*min),true);   // trava velha (envio morreu)
+});
+
+
+import {lojaOficial} from '../../extensao-mercadolivre/leitura.js';
+
+test('extensão: selo "Loja oficial" só com o ícone da própria página', () => {
+  const oficial=[{type:'seller',seller:{text:'{label} por Mageal {icon_cockade}',values:[
+    {key:'icon_cockade',type:'icon',icon:{alt_text:'Loja oficial'}},{key:'label',type:'label',label:{text:'CASA LAURA'}}]}}];
+  assert.equal(lojaOficial(oficial),'Mageal');
+  const marca=[{type:'seller',seller:{text:'{label}',values:[{key:'label',type:'label',label:{text:'OMO'}}]}}];
+  assert.equal(lojaOficial(marca),null);
+  assert.equal(lojaOficial([]),null);
+  assert.equal(cleanItem(item(1,{official_store:'  Loja <b>X</b>  '})).official_store,'Loja bX/b');
 });

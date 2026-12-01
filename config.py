@@ -330,6 +330,10 @@ TITULO_MAX_CARACTERES = max(45, min(140, _int("TITULO_MAX_CARACTERES", 90)))
 AB_TEST_ATIVO = _bool("AB_TEST_ATIVO", False)
 CHAMADAS_HUMANAS_ATIVAS = _bool("CHAMADAS_HUMANAS_ATIVAS", False)
 AB_TEST_NOME = _get("AB_TEST_NOME") or "chamada_humana_v1"
+# Formato com chamada de impacto, preço por unidade, "pra chegar no valor" e
+# loja oficial, sempre a partir de dados da oferta: "off", "ab" (só a
+# variante B do A/B, com AB_TEST_ATIVO) ou "on" (todas as ofertas).
+FORMATO_FATOS = (_get("FORMATO_FATOS") or "off").strip().lower()
 
 # --- Ritmo ---
 POLL_INTERVAL_MINUTES = _int("POLL_INTERVAL_MINUTES", 30)

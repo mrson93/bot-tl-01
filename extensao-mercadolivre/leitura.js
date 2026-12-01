@@ -72,6 +72,19 @@ function endereco(meta, contexto) {
   }
 }
 
+// Loja oficial: o vendedor do cartão vem como "{label} por <Loja> {icon_cockade}",
+// com o ícone de alt "Loja oficial". Sem o ícone, não é loja oficial.
+export function lojaOficial(partes) {
+  const vendedor = partes.find((p) => p?.type === "seller")?.seller || {};
+  const valores = Array.isArray(vendedor.values) ? vendedor.values : [];
+  const selo = valores.some((v) => v?.type === "icon" && /^loja oficial$/i.test(String(v?.icon?.alt_text || "")));
+  if (!selo) return null;
+  const nome = String(vendedor.text || "").match(/\bpor\s+(.+?)\s*\{icon_cockade\}/i)?.[1]
+    || valores.find((v) => v?.type === "label")?.label?.text;
+  const limpo = String(nome || "").replace(/[{}<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+  return limpo || null;
+}
+
 export function lerCartao(cartao, contexto = {}) {
   const meta = cartao?.metadata || {};
   const partes = Array.isArray(cartao?.components) ? cartao.components : [];
@@ -96,6 +109,7 @@ export function lerCartao(cartao, contexto = {}) {
     image: imagem(cartao, contexto),
     url: endereco(meta, contexto),
     pix: /\bpix\b/i.test(complemento),
+    official_store: lojaOficial(partes),
   };
   if (!ID.test(produto.id) || !produto.title || !produto.price || !produto.image || !produto.url) return null;
   return produto;

@@ -111,7 +111,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
         reputacao.append(f"🏬 {str(oferta['shopName']).strip()}")
     rodape = (f"🛒 {fmt.rotulo_publicidade(oferta)} · "
               f"{fmt.chamada_compra(oferta)}:\n\n{link}")
-    selo = fmt.linha_black_friday(oferta)
+    selo = fmt.chamada_inicial(oferta)
     prime = fmt.linha_prime(oferta)
     titulo = fmt.limpar_titulo(oferta.get("productName") or "Oferta", 0)
     titulo = re.sub(r"(?:\.{3,}|…)+$", "", titulo).rstrip() or "Oferta"

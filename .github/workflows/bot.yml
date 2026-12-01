@@ -220,7 +220,8 @@ jobs:
       SIMILARIDADE_MAXIMA: ${{ vars.SIMILARIDADE_MAXIMA || '0.55' }}
       AB_TEST_ATIVO: ${{ vars.AB_TEST_ATIVO || 'false' }}
       CHAMADAS_HUMANAS_ATIVAS: ${{ vars.CHAMADAS_HUMANAS_ATIVAS || 'false' }}
-      AB_TEST_NOME: "chamada_humana_v1"
+      AB_TEST_NOME: ${{ vars.AB_TEST_NOME || 'chamada_humana_v1' }}
+      FORMATO_FATOS: ${{ vars.FORMATO_FATOS || 'off' }}
       ALIEXPRESS_FETCH_LIMIT: "50"
       MIN_DISCOUNT: ${{ vars.MIN_DISCOUNT || '15' }}
       MIN_RATING: ${{ vars.MIN_RATING || '4' }}

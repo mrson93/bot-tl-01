@@ -19,7 +19,7 @@ def aplicar(oferta: dict) -> dict:
         return oferta
     # Sem categoria confiável não existe chamada humana para comparar. Não
     # contaminar o A/B com duas variantes visualmente idênticas.
-    if oferta.get("categoria") == "outros":
+    if config.CHAMADAS_HUMANAS_ATIVAS and oferta.get("categoria") == "outros":
         oferta["experimento"] = None
         oferta["variante"] = "controle"
         return oferta
@@ -30,3 +30,11 @@ def aplicar(oferta: dict) -> dict:
 
 def usa_chamada_humana(oferta: dict) -> bool:
     return not config.AB_TEST_ATIVO or oferta.get("variante") != "B"
+
+
+def usa_formato_fatos(oferta: dict) -> bool:
+    """Formato novo (chamada de fato, preço por unidade...): "on" ou variante B do A/B."""
+    modo = config.FORMATO_FATOS
+    if modo == "on":
+        return True
+    return modo == "ab" and config.AB_TEST_ATIVO and oferta.get("variante") == "B"
