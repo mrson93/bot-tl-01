@@ -21,7 +21,7 @@ def _criar_esquema(con):
     for nome, tipo in (("preco", "REAL"), ("desconto", "REAL"), ("fonte", "TEXT"),
                        ("titulo", "TEXT"), ("categoria", "TEXT"),
                        ("experimento", "TEXT"), ("variante", "TEXT"),
-                       ("loja", "TEXT"), ("imagem", "TEXT")):
+                       ("loja", "TEXT"), ("imagem", "TEXT"), ("origem", "TEXT")):
         if nome not in existentes:
             con.execute(f"ALTER TABLE postadas ADD COLUMN {nome} {tipo}")
     con.execute("CREATE TABLE IF NOT EXISTS entregas (id TEXT NOT NULL, canal TEXT NOT NULL, sucesso INTEGER NOT NULL, preco REAL, fonte TEXT, tentativas INTEGER NOT NULL DEFAULT 1, erro TEXT, entregue_em INTEGER NOT NULL, PRIMARY KEY(id,canal))")
@@ -127,11 +127,11 @@ def avaliar_elegibilidade(oferta_id, preco, dias, queda_percent, agora=None):
 
 def marcar_postada(oferta_id, preco=None, desconto=None, fonte=None, agora=None,
                    titulo=None, categoria=None, experimento=None, variante=None,
-                   loja=None, imagem=None):
+                   loja=None, imagem=None, origem=None):
     with _conn() as con:
-        con.execute("INSERT INTO postadas(id,postada_em,preco,desconto,fonte,titulo,categoria,experimento,variante,loja,imagem) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET postada_em=excluded.postada_em,preco=excluded.preco,desconto=excluded.desconto,fonte=excluded.fonte,titulo=COALESCE(excluded.titulo,postadas.titulo),categoria=COALESCE(excluded.categoria,postadas.categoria),experimento=COALESCE(excluded.experimento,postadas.experimento),variante=COALESCE(excluded.variante,postadas.variante),loja=COALESCE(excluded.loja,postadas.loja),imagem=COALESCE(excluded.imagem,postadas.imagem)",
+        con.execute("INSERT INTO postadas(id,postada_em,preco,desconto,fonte,titulo,categoria,experimento,variante,loja,imagem,origem) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET postada_em=excluded.postada_em,preco=excluded.preco,desconto=excluded.desconto,fonte=excluded.fonte,titulo=COALESCE(excluded.titulo,postadas.titulo),categoria=COALESCE(excluded.categoria,postadas.categoria),experimento=COALESCE(excluded.experimento,postadas.experimento),variante=COALESCE(excluded.variante,postadas.variante),loja=COALESCE(excluded.loja,postadas.loja),imagem=COALESCE(excluded.imagem,postadas.imagem),origem=COALESCE(excluded.origem,postadas.origem)",
                     (str(oferta_id), int(agora or time.time()), preco, desconto,
-                     fonte, titulo, categoria, experimento, variante, loja, imagem))
+                     fonte, titulo, categoria, experimento, variante, loja, imagem, origem))
 
 
 def posts_por_fonte_desde(inicio):

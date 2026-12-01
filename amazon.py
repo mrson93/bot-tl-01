@@ -17,6 +17,7 @@ import requests
 
 import captacao
 import config
+import monitor
 import seguranca
 import site_publisher
 import store
@@ -606,9 +607,88 @@ def diagnosticar_api() -> tuple:
     return "liberada", f"{len(itens)} produto(s) retornado(s)"
 
 
+def _oferta_automatica(item: dict) -> dict:
+    """Oferta do Dia lida pela extensão; mesmos campos de uma oferta da lista."""
+    asin = str(item.get("asin") or "")
+    if not re.fullmatch(r"[A-Z0-9]{10}", asin):
+        raise ValueError("ASIN inválido")
+    preco, original = float(item.get("price") or 0), float(item.get("original_price") or 0)
+    titulo = _texto(item.get("title"))
+    if not titulo or preco <= 0 or original <= preco:
+        raise ValueError("Oferta incompleta")
+    oferta = {
+        "fonte": NOME,
+        "oferta_id": f"amazon_{asin}",
+        "productName": titulo,
+        "price": preco,
+        "precoOriginal": original,
+        "priceDiscountRate": int((1 - preco / original) * 100),
+        "ratingStar": None,
+        "sales": None,
+        "shopName": NOME,
+        "imageUrl": seguranca.validar_url_https_em_hosts(item.get("image"), _HOSTS_IMAGEM, "Imagem da Amazon"),
+        "productUrl": gerar_link(f"https://www.amazon.com.br/dp/{asin}"),
+        # Sem curadoria: passa por todos os filtros automáticos do bot.
+        "curadoriaManual": False,
+        "comissao": None,
+        "origem": "automatico",
+    }
+    if item.get("black_friday") is True:
+        oferta["blackFriday"] = True
+    if item.get("prime") is True:
+        oferta["exclusivoPrime"] = True
+    if isinstance(item.get("low_days"), int) and item["low_days"] > 0:
+        oferta["menorPrecoLojaDias"] = item["low_days"]
+    return oferta
+
+
+def _ofertas_automaticas() -> list:
+    """Ofertas do Dia da busca automática da extensão, se a leitura for recente."""
+    if not config.AMAZON_OFERTAS_AUTO_MINUTOS or not site_publisher.esta_configurado():
+        return []
+    try:
+        copia = site_publisher.ler_ofertas_amazon()
+    except (requests.RequestException, RuntimeError, ValueError) as erro:
+        print(f"   ⚠️  Ofertas automáticas da Amazon indisponíveis: {seguranca.redigir_segredos(erro)}")
+        return []
+    if not copia:
+        return []
+    capturada, itens = copia
+    idade = (time.time() - capturada) / 60
+    _avisar_busca(idade)
+    if idade > config.AMAZON_OFERTAS_AUTO_MINUTOS:
+        return []
+    ofertas = []
+    for item in itens:
+        try:
+            ofertas.append(_oferta_automatica(item))
+        except (TypeError, ValueError):
+            continue
+    if ofertas:
+        print(f"   🤖 Amazon: {len(ofertas)} oferta(s) da busca automática de {int(idade)} min atrás.")
+    return ofertas
+
+
+def _avisar_busca(idade_minutos):
+    try:
+        monitor.avisar_busca_amazon(idade_minutos / 60)
+    except Exception as erro:
+        print(f"   ⚠️  Aviso da busca automática indisponível: {seguranca.redigir_segredos(erro)}")
+
+
 def buscar_ofertas() -> list:
     if config.AMAZON_LIST_URL:
-        return _buscar_lista()
+        automaticas = _ofertas_automaticas()
+        try:
+            lista = _buscar_lista()
+        except Exception:
+            if automaticas:
+                print("   ⚠️  Lista da Amazon indisponível; seguindo só com a busca automática.")
+                return automaticas
+            raise
+        # A curadoria tem prioridade: produto que está na lista fica com os dados dela.
+        da_lista = {oferta["oferta_id"] for oferta in lista}
+        return lista + [o for o in automaticas if o["oferta_id"] not in da_lista]
     return _buscar_api()
 
 

@@ -1735,7 +1735,8 @@ def _publicar_fila(fila, limite):
             oid, oferta.get("price"), oferta.get("priceDiscountRate"), fonte.NOME,
             titulo=oferta.get("productName"), categoria=oferta.get("categoria"),
             experimento=oferta.get("experimento"), variante=oferta.get("variante"),
-            loja=oferta.get("shopName"), imagem=oferta.get("imageUrl")
+            loja=oferta.get("shopName"), imagem=oferta.get("imageUrl"),
+            origem=oferta.get("origem")
         )
         postadas += 1
         if oferta.get("_motivo") == "mais_clicada":

@@ -83,6 +83,24 @@ def ler_cupons_mercadolivre():
     return capturada, cupons
 
 
+def ler_ofertas_amazon():
+    """Ofertas do Dia lidas pela busca automática da extensão: (epoch, ofertas)."""
+    resposta = requests.get(
+        _api_path("/api/amazon-deals"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        timeout=20, allow_redirects=False,
+    )
+    if resposta.status_code == 404:
+        return None
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou as ofertas da Amazon ({resposta.status_code})")
+    dados = resposta.json() or {}
+    capturada = _timestamp(dados.get("captured_at"))
+    if not capturada:
+        return None
+    return capturada, [d for d in dados.get("deals") or [] if isinstance(d, dict)]
+
+
 def ler_lista_mercadolivre():
     """Cópia dos mais vendidos do Mercado Livre enviada pela extensão: (epoch, itens)."""
     resposta = requests.get(

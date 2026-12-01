@@ -264,6 +264,9 @@ AMAZON_LISTA_RESERVA_MINUTOS = max(0, _int("AMAZON_LISTA_RESERVA_MINUTOS", 360))
 # Cópia da lista enviada pela extensão do navegador ao site: vale até esta idade.
 # Zero desliga e o bot volta a ler sempre a Amazon direto.
 AMAZON_LISTA_SITE_MINUTOS = max(0, _int("AMAZON_LISTA_SITE_MINUTOS", 90))
+# Ofertas do Dia lidas pela busca automática da extensão: usadas enquanto a
+# leitura tiver até N minutos (0 desliga). A lista de curadoria tem prioridade.
+AMAZON_OFERTAS_AUTO_MINUTOS = max(0, _int("AMAZON_OFERTAS_AUTO_MINUTOS", 120))
 
 # --- Mercado Livre (lista publica de recomendacoes do afiliado) ---
 MERCADOLIVRE_LIST_URL = _get("MERCADOLIVRE_LIST_URL")

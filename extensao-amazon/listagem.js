@@ -287,6 +287,48 @@
     filtrarOfertas();
   }
 
+  // Busca automática: o fundo abre a página Ofertas do Dia numa aba em segundo
+  // plano e pede os produtos. Lê o que a página mostra, sem clicar em nada.
+  async function lerOfertasDaPagina() {
+    for (let i = 0; i < 4; i++) {
+      window.scrollTo(0, document.body.scrollHeight);
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    window.scrollTo(0, 0);
+    const itens = new Map();
+    for (const link of document.querySelectorAll("a[href*='/dp/'], a[href*='/gp/product/']")) {
+      const asin = asinDoLink(link.getAttribute("href"));
+      if (!asin || itens.has(asin) || link.closest(MENU_DO_TOPO)) continue;
+      const cartao = cartaoDoLink(link);
+      if (!cartao) continue;
+      const precos = [...cartao.querySelectorAll(".a-price .a-offscreen")].map((e) => e.textContent.trim());
+      const atual = cartao.querySelector(".a-price:not(.a-text-price) .a-offscreen")?.textContent.trim() || precos[0] || "";
+      const antes = cartao.querySelector(".a-text-price .a-offscreen")?.textContent.trim()
+        || precos.find((p) => p && p !== atual) || "";
+      const foto = cartao.querySelector("img");
+      const titulo = foto?.alt || link.getAttribute("aria-label") || link.textContent || "";
+      const tags = lerTags(cartao);
+      const menor = (cartao.innerText || "").match(/Menor preço em (\d+) dias/i);
+      itens.set(asin, {
+        asin,
+        title: titulo.replace(/\s+/g, " ").trim(),
+        price_text: atual,
+        original_text: antes,
+        image: foto?.currentSrc || foto?.src || "",
+        vendas: tags.vendas || 0,
+        blackFriday: Boolean(tags.blackFriday),
+        prime: Boolean(tags.prime),
+        menorPrecoDias: menor ? Number(menor[1]) : 0,
+      });
+    }
+    return [...itens.values()];
+  }
+  chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
+    if (mensagem?.tipo !== "ler-ofertas") return false;
+    lerOfertasDaPagina().then(responder, () => responder([]));
+    return true;
+  });
+
   let agendado = null;
   new MutationObserver(() => {
     clearTimeout(agendado);

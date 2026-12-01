@@ -125,3 +125,38 @@ document.getElementById("limpar-agora").addEventListener("click", async () => {
   await chrome.storage.local.set({ ultimaLimpeza: null, limpezaTrava: 0 });
   limpezaEstado.textContent = "Agendada: abra ou recarregue uma página da Amazon e aguarde alguns minutos.";
 });
+
+// Busca automática de ofertas (Ofertas do Dia).
+const buscaAuto = document.getElementById("busca-auto");
+const descontoAuto = document.getElementById("desconto-auto");
+const maxAuto = document.getElementById("max-auto");
+const busca = document.getElementById("busca");
+
+function mostrarBusca(ultima) {
+  if (!ultima) { busca.textContent = "Ainda não buscou."; return; }
+  const quando = new Date(ultima.em).toLocaleString("pt-BR");
+  busca.textContent = ultima.ok
+    ? `Última busca: ${quando} · ${ultima.lidas} lidas, ${ultima.enviadas} enviadas ao bot.`
+    : `Última busca falhou (${quando}): ${ultima.erro}`;
+}
+chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto"]).then((v) => {
+  buscaAuto.checked = Boolean(v.buscaAuto);
+  descontoAuto.value = v.descontoAuto || 30;
+  maxAuto.value = v.maxAuto || 20;
+});
+chrome.storage.local.get("ultimaBusca").then((v) => mostrarBusca(v.ultimaBusca));
+function salvarBusca() {
+  chrome.storage.sync.set({
+    buscaAuto: buscaAuto.checked,
+    descontoAuto: Math.min(90, Math.max(5, Number(descontoAuto.value) || 30)),
+    maxAuto: Math.min(60, Math.max(1, Number(maxAuto.value) || 20)),
+  });
+}
+buscaAuto.addEventListener("change", salvarBusca);
+descontoAuto.addEventListener("change", salvarBusca);
+maxAuto.addEventListener("change", salvarBusca);
+document.getElementById("buscar-agora").addEventListener("click", async () => {
+  busca.textContent = "Buscando… (abre e fecha uma aba da Amazon)";
+  const resultado = await chrome.runtime.sendMessage({ tipo: "buscar-ofertas" });
+  mostrarBusca(resultado ? { ...resultado, em: Date.now() } : null);
+});

@@ -73,3 +73,20 @@ Amazon) e o campo escondido `creator-sp-csrf-form-token` da página do produto.
 Se a Amazon mudar isso, o checkbox fica vermelho e a mensagem aparece ao passar
 o mouse; avise para ajustar `listagem.js`. Depois de atualizar os arquivos,
 clique em **Recarregar** (↻) na extensão em `brave://extensions`.
+
+## Busca automática de ofertas (versão 1.8)
+
+Desligada por padrão. Ao marcar **Buscar ofertas sozinha** no ícone, a cada 60
+minutos (com o navegador aberto) a extensão abre a página **Ofertas do Dia** numa
+aba em segundo plano, lê os produtos, fecha a aba e envia ao site
+(`/api/amazon-deals`) os que passam nos filtros:
+
+- desconto mínimo (padrão 30%), calculado do preço "de" que a própria Amazon mostra;
+- o mesmo **Mínimo de compras no mês passado** do filtro da página;
+- no máximo 20 por busca (ajustável), os mais comprados primeiro.
+
+O bot junta essas ofertas às da lista; produto que também está na lista fica com
+os dados da lista. Oferta automática passa por todos os filtros do bot (sem o
+atalho da curadoria) e é ignorada se a leitura tiver mais de 2 h. Se a busca
+parar por 12 h, o bot avisa no Telegram (até 48 h; depois entende que foi
+desligada). O botão **Buscar agora** roda uma vez na hora.

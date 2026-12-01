@@ -1,0 +1,74 @@
+import {authorized,json,readJsonLimited} from '../_lib.js';
+
+// Ofertas do Dia da Amazon lidas pela extensão "Lista de Ofertas" no navegador
+// do dono do canal (busca automática, ligada no ícone). O bot lê esta cópia e
+// junta à lista de curadoria, que continua com prioridade.
+const MAX_REQUEST_BYTES=200_000;
+const MAX_DEALS=60;
+const ASIN=/^[A-Z0-9]{10}$/;
+
+function texto(valor,limite){
+  const t=String(valor||'').replace(/[<>]/g,'').replace(/\s+/g,' ').trim();
+  return t?t.slice(0,limite):'';
+}
+function preco(valor){
+  const n=Number(valor);
+  return Number.isFinite(n)&&n>0&&n<1_000_000?Math.round(n*100)/100:null;
+}
+function foto(valor){
+  try{
+    const u=new URL(String(valor||''));
+    return u.protocol==='https:'&&/(^|\.)(media-amazon\.com|ssl-images-amazon\.com)$/.test(u.hostname)?u.href.slice(0,500):null;
+  }catch{return null;}
+}
+
+export function cleanDeal(raw){
+  const deal={
+    asin:String(raw?.asin||''),
+    title:texto(raw?.title,300),
+    price:preco(raw?.price),
+    original_price:preco(raw?.original_price),
+    image:foto(raw?.image),
+    sales_month:Number.isInteger(raw?.sales_month)&&raw.sales_month>=0&&raw.sales_month<10_000_000?raw.sales_month:0,
+    black_friday:raw?.black_friday===true,
+    prime:raw?.prime===true,
+    low_days:Number.isInteger(raw?.low_days)&&raw.low_days>0&&raw.low_days<=3650?raw.low_days:0,
+  };
+  // Só oferta de verdade: preço "de" da própria Amazon maior que o preço.
+  if(!ASIN.test(deal.asin)||deal.title.length<10||!deal.price||!deal.image) return null;
+  if(!deal.original_price||deal.original_price<=deal.price) return null;
+  return deal;
+}
+
+async function ensureTable(env){
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS amazon_deals(id INTEGER PRIMARY KEY CHECK(id=1),deals TEXT NOT NULL,captured_at INTEGER NOT NULL)').run();
+}
+
+// Só a extensão grava, com o mesmo token da cópia da lista.
+export async function onRequestPost({request,env}){
+  if(!await authorized(request,env.AMAZON_LIST_TOKEN)) return json({error:'unauthorized'},401);
+  if(Number(request.headers.get('Content-Length')||0)>MAX_REQUEST_BYTES) return json({error:'too_large'},413);
+  let body;try{body=await readJsonLimited(request,MAX_REQUEST_BYTES);}catch(error){
+    const tooLarge=error instanceof Error&&error.message==='too_large';
+    return json({error:tooLarge?'too_large':'invalid_json'},tooLarge?413:400);
+  }
+  const raw=Array.isArray(body?.deals)?body.deals:null;
+  if(!raw||raw.length>MAX_DEALS) return json({error:'invalid_deals'},400);
+  const seen=new Set();
+  const deals=raw.map(cleanDeal).filter(d=>d&&!seen.has(d.asin)&&seen.add(d.asin));
+  // Lista vazia vale: a busca rodou e nada passou nos filtros (mostra que está viva).
+  const now=Math.floor(Date.now()/1000);
+  await ensureTable(env);
+  await env.DB.prepare('INSERT INTO amazon_deals(id,deals,captured_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET deals=excluded.deals,captured_at=excluded.captured_at')
+    .bind(JSON.stringify(deals),now).run();
+  return json({ok:true,deals:deals.length,captured_at:now},201);
+}
+
+// O bot lê com o mesmo token que já usa para publicar no site.
+export async function onRequestGet({request,env}){
+  if(!await authorized(request,env.PUBLISH_TOKEN)) return json({error:'unauthorized'},401);
+  await ensureTable(env);
+  const row=await env.DB.prepare('SELECT deals,captured_at FROM amazon_deals WHERE id=1').first();
+  if(!row) return json({error:'not_found'},404);
+  return json({captured_at:row.captured_at,deals:JSON.parse(row.deals||'[]')});
+}

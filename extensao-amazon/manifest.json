@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Tá Barato · Lista de Ofertas",
-  "version": "1.7.1",
-  "description": "Marque produtos nas páginas da Amazon e eles vão para a sua lista de ofertas, sem abrir cada um. Também envia a lista ao site do canal para o bot.",
+  "version": "1.8.0",
+  "description": "Marque produtos nas páginas da Amazon e eles vão para a sua lista de ofertas. Envia a lista ao site do canal e, se ligada, busca sozinha as Ofertas do Dia.",
   "permissions": [
     "storage",
     "alarms"
@@ -12,7 +12,8 @@
     "https://canaltabarato.com.br/*"
   ],
   "background": {
-    "service_worker": "fundo.js"
+    "service_worker": "fundo.js",
+    "type": "module"
   },
   "content_scripts": [
     {

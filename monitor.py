@@ -101,6 +101,35 @@ def avisar_copia_mercadolivre(idade_horas, agora=None, sessao=requests):
     return False
 
 
+_CHAVE_BUSCA_AMAZON = "aviso_busca_amazon"
+BUSCA_AMAZON_PARADA_HORAS = 12
+# Passado esse tempo, a busca foi desligada no ícone: o aviso para sozinho.
+BUSCA_AMAZON_DESLIGADA_HORAS = 48
+
+
+def avisar_busca_amazon(idade_horas, agora=None, sessao=requests):
+    """Busca automática da Amazon parada há 12 h: avisa no máximo a cada 6 h,
+    nunca de madrugada; depois de 48 h sem leitura entende que foi desligada."""
+    if idade_horas is None or idade_horas < BUSCA_AMAZON_PARADA_HORAS:
+        store._definir_estado(_CHAVE_BUSCA_AMAZON, "")
+        return False
+    if idade_horas > BUSCA_AMAZON_DESLIGADA_HORAS:
+        return False
+    agora = agora or datetime.now(timezone.utc)
+    hora_brasilia = (agora.hour - 3) % 24
+    if hora_brasilia >= 23 or hora_brasilia < 7:
+        return False
+    ultimo = float(store._estado(_CHAVE_BUSCA_AMAZON) or 0)
+    if ultimo and agora.timestamp() - ultimo < AVISO_COPIA_ML_INTERVALO:
+        return False
+    mensagem = (f"🤖 Amazon: a busca automática de ofertas da extensão não envia há {int(idade_horas)} h. "
+                "Confira se o notebook e o Chrome estão abertos, ou clique em Buscar agora no ícone da extensão.")
+    if _enviar_privado(mensagem, sessao):
+        store._definir_estado(_CHAVE_BUSCA_AMAZON, str(agora.timestamp()))
+        return True
+    return False
+
+
 def avisar_estoque_lista(loja, ineditas, sessao=requests):
     """Notifica uma vez quando a lista curada fica sem produtos inéditos."""
     # Chave nova: alertas antigos de "estoque baixo" não podem impedir o

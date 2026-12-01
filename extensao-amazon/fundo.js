@@ -1,3 +1,5 @@
+import { escolherOfertas } from "./escolha.js";
+
 // Lê a lista de ideias da Amazon a partir deste navegador (IP de casa, que a
 // Amazon não recusa como faz com o GitHub) e guarda a cópia no site. O bot do
 // canal usa essa cópia em vez de baixar a lista ele mesmo.
@@ -79,18 +81,98 @@ async function enviarLista() {
   return resultado;
 }
 
+// Busca automática: a cada 60 min (se ligada no ícone) abre a página Ofertas
+// do Dia numa aba em segundo plano, lê os produtos, fecha a aba e envia ao
+// site os que passam nos filtros. A lista de curadoria continua à parte.
+const SITE_OFERTAS = "https://canaltabarato.com.br/api/amazon-deals";
+const PAGINA_OFERTAS = "https://www.amazon.com.br/deals";
+const ALARME_BUSCA = "buscar-ofertas";
+const BUSCA_MINUTOS = 60;
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function esperarCarregar(abaId, limite = 45000) {
+  return new Promise((pronto, falhou) => {
+    const fim = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(ouvir);
+      falhou(new Error("A página de ofertas não carregou."));
+    }, limite);
+    function ouvir(id, info) {
+      if (id !== abaId || info.status !== "complete") return;
+      clearTimeout(fim);
+      chrome.tabs.onUpdated.removeListener(ouvir);
+      pronto();
+    }
+    chrome.tabs.onUpdated.addListener(ouvir);
+  });
+}
+
+async function lerNaAba(abaId) {
+  for (let tentativa = 0; tentativa < 4; tentativa++) {
+    try {
+      const itens = await chrome.tabs.sendMessage(abaId, { tipo: "ler-ofertas" });
+      if (Array.isArray(itens)) return itens;
+    } catch { /* a página ainda não terminou de montar */ }
+    await pausa(2500);
+  }
+  throw new Error("Não consegui ler a página de ofertas.");
+}
+
+async function buscarOfertas(forcar = false) {
+  const opcoes = { buscaAuto: false, descontoAuto: 30, maxAuto: 20, vendasMin: 0,
+    ...(await chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto", "vendasMin"])) };
+  if (!opcoes.buscaAuto && !forcar) return null;
+  const { tokenSite } = await chrome.storage.local.get("tokenSite");
+  let resultado;
+  let aba;
+  try {
+    if (!tokenSite) throw new Error("Falta salvar o token do site.");
+    aba = await chrome.tabs.create({ url: PAGINA_OFERTAS, active: false });
+    await esperarCarregar(aba.id);
+    await pausa(4000);
+    const lidas = await lerNaAba(aba.id);
+    if (!lidas.length) throw new Error("A página de ofertas veio sem produtos.");
+    const ofertas = escolherOfertas(lidas, {
+      descontoMin: Number(opcoes.descontoAuto) || 30,
+      vendasMin: Number(opcoes.vendasMin) || 0,
+      max: Number(opcoes.maxAuto) || 20,
+    });
+    const resposta = await fetch(SITE_OFERTAS, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenSite}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ deals: ofertas }),
+    });
+    if (resposta.status === 401) throw new Error("O site recusou o token. Confira nas opções.");
+    if (!resposta.ok) throw new Error(`O site respondeu ${resposta.status}`);
+    resultado = { ok: true, lidas: lidas.length, enviadas: ofertas.length };
+  } catch (erro) {
+    resultado = { ok: false, erro: String(erro?.message || erro) };
+  } finally {
+    if (aba?.id) chrome.tabs.remove(aba.id).catch(() => {});
+  }
+  await chrome.storage.local.set({ ultimaBusca: { ...resultado, em: Date.now() } });
+  return resultado;
+}
+
 function agendar() {
   chrome.alarms.create(ALARME, { delayInMinutes: 1, periodInMinutes: INTERVALO_MINUTOS });
+  chrome.alarms.create(ALARME_BUSCA, { delayInMinutes: 3, periodInMinutes: BUSCA_MINUTOS });
 }
 
 chrome.runtime.onInstalled.addListener(agendar);
 chrome.runtime.onStartup.addListener(agendar);
 chrome.alarms.onAlarm.addListener((alarme) => {
   if (alarme.name === ALARME) enviarLista();
+  if (alarme.name === ALARME_BUSCA) buscarOfertas();
 });
-// Botão "Enviar agora" das opções.
+// Botões "Enviar agora" e "Buscar agora" das opções.
 chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
-  if (mensagem?.tipo !== "enviar-lista") return false;
-  enviarLista().then(responder);
-  return true;
+  if (mensagem?.tipo === "enviar-lista") {
+    enviarLista().then(responder);
+    return true;
+  }
+  if (mensagem?.tipo === "buscar-ofertas") {
+    buscarOfertas(true).then(responder);
+    return true;
+  }
+  return false;
 });

@@ -1,0 +1,46 @@
+// Escolhe, entre os produtos lidos na página Ofertas do Dia, os que vão para
+// o bot: desconto calculado do preço "de" que a própria Amazon mostra, mínimo
+// de compras no mês e um limite por leitura. Nada aqui inventa dado: produto
+// sem preço "de", sem título ou sem foto da Amazon fica de fora.
+const ASIN = /^[A-Z0-9]{10}$/;
+const FOTO = /^https:\/\/[\w.-]*(?:media-amazon\.com|ssl-images-amazon\.com)\//;
+
+export function precoBR(texto) {
+  const achado = String(texto || "").match(/R\$\s*([\d.]+(?:,\d{1,2})?)/);
+  if (!achado) return null;
+  const valor = Number(achado[1].replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(valor) && valor > 0 ? valor : null;
+}
+
+export function escolherOfertas(itens, { descontoMin = 30, vendasMin = 0, max = 20 } = {}) {
+  const vistos = new Set();
+  const boas = [];
+  for (const item of Array.isArray(itens) ? itens : []) {
+    const asin = String(item?.asin || "");
+    const titulo = String(item?.title || "").replace(/\s+/g, " ").trim();
+    const preco = precoBR(item?.price_text);
+    const original = precoBR(item?.original_text);
+    const foto = String(item?.image || "");
+    if (!ASIN.test(asin) || vistos.has(asin) || titulo.length < 10 || !FOTO.test(foto)) continue;
+    if (!preco || !original || original <= preco) continue;
+    const desconto = Math.floor((1 - preco / original) * 100);
+    const vendas = Number(item?.vendas) || 0;
+    if (desconto < descontoMin || vendas < vendasMin) continue;
+    vistos.add(asin);
+    boas.push({
+      asin,
+      title: titulo.slice(0, 300),
+      price: preco,
+      original_price: original,
+      discount: desconto,
+      image: foto,
+      sales_month: vendas,
+      black_friday: item?.blackFriday === true,
+      prime: item?.prime === true,
+      low_days: Number.isInteger(item?.menorPrecoDias) && item.menorPrecoDias > 0 ? item.menorPrecoDias : 0,
+    });
+  }
+  // Mais compras no mês primeiro; empate, maior desconto.
+  boas.sort((a, b) => b.sales_month - a.sales_month || b.discount - a.discount);
+  return boas.slice(0, Math.max(1, Math.min(60, Number(max) || 20)));
+}
