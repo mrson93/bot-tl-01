@@ -239,10 +239,12 @@ DATA_CANAL = "canal-2026-11-cupons"  # marcação única desta versão do texto
 CANAL_CUPONS = "https://t.me/CanalTaBaratoCupons"
 
 DESCRICAO_CANAL = (
-    "Ofertas reais do Mercado Livre, Shopee, Amazon e AliExpress, conferidas antes de postar.\n\n"
-    "🔔 Aviso de um produto: @TaBaratoAlertaDePrecoBot\n"
+    "Ofertas reais de Mercado Livre, Shopee, Amazon e AliExpress. "
+    "Acabam rápido, ative as notificações\n\n"
+    "🔔 Aviso de produto: @TaBaratoAlertaDePrecoBot\n"
     "🎟 Cupons: @CanalTaBaratoCupons\n"
-    "🌐 canaltabarato.com.br"
+    "🌐 canaltabarato.com.br\n\n"
+    "⚠️ Nunca chamamos no privado: se chamarem, é golpe"
 )
 POST_CANAL = (
     "👋 <b>Bem-vindo ao Tá Barato</b>\n\n"
@@ -265,6 +267,23 @@ def _canal(metodo, **corpo):
     if not resposta.get("ok"):
         raise RuntimeError(seguranca.redigir_segredos(f"Telegram recusou {metodo}: {resposta}"))
     return resposta.get("result")
+
+
+def atualizar_descricao_canal():
+    """Só troca a descrição do canal principal (sem post fixado novo)."""
+    if not telegram_poster.esta_configurada():
+        print("   ⚠️ Canal: Telegram não configurado.")
+        return False
+    if len(DESCRICAO_CANAL) > 255:
+        raise RuntimeError("Descrição do canal passa de 255 caracteres.")
+    try:
+        _canal("setChatDescription", description=DESCRICAO_CANAL)
+        print("   ✅ Canal: descrição atualizada.")
+    except RuntimeError as erro:
+        if "not modified" not in str(erro):
+            raise
+        print("   · Canal: descrição já estava igual.")
+    return True
 
 
 def atualizar_canal():

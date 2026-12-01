@@ -100,3 +100,19 @@ class CanalCuponsTest(unittest.TestCase):
         self.assertIn("Copiar código", chamadas[3][1]["text"])
         self.assertEqual(marcados, [("cupons-2026-11", "canal_cupons", "Telegram")])
         self.assertTrue(post_fixado.FOTO_CUPONS.exists())
+
+
+class DescricaoCanalTest(unittest.TestCase):
+    def test_so_troca_a_descricao_com_aviso_de_golpe(self):
+        from unittest.mock import patch
+        import post_fixado
+        chamadas = []
+        with patch.object(post_fixado.telegram_poster, "esta_configurada", return_value=True), \
+             patch.object(post_fixado, "_canal", side_effect=lambda metodo, **k: chamadas.append((metodo, k)) or {}):
+            self.assertTrue(post_fixado.atualizar_descricao_canal())
+        self.assertEqual(["setChatDescription"], [m for m, _ in chamadas])
+        texto = chamadas[0][1]["description"]
+        self.assertLessEqual(len(texto), 255)
+        self.assertIn("ative as notificações", texto)
+        self.assertLessEqual(len(texto.encode("utf-16-le")) // 2, 255)
+        self.assertIn("se chamarem, é golpe", texto)
