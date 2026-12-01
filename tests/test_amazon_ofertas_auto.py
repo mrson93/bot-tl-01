@@ -52,6 +52,15 @@ class OfertasAutomaticasTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 amazon._oferta_automatica(ruim)
 
+    def test_foto_grande_e_titulo_sem_reticencia(self):
+        oferta = amazon._oferta_automatica(item(
+            title="soundcore P20i da Anker, Fone de Ouvido Bluetooth …",
+            image="https://m.media-amazon.com/images/W/X-T4/images/I/31i+RFyCGSL._AC_SR240,220_.jpg"))
+        self.assertEqual("soundcore P20i da Anker, Fone de Ouvido Bluetooth", oferta["productName"])
+        self.assertEqual("https://m.media-amazon.com/images/W/X-T4/images/I/31i+RFyCGSL._AC_SL1000_.jpg",
+                         oferta["imageUrl"])
+        self.assertEqual(FOTO, amazon._oferta_automatica(item())["imageUrl"])
+
     def test_lista_tem_prioridade_e_leitura_velha_e_ignorada(self):
         da_lista = {"oferta_id": "amazon_B000000001", "curadoriaManual": True, "price": 150}
         agora = time.time()

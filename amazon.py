@@ -607,13 +607,19 @@ def diagnosticar_api() -> tuple:
     return "liberada", f"{len(itens)} produto(s) retornado(s)"
 
 
+def _foto_grande(url: str) -> str:
+    """A página de ofertas usa miniatura (._AC_SR240,220_); pede a de 1000 px."""
+    return re.sub(r"\._[A-Z][A-Za-z0-9_,]*_\.(jpg|jpeg|png|webp)$", r"._AC_SL1000_.\1", url)
+
+
 def _oferta_automatica(item: dict) -> dict:
     """Oferta do Dia lida pela extensão; mesmos campos de uma oferta da lista."""
     asin = str(item.get("asin") or "")
     if not re.fullmatch(r"[A-Z0-9]{10}", asin):
         raise ValueError("ASIN inválido")
     preco, original = float(item.get("price") or 0), float(item.get("original_price") or 0)
-    titulo = _texto(item.get("title"))
+    # A página de ofertas corta o nome com "…": tira a reticência do fim.
+    titulo = re.sub(r"\s*(?:…|\.{3})\s*$", "", _texto(item.get("title")))
     if not titulo or preco <= 0 or original <= preco:
         raise ValueError("Oferta incompleta")
     oferta = {
@@ -626,7 +632,8 @@ def _oferta_automatica(item: dict) -> dict:
         "ratingStar": None,
         "sales": None,
         "shopName": NOME,
-        "imageUrl": seguranca.validar_url_https_em_hosts(item.get("image"), _HOSTS_IMAGEM, "Imagem da Amazon"),
+        "imageUrl": _foto_grande(seguranca.validar_url_https_em_hosts(
+            item.get("image"), _HOSTS_IMAGEM, "Imagem da Amazon")),
         "productUrl": gerar_link(f"https://www.amazon.com.br/dp/{asin}"),
         # Sem curadoria: passa por todos os filtros automáticos do bot.
         "curadoriaManual": False,
