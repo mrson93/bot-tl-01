@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {juntarItens,JANELA_SEGUNDOS} from '../functions/api/ml-list.js';
+import {juntarOfertas} from '../functions/api/amazon-deals.js';
+import {lerPagina} from '../../extensao-mercadolivre/leitura.js';
+import {paginasDeOfertas} from '../../extensao-mercadolivre/fundo.js';
+import {paginaDaVez,PAGINAS_OFERTAS} from '../../extensao-amazon/escolha.js';
+
+test('ML: junta as categorias das últimas 3 h; o produto relido fica com o preço novo', () => {
+  const now=1_800_000_000;
+  const antigos=[{id:'MLB1',price:100,seen_at:now-3600},{id:'MLB2',price:50,seen_at:now-JANELA_SEGUNDOS-1},{id:'MLB3',price:70,seen_at:now-60}];
+  const juntos=juntarItens([{id:'MLB1',price:90},{id:'MLB4',price:30}],antigos,now);
+  assert.deepEqual(juntos.map(i=>i.id),['MLB1','MLB4','MLB3']);   // MLB2 passou de 3 h
+  assert.equal(juntos[0].price,90);
+  assert.equal(juntos[0].seen_at,now);
+});
+
+test('Amazon: junta as ofertas das categorias das últimas 3 h', () => {
+  const now=1_800_000_000;
+  const juntas=juntarOfertas([{asin:'B000000001',price:10}],[{asin:'B000000001',price:12,seen_at:now-100},{asin:'B000000002',seen_at:now-100},{asin:'B000000003',seen_at:now-4*3600}],now);
+  assert.deepEqual(juntas.map(d=>d.asin),['B000000001','B000000002']);
+  assert.equal(juntas[0].price,10);
+});
+
+test('extensões: rodízio das páginas de ofertas', () => {
+  assert.deepEqual(paginasDeOfertas(0),['https://www.mercadolivre.com.br/ofertas','https://www.mercadolivre.com.br/ofertas?page=2']);
+  assert.equal(paginasDeOfertas(7)[1],'https://www.mercadolivre.com.br/ofertas?page=5');
+  assert.equal(paginaDaVez(0),'https://www.amazon.com.br/deals');
+  assert.equal(paginaDaVez(PAGINAS_OFERTAS.length+1),PAGINAS_OFERTAS[1]);
+});
+
+test('extensão ML: lê a página Ofertas (items[].card com polycardContext)', () => {
+  const card=(id,preco,antes)=>({card:{metadata:{id,product_id:null,url:`www.mercadolivre.com.br/produto/p/${id}`},
+    pictures:{pictures:[{id:'762326-MLA120740308938_112026'}]},
+    components:[{type:'title',title:{text:`Produto ${id} com nome longo`}},
+      {type:'price',price:{current_price:{value:preco},price_labels:[{values:[{key:'previous_price',price:{value:antes}}]}]}}]},position:1,type:'item'});
+  const dados={appProps:{pageProps:{data:{items:[card('MLB1234567',100,200),card('MLB7654321',50,80)],
+    polycardContext:{url_prefix:'https://',picture_template:'https://http2.mlstatic.com/D_{square}_NP{2x}_{id}-{size}{sanitized_title}.webp',picture_size_default:'R',picture_square_default:'Q'}}}}};
+  const html=`<html><script>_n.ctx.r=${JSON.stringify(dados)};</script></html>`;
+  const produtos=lerPagina(html,'ofertas');
+  assert.deepEqual(produtos.map(p=>[p.id,p.price,p.original_price]),[['MLB1234567',100,200],['MLB7654321',50,80]]);
+  assert.ok(produtos[0].image.startsWith('https://http2.mlstatic.com/'));
+  assert.equal(produtos[0].url,'https://www.mercadolivre.com.br/produto/p/MLB1234567');
+});

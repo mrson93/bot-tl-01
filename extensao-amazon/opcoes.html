@@ -17,6 +17,7 @@
 </head>
 <body>
   <h1>Lista de Ofertas da Amazon</h1>
+  <p id="estado-busca" style="padding:8px;border-radius:6px;font-weight:600"></p>
   <p>Marque o checkbox amarelo nos produtos das páginas da Amazon. Eles são adicionados à sua lista em segundo plano.</p>
   <label for="lista">Código da lista</label>
   <input id="lista" placeholder="2ZUSMM2BR8LVZ">
@@ -68,7 +69,7 @@
   <button id="enviar">Enviar agora</button>
   <small id="envio"></small>
   <h2>Busca automática de ofertas</h2>
-  <small>A cada 60 minutos, com o navegador aberto, a extensão abre as Ofertas do Dia numa aba em segundo plano, lê os produtos, fecha a aba e envia ao bot os que passam no desconto mínimo (os cartões dessa página não mostram compras no mês). A sua lista continua com prioridade.</small>
+  <small>A cada 60 minutos, com o navegador aberto, a extensão abre uma página das Ofertas do Dia (uma categoria por vez, em rodízio) numa aba em segundo plano, lê os produtos, fecha a aba e envia ao bot os que passam no desconto mínimo (os cartões dessa página não mostram compras no mês). A sua lista continua com prioridade.</small>
   <label class="opcao"><input type="checkbox" id="busca-auto"> Buscar ofertas sozinha</label>
   <label for="desconto-auto">Desconto mínimo (%)</label>
   <input id="desconto-auto" type="number" min="5" max="90" step="5" placeholder="30">

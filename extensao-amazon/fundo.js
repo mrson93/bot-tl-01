@@ -1,4 +1,4 @@
-import { escolherOfertas } from "./escolha.js";
+import { escolherOfertas, paginaDaVez } from "./escolha.js";
 
 // Lê a lista de ideias da Amazon a partir deste navegador (IP de casa, que a
 // Amazon não recusa como faz com o GitHub) e guarda a cópia no site. O bot do
@@ -7,7 +7,8 @@ const SITE = "https://canaltabarato.com.br/api/amazon-list";
 const PADRAO = { listaId: "2ZUSMM2BR8LVZ", vitrine: "emersonpettor" };
 const ALARME = "enviar-lista";
 const INTERVALO_MINUTOS = 30;
-const MAX_PAGINAS = 8;
+// A lista aceita até 400 produtos: lê ela inteira (cerca de 13 por página).
+const MAX_PAGINAS = 30;
 const ESTADO_ROLAGEM = /data-a-state="\{&quot;key&quot;:&quot;listScrollState&quot;\}">(\{.*?\})<\/script>/s;
 const TOKEN_PAGINA = /name="pageToken" value="([^"]+)"/;
 const MAIS_PAGINAS = /name="shouldListLoadMoreFlag" value="(\w+)"/;
@@ -85,7 +86,6 @@ async function enviarLista() {
 // do Dia numa aba em segundo plano, lê os produtos, fecha a aba e envia ao
 // site os que passam nos filtros. A lista de curadoria continua à parte.
 const SITE_OFERTAS = "https://canaltabarato.com.br/api/amazon-deals";
-const PAGINA_OFERTAS = "https://www.amazon.com.br/deals";
 const ALARME_BUSCA = "buscar-ofertas";
 const BUSCA_MINUTOS = 60;
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -126,7 +126,9 @@ async function buscarOfertas(forcar = false) {
   let aba;
   try {
     if (!tokenSite) throw new Error("Falta salvar o token do site.");
-    aba = await chrome.tabs.create({ url: PAGINA_OFERTAS, active: false });
+    const { rodizioOfertas = 0 } = await chrome.storage.local.get("rodizioOfertas");
+    await chrome.storage.local.set({ rodizioOfertas: rodizioOfertas + 1 });
+    aba = await chrome.tabs.create({ url: paginaDaVez(rodizioOfertas), active: false });
     await esperarCarregar(aba.id);
     await pausa(4000);
     const lidas = await lerNaAba(aba.id);
@@ -155,7 +157,18 @@ async function buscarOfertas(forcar = false) {
   return resultado;
 }
 
+// Ícone com "OFF" enquanto a busca automática estiver desligada.
+async function mostrarEstadoDaBusca() {
+  const { buscaAuto } = await chrome.storage.sync.get("buscaAuto");
+  await chrome.action.setBadgeText({ text: buscaAuto ? "" : "OFF" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#c62828" });
+}
+chrome.storage.onChanged.addListener((mudancas, area) => {
+  if (area === "sync" && "buscaAuto" in mudancas) mostrarEstadoDaBusca();
+});
+
 function agendar() {
+  mostrarEstadoDaBusca();
   chrome.alarms.create(ALARME, { delayInMinutes: 1, periodInMinutes: INTERVALO_MINUTOS });
   chrome.alarms.create(ALARME_BUSCA, { delayInMinutes: 3, periodInMinutes: BUSCA_MINUTOS });
 }

@@ -6,6 +6,12 @@ import { lerCupons } from "./cupons.js";
 
 const SITE = "https://canaltabarato.com.br/api/ml-list";
 const BASE = "https://www.mercadolivre.com.br/mais-vendidos/";
+// Página "Ofertas" (desconto de verdade): a 1ª página e mais uma, em rodízio.
+const OFERTAS = "https://www.mercadolivre.com.br/ofertas";
+const PAGINAS_OFERTAS = 5;
+export function paginasDeOfertas(rodizio) {
+  return [OFERTAS, `${OFERTAS}?page=${2 + (Number(rodizio) || 0) % (PAGINAS_OFERTAS - 1)}`];
+}
 // Mesmas categorias que o bot usa (config.MERCADOLIVRE_CATEGORIAS).
 export const CATEGORIAS_PADRAO = ["MLB1574", "MLB5726", "MLB1000", "MLB1648", "MLB1051", "MLB1246",
   "MLB1276", "MLB263532", "MLB1144", "MLB1132", "MLB1071", "MLB1430"];
@@ -60,8 +66,8 @@ async function baixarNaAba(abaId, endereco) {
   return result;
 }
 
-async function lerCategoria(abaId, categoria) {
-  const pagina = await baixarNaAba(abaId, BASE + categoria);
+async function lerCategoria(abaId, categoria, endereco = BASE + categoria) {
+  const pagina = await baixarNaAba(abaId, endereco);
   if (pediuVerificacao(pagina.html, pagina.url)) {
     throw new Error("O Mercado Livre pediu verificação. Abra mercadolivre.com.br e entre na conta.");
   }
@@ -163,6 +169,13 @@ async function enviarAgora() {
       for (const [i, categoria] of escolhidas.entries()) {
         if (i) await esperar(PAUSA_MS);
         produtos.push(...await lerCategoria(aba.id, categoria));
+      }
+      // Ofertas do dia: se falhar, segue com os mais vendidos.
+      for (const endereco of paginasDeOfertas(rodizio)) {
+        await esperar(PAUSA_MS);
+        try {
+          produtos.push(...await lerCategoria(aba.id, "ofertas", endereco));
+        } catch { /* página de ofertas fora do ar: não derruba o envio */ }
       }
     } finally {
       if (aba.temporaria) await chrome.tabs.remove(aba.id).catch(() => {});

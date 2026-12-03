@@ -72,6 +72,22 @@ export async function refreshPublished(env,items,now){
   return existentes.length;
 }
 
+export const JANELA_SEGUNDOS=3*3600;
+const MAX_GUARDADOS=900;
+
+// Novos primeiro (com seen_at de agora); dos antigos, só os vistos há até 3 h.
+export function juntarItens(novos,antigos,now){
+  const vistos=new Set();
+  const saida=[];
+  for(const item of novos){ if(!vistos.has(item.id)){vistos.add(item.id);saida.push({...item,seen_at:now});} }
+  for(const item of Array.isArray(antigos)?antigos:[]){
+    const visto=Number(item?.seen_at)||0;
+    if(!item?.id||vistos.has(item.id)||now-visto>JANELA_SEGUNDOS) continue;
+    vistos.add(item.id);saida.push(item);
+  }
+  return saida.slice(0,MAX_GUARDADOS);
+}
+
 async function ensureTable(env){
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS ml_list(id INTEGER PRIMARY KEY CHECK(id=1),items TEXT NOT NULL,categories TEXT NOT NULL,captured_at INTEGER NOT NULL)').run();
 }
@@ -93,9 +109,15 @@ export async function onRequestPost({request,env}){
   const categories=(Array.isArray(body?.categories)?body.categories:[]).map(String).filter(c=>CATEGORY.test(c)).slice(0,20);
   const now=Math.floor(Date.now()/1000);
   await ensureTable(env);
+  // A extensão lê 4 categorias por hora: junta com os envios das últimas 3 h
+  // (o rodízio completo) para o bot enxergar todas. Produto lido de novo fica
+  // com o preço novo; o que não aparece há 3 h sai.
+  const anterior=await env.DB.prepare('SELECT items,categories FROM ml_list WHERE id=1').first();
+  const juntos=juntarItens(items,anterior?JSON.parse(anterior.items||'[]'):[],now);
+  const todasCategorias=[...new Set([...categories,...(anterior?JSON.parse(anterior.categories||'[]'):[])])].slice(0,40);
   await env.DB.prepare(
     'INSERT INTO ml_list(id,items,categories,captured_at) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET items=excluded.items,categories=excluded.categories,captured_at=excluded.captured_at'
-  ).bind(JSON.stringify(items),JSON.stringify(categories),now).run();
+  ).bind(JSON.stringify(juntos),JSON.stringify(todasCategorias),now).run();
   const refreshed=await refreshPublished(env,items,now);
   return json({ok:true,items:items.length,refreshed,captured_at:now},201);
 }

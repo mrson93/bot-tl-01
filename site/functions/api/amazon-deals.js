@@ -40,6 +40,20 @@ export function cleanDeal(raw){
   return deal;
 }
 
+const JANELA_SEGUNDOS=3*3600;
+
+// Novas primeiro (seen_at agora); das antigas, só as vistas há até 3 h.
+export function juntarOfertas(novas,antigas,now){
+  const vistas=new Set();
+  const saida=[];
+  for(const d of novas){ if(!vistas.has(d.asin)){vistas.add(d.asin);saida.push({...d,seen_at:now});} }
+  for(const d of Array.isArray(antigas)?antigas:[]){
+    if(!d?.asin||vistas.has(d.asin)||now-(Number(d.seen_at)||0)>JANELA_SEGUNDOS) continue;
+    vistas.add(d.asin);saida.push(d);
+  }
+  return saida.slice(0,300);
+}
+
 async function ensureTable(env){
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS amazon_deals(id INTEGER PRIMARY KEY CHECK(id=1),deals TEXT NOT NULL,captured_at INTEGER NOT NULL)').run();
 }
@@ -59,8 +73,11 @@ export async function onRequestPost({request,env}){
   // Lista vazia vale: a busca rodou e nada passou nos filtros (mostra que está viva).
   const now=Math.floor(Date.now()/1000);
   await ensureTable(env);
+  // Cada busca lê uma categoria: junta com as das últimas 3 h.
+  const anterior=await env.DB.prepare('SELECT deals FROM amazon_deals WHERE id=1').first();
+  const juntas=juntarOfertas(deals,anterior?JSON.parse(anterior.deals||'[]'):[],now);
   await env.DB.prepare('INSERT INTO amazon_deals(id,deals,captured_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET deals=excluded.deals,captured_at=excluded.captured_at')
-    .bind(JSON.stringify(deals),now).run();
+    .bind(JSON.stringify(juntas),now).run();
   return json({ok:true,deals:deals.length,captured_at:now},201);
 }
 

@@ -1,4 +1,4 @@
-// Lê os produtos da página "Mais vendidos" do Mercado Livre (o HTML traz os
+// Lê os produtos das páginas "Mais vendidos" e "Ofertas" do Mercado Livre (o HTML traz os
 // cartões num bloco de dados `_n.ctx.r={...}`). Sem DOM: roda no service worker.
 
 const IMAGEM_PADRAO = "https://http2.mlstatic.com/D_{square}_NP{2x}_{id}-{size}{sanitized_title}.webp";
@@ -27,7 +27,7 @@ function blocosDeDados(html) {
   const blocos = [];
   for (const achado of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) {
     const corpo = achado[1];
-    if (!corpo.includes('"polycards"')) continue;
+    if (!corpo.includes('"polycards"') && !corpo.includes('"polycardContext"')) continue;
     const json = extrairObjeto(corpo, corpo.indexOf("{"));
     if (!json) continue;
     try { blocos.push(JSON.parse(json)); } catch { /* bloco que não é JSON puro */ }
@@ -39,6 +39,10 @@ function blocosDeDados(html) {
 function listas(no, saida = []) {
   if (!no || typeof no !== "object") return saida;
   if (Array.isArray(no.polycards)) saida.push({ cartoes: no.polycards, contexto: no.polycard_context || {} });
+  // Página de Ofertas: items[].card, com o contexto em polycardContext.
+  if (Array.isArray(no.items) && no.items.some((i) => i?.card?.components)) {
+    saida.push({ cartoes: no.items.map((i) => i?.card).filter(Boolean), contexto: no.polycardContext || no.polycard_context || {} });
+  }
   for (const valor of Object.values(no)) listas(valor, saida);
   return saida;
 }

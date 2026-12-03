@@ -160,3 +160,12 @@ document.getElementById("buscar-agora").addEventListener("click", async () => {
   const resultado = await chrome.runtime.sendMessage({ tipo: "buscar-ofertas" });
   mostrarBusca(resultado ? { ...resultado, em: Date.now() } : null);
 });
+
+// Estado da busca automática em destaque no topo.
+const estadoBusca = document.getElementById("estado-busca");
+function mostrarEstado(ligada) {
+  estadoBusca.textContent = ligada ? "🟢 Busca automática de ofertas: LIGADA" : "🔴 Busca automática de ofertas: DESLIGADA (marque abaixo)";
+  estadoBusca.style.background = ligada ? "#e6f4ea" : "#fde8e8";
+}
+chrome.storage.sync.get("buscaAuto").then((v) => mostrarEstado(Boolean(v.buscaAuto)));
+chrome.storage.onChanged.addListener((m, area) => { if (area === "sync" && "buscaAuto" in m) mostrarEstado(Boolean(m.buscaAuto.newValue)); });

@@ -44,3 +44,24 @@ export function escolherOfertas(itens, { descontoMin = 30, vendasMin = 0, max = 
   boas.sort((a, b) => b.sales_month - a.sales_month || b.discount - a.discount);
   return boas.slice(0, Math.max(1, Math.min(60, Number(max) || 20)));
 }
+
+// Páginas das Ofertas do Dia em rodízio (uma por busca): a geral e as de
+// categorias que mais vendem no canal. A página mostra só uns 16 produtos.
+export const PAGINAS_OFERTAS = [
+  "https://www.amazon.com.br/deals",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-electronics",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-home",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-kitchen",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-beauty",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-health-and-personal-care",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-computers",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-eletro",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-sports",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-toys-and-games",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-pet-products",
+  "https://www.amazon.com.br/deals?bubble-id=deals-collection-grocery",
+];
+
+export function paginaDaVez(rodizio) {
+  return PAGINAS_OFERTAS[(Number(rodizio) || 0) % PAGINAS_OFERTAS.length];
+}

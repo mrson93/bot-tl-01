@@ -3,9 +3,9 @@ import {authorized,json,readJsonLimited} from '../_lib.js';
 // A extensão do navegador lê a lista de ideias da Amazon de um IP doméstico
 // (a Amazon recusa o datacenter do GitHub com 503) e guarda aqui o HTML das
 // páginas. O bot busca essa cópia antes de tentar a Amazon diretamente.
-const MAX_REQUEST_BYTES=6_000_000;
+const MAX_REQUEST_BYTES=24_000_000;
 const MAX_PAGE_BYTES=1_500_000;
-const MAX_PAGES=10;
+const MAX_PAGES=32;
 const LIST_ID=/^[A-Z0-9]{6,20}$/;
 
 async function ensureTable(env) {

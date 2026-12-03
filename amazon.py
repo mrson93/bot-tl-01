@@ -189,7 +189,7 @@ _CABECALHOS_LISTA = {
 }
 # A página da lista só traz os primeiros produtos; o resto vem em páginas do
 # "Carregar mais", cada uma com o token da próxima.
-_MAX_PAGINAS_LISTA = 8
+_MAX_PAGINAS_LISTA = 30
 _PAUSA_PAGINAS = 1.5
 _ESTADO_ROLAGEM = re.compile(
     r'data-a-state="\{&quot;key&quot;:&quot;listScrollState&quot;\}">(\{.*?\})</script>', re.S)
