@@ -326,10 +326,29 @@ def link_pagina_cupons(loja):
     if loja == "Mercado Livre":
         import mercadolivre_api
         return mercadolivre_api.link_afiliado(pagina, config.SITE_TRACKING_ID)
-    tag = config.AMAZON_TAGS_CANAIS.get("telegram") or config.AMAZON_ASSOCIATE_TAG
+    # Padrão do site; o atalho /loja/cupons-amazon?c=<canal> troca pela tag do canal.
+    tag = config.AMAZON_TAGS_CANAIS.get(config.SITE_TRACKING_ID) or config.AMAZON_ASSOCIATE_TAG
     if not tag:
         raise RuntimeError("Sem tag de associado da Amazon")
     return f"{pagina}?tag={tag}"
+
+
+# Canais com link próprio da página de cupons da Shopee (o link curto não
+# deixa trocar o sub_id depois): código do canal no site -> sub_id da Shopee.
+SUBIDS_CUPONS_SHOPEE = {
+    "telegram": "telegram", "bsky": "bsky", "x": "x", "facebook": "facebook",
+    "instagram": "instagram", "site": "site", "alerta": "alerta",
+}
+
+
+def _publicar_cupons_shopee_por_canal():
+    import shopee
+    for canal, subid in SUBIDS_CUPONS_SHOPEE.items():
+        try:
+            link = shopee.gerar_link(PAGINAS_CUPONS["Shopee"], subid, ["cupons"])
+            publicar_assinatura(f"Cupons Shopee {canal}", link, HOSTS_CUPONS["Shopee"])
+        except Exception as erro:
+            print(f"   ⚠️  Cupons da Shopee ({canal}) não atualizados: {seguranca.redigir_segredos(erro)}")
 
 
 def publicar_paginas_cupons():
@@ -339,6 +358,8 @@ def publicar_paginas_cupons():
         try:
             publicar_assinatura(f"Cupons {loja}", link_pagina_cupons(loja), HOSTS_CUPONS[loja])
             feitas.append(loja)
+            if loja == "Shopee":
+                _publicar_cupons_shopee_por_canal()
         except Exception as erro:
             print(f"   ⚠️  Página de cupons de {loja} não atualizada: {seguranca.redigir_segredos(erro)}")
     return feitas
@@ -375,7 +396,22 @@ def gerar_rascunho_blog():
     return resposta.json() or {}
 
 
-def link_publico_loja(slug):
+# Nome do canal no bot -> código do canal no site (?c=), que escolhe a tag da
+# Amazon / etiqueta do Mercado Livre / sub_id da Shopee daquele canal.
+CODIGOS_CANAL = {
+    "Telegram": "telegram", "Bluesky": "bsky", "X": "x", "Facebook": "facebook",
+    "Instagram Stories": "instagram", "Site": "site", "Alerta": "alerta",
+}
+_CODIGO_POR_TRACKING = {"telegram": "telegram", "bsky": "bsky", "x": "x", "facebook": "facebook",
+                        "instagram": "instagram", "site": "site", "alerta": "alerta"}
+
+
+def codigo_canal(nome_ou_tracking):
+    valor = str(nome_ou_tracking or "")
+    return CODIGOS_CANAL.get(valor) or _CODIGO_POR_TRACKING.get(valor.lower())
+
+
+def link_publico_loja(slug, canal=None):
     """Cria a URL pública rastreável usando a mesma origem da API do site."""
     partes = urlsplit(seguranca.validar_url_https_publica(
         config.SITE_API_URL, "API do site"
@@ -383,7 +419,9 @@ def link_publico_loja(slug):
     slug = str(slug or "").strip().lower()
     if not slug or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in slug):
         raise ValueError("Atalho do site inválido")
-    return urlunsplit((partes.scheme, partes.netloc, f"/loja/{slug}", "", ""))
+    codigo = codigo_canal(canal)
+    return urlunsplit((partes.scheme, partes.netloc, f"/loja/{slug}",
+                       f"c={codigo}" if codigo else "", ""))
 
 
 def link_publico_oferta(oferta_id, titulo, origem=None):

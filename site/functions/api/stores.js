@@ -14,6 +14,11 @@ const STORES={
   'Cupons Mercado Livre':{slug:'cupons-mercadolivre',name:'Cupons Mercado Livre'},
   'Cupons Amazon':{slug:'cupons-amazon',name:'Cupons Amazon'},
 };
+// Página de cupons da Shopee com o sub_id de cada canal (o link curto da
+// Shopee não deixa trocar o sub_id): /loja/cupons-shopee?c=bsky usa este.
+for(const c of ['telegram','bsky','x','facebook','instagram','site','alerta']){
+  STORES[`Cupons Shopee ${c}`]={slug:`cupons-shopee-${c}`,name:'Cupons Shopee'};
+}
 
 export async function onRequestGet({env}) {
   const result=await env.DB.prepare("SELECT slug,name,updated_at FROM store_links WHERE slug NOT LIKE 'cupons-%' ORDER BY name").all();

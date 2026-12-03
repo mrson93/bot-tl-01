@@ -1,3 +1,4 @@
+import {canal} from './_canal.js';
 import {SITE,footer,head,header,html,responseHtml} from './_site.js';
 
 const EXTERNAL_API='https://www.cupomdesconto.com.br/api/public/coupons?active=true&limit=100';
@@ -83,7 +84,15 @@ function vipBanner(stores) {
   return `<section class="vip-banner"><div><p class="eyebrow">BENEFÍCIOS NA SHOPEE</p><h2>Conheça o Shopee VIP</h2><p>Veja as vantagens, o valor e as condições atuais diretamente na página oficial.</p></div><a href="/loja/shopee-vip" target="_blank" rel="nofollow sponsored noopener">Conhecer o Shopee VIP <span>↗</span></a></section>`;
 }
 
-export async function onRequestGet({env}) {
+// Página aberta por um post de cupom (?c=bsky...): os botões levam o canal
+// adiante, para o atalho da loja usar a tag/etiqueta desse canal.
+function canalNosLinks(request,pagina){
+  const c=canal(new URL(request?.url||'https://x/').searchParams.get('c'));
+  if(!c) return pagina;
+  return pagina.replace(/href="(\/(?:loja|cupom)\/[^"?#]+)"/g,`href="$1?c=${c}"`);
+}
+
+export async function onRequestGet({env,request}) {
   const now=Math.floor(Date.now()/1000);
   const [result,storeResult]=await Promise.all([
     env.DB.prepare(`SELECT id,source,code,title,kind,condition,active_at,
@@ -105,5 +114,5 @@ export async function onRequestGet({env}) {
   const cards=coupons.map(couponCard).join('');
   const stores=storeResult.results||[];
   const regularStores=stores.filter(store=>store.slug!=='shopee-vip');
-  return responseHtml(`<!doctype html><html lang="pt-BR"><head>${head({title,description,canonical})}<script src="/coupons.js" defer></script></head><body>${header('coupons')}<main class="coupons-page"><div class="collection-heading"><p class="eyebrow">ECONOMIA EXTRA</p><h1>Cupons ativos</h1><p>Clique no código para copiá-lo e abrir a loja em uma nova aba. Confirme a validade e as condições antes de finalizar.</p><strong>${coupons.filter(c=>!c.ended).length} ${coupons.filter(c=>!c.ended).length===1?'benefício disponível':'benefícios disponíveis'}</strong></div>${vipBanner(stores)}${storeShortcuts(regularStores)}${coupons.length?`<div class="coupon-grid">${cards}</div>`:'<div class="empty"><span>🎟</span><h2>Nenhum cupom ativo agora</h2><p>Quando encontrarmos um código ou voucher válido, ele aparecerá aqui automaticamente.</p></div>'}</main>${footer()}</body></html>`);
+  return responseHtml(canalNosLinks(request,`<!doctype html><html lang="pt-BR"><head>${head({title,description,canonical})}<script src="/coupons.js" defer></script></head><body>${header('coupons')}<main class="coupons-page"><div class="collection-heading"><p class="eyebrow">ECONOMIA EXTRA</p><h1>Cupons ativos</h1><p>Clique no código para copiá-lo e abrir a loja em uma nova aba. Confirme a validade e as condições antes de finalizar.</p><strong>${coupons.filter(c=>!c.ended).length} ${coupons.filter(c=>!c.ended).length===1?'benefício disponível':'benefícios disponíveis'}</strong></div>${vipBanner(stores)}${storeShortcuts(regularStores)}${coupons.length?`<div class="coupon-grid">${cards}</div>`:'<div class="empty"><span>🎟</span><h2>Nenhum cupom ativo agora</h2><p>Quando encontrarmos um código ou voucher válido, ele aparecerá aqui automaticamente.</p></div>'}</main>${footer()}</body></html>`));
 }

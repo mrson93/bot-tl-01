@@ -277,8 +277,8 @@ def _link_afiliado(produto, leitura, canal="telegram"):
     if produto["loja"] == "mercadolivre":
         if not mercadolivre_api.parametros_afiliado():
             return None
-        return mercadolivre_api.link_afiliado(url)
-    return amazon.gerar_link(url, "telegram")
+        return mercadolivre_api.link_afiliado(url, canal)
+    return amazon.gerar_link(url, canal)
 
 
 def _leitura_para_o_site(pid, leitura):
@@ -303,7 +303,8 @@ def _atualizacoes(produtos, leituras):
                 dados[campo] = leitura[campo]
         if not produto.get("link_afiliado"):
             try:
-                link = _link_afiliado(produto, leitura, "alerta" if produto.get("loja") == "shopee" else "telegram")
+                # Link guardado = o do aviso do bot de alertas (tag/etiqueta "alerta").
+                link = _link_afiliado(produto, leitura, "alerta")
             except Exception as erro:
                 link = None
                 print(f"   ⚠️ Monitor: link de afiliado de #{produto['id']} ({produto.get('loja')}) falhou: "
@@ -376,9 +377,23 @@ def _enviar(chat_id, legenda, imagem, link):
         raise RuntimeError(seguranca.redigir_segredos(f"Telegram recusou o post: {corpo}"))
 
 
+def _com_canal(link, loja, canal):
+    """Link guardado (o do aviso) com a tag/etiqueta deste canal; se não der, o próprio."""
+    if not link:
+        return link
+    try:
+        if loja == "amazon":
+            return amazon.gerar_link(link, canal)
+        if loja == "mercadolivre":
+            return mercadolivre_api.etiqueta_do_canal(link, canal)
+    except Exception:
+        pass
+    return link
+
+
 def _link_rastreado(produto, leitura, canal):
     """Link de afiliado passando pelo go. (conta os cliques por canal)."""
-    link = (None if produto["loja"] == "shopee" else produto.get("link_afiliado")) \
+    link = (None if produto["loja"] == "shopee" else _com_canal(produto.get("link_afiliado"), produto["loja"], canal)) \
         or _link_afiliado(produto, leitura, canal)
     if not link:
         raise RuntimeError("sem link de afiliado confirmado")

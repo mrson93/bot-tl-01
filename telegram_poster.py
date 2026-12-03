@@ -836,7 +836,9 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
                [{"text": "🛒 Ativar na loja", "url": link_afiliado}]] if codigo
               else [[{"text": "✅ Ativar cupom", "url": link_afiliado}]])
     if cupom.get("produtos"):
-        botoes.append([{"text": "🛍 Ver produtos do cupom", "url": cupom["produtos"]}])
+        import mercadolivre_api
+        produtos = mercadolivre_api.etiqueta_do_canal(cupom["produtos"], TRACKING_ID)
+        botoes.append([{"text": "🛍 Ver produtos do cupom", "url": produtos}])
     marcacao = {"inline_keyboard": botoes}
     imagem = imagem_cupom(cupom.get("fonte"))
     corpo = {}

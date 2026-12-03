@@ -237,14 +237,16 @@ def publicar_assinatura_se_preciso(chave, agora=None, alertas_cupom=0, forcar=Fa
         ]
         if not destinos:
             return False
-    link = link_direto
-    if sincronizar_assinatura_site(chave, agora):
-        try:
-            link = site_publisher.link_publico_loja(item["slug"])
-        except Exception:
-            link = link_direto
+    no_site = sincronizar_assinatura_site(chave, agora)
     publicadas = 0
     for canal, postar in destinos:
+        # Atalho do site com o canal (?c=): a tag/sub_id do canal entra no link.
+        link = link_direto
+        if no_site:
+            try:
+                link = site_publisher.link_publico_loja(item["slug"], canal)
+            except Exception:
+                link = link_direto
         try:
             postar(link, agora.toordinal())
             store.marcar_campanha_enviada(data, campanha, canal)
@@ -793,10 +795,14 @@ def publicar_cupons(cupons) -> int:
 
 
 class _LinkPronto:
-    """Cupom do radar: o link /cupom/<id> do site já leva ao nosso afiliado."""
+    """Cupom do radar: o link /cupom/<id> do site já leva ao nosso afiliado;
+    o canal vai junto (?c=) para a loja usar a tag/etiqueta dele."""
     @staticmethod
-    def gerar_link(url, *_args, **_kwargs):
-        return url
+    def gerar_link(url, tracking_id=None, *_args, **_kwargs):
+        codigo = site_publisher.codigo_canal(tracking_id)
+        if not codigo or "?" in url:
+            return url
+        return f"{url}?c={codigo}"
 
 
 def cupons_do_radar(agora=None) -> list:

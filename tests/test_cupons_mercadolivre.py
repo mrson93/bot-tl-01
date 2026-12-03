@@ -181,7 +181,8 @@ class PaginasDeCuponsTest(unittest.TestCase):
     def test_links_de_afiliado_das_paginas_de_cupons_sem_perfil(self):
         import site_publisher
         with patch("shopee.gerar_link", return_value="https://s.shopee.com.br/cupons") as shopee, \
-             patch.object(site_publisher.config, "AMAZON_TAGS_CANAIS", {"telegram": "canaltb-telegram-20"}), \
+             patch.object(site_publisher.config, "AMAZON_TAGS_CANAIS", {"telegram": "canaltb-telegram-20", "site": "canaltb-site-20"}), \
+             patch.object(site_publisher.config, "SITE_TRACKING_ID", "site"), \
              patch.object(mercadolivre.mercadolivre_api.config, "MERCADOLIVRE_AFILIADO_PARAMETROS",
                           "matt_word=canaltabarato&matt_tool=71195511"), \
              patch.object(site_publisher, "publicar_assinatura") as publicar:
@@ -191,7 +192,13 @@ class PaginasDeCuponsTest(unittest.TestCase):
         self.assertEqual("https://s.shopee.com.br/cupons", links["Cupons Shopee"])
         self.assertEqual("https://www.mercadolivre.com.br/cupons?matt_word=canaltabarato&matt_tool=71195511",
                          links["Cupons Mercado Livre"])
-        self.assertEqual("https://www.amazon.com.br/cupons?tag=canaltb-telegram-20", links["Cupons Amazon"])
+        self.assertEqual("https://www.amazon.com.br/cupons?tag=canaltb-site-20", links["Cupons Amazon"])
+        # Uma página de cupons da Shopee por canal (o link curto não troca o sub_id).
+        self.assertEqual({"telegram", "bsky", "x", "facebook", "instagram", "site", "alerta"},
+                         {c.args[0].removeprefix("Cupons Shopee ") for c in publicar.call_args_list
+                          if c.args[0].startswith("Cupons Shopee ")})
+        self.assertIn(("https://shopee.com.br/m/cupom-de-desconto", "bsky", ["cupons"]),
+                      [c.args for c in shopee.call_args_list])
         for link in links.values():
             self.assertNotIn("social", link)
             self.assertNotIn("/shop/", link)

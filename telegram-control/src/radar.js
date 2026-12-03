@@ -191,7 +191,7 @@ export function textoDoPost(cupom) {
 export function botoesDoPost(cupom) {
   return { inline_keyboard: [
     [{ text: "📋 Copiar código", copy_text: { text: cupom.codigo } }],
-    [{ text: `🛒 Ativar na ${cupom.loja === "Mercado Livre" ? "loja" : cupom.loja}`, url: `${SITE}/loja/${cupom.linkSlug || cupom.slug}` }],
+    [{ text: `🛒 Ativar na ${cupom.loja === "Mercado Livre" ? "loja" : cupom.loja}`, url: `${SITE}/loja/${cupom.linkSlug || cupom.slug}?c=telegram` }],
   ] };
 }
 

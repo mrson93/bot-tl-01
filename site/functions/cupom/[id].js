@@ -1,6 +1,7 @@
 import {safeUrl} from '../_lib.js';
 import {recordPublicMetric} from '../_abuse.js';
 import {linkAfiliadoShopee} from '../_product_search.js';
+import {canal,comCanal} from '../_canal.js';
 
 export async function onRequestGet(context) {
   const {params,env}=context;
@@ -18,6 +19,15 @@ export async function onRequestGet(context) {
       destination=afiliado;
       context.waitUntil(env.DB.prepare('UPDATE coupons SET destination=? WHERE id=?').bind(afiliado,id).run());
     }
+  }
+  // Clique vindo de um post de cupom (?c=bsky...): leva o canal até a loja.
+  const c=canal(new URL(context.request?.url||'https://x/').searchParams.get('c'));
+  if(c){
+    // Página de cupons da loja (atalho cupons-*): usa a versão do canal, se houver.
+    const loja=await env.DB.prepare("SELECT slug FROM store_links WHERE destination=? AND slug LIKE 'cupons-%' LIMIT 1").bind(destination).first();
+    const variante=loja&&await env.DB.prepare('SELECT destination FROM store_links WHERE slug=?').bind(`${loja.slug}-${c}`).first();
+    destination=(variante&&safeUrl(variante.destination,env.ALLOWED_DESTINATION_HOSTS))
+      ||safeUrl(comCanal(destination,c),env.ALLOWED_DESTINATION_HOSTS)||destination;
   }
   context.waitUntil(recordPublicMetric(context,'coupon-click',id,()=>env.DB.prepare(
     'INSERT INTO clicks(offer_id,clicked_at) VALUES(?,?)',

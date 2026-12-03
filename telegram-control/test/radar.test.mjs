@@ -16,9 +16,9 @@ test("radar: lê códigos, loja e regra no formato do canal", () => {
   assert.equal(radarAtivo(Date.parse("2026-11-27T13:00:00Z")), true);    // 10:00
   assert.equal(radarAtivo(Date.parse("2026-11-27T05:00:00Z")), false);   // 02:00
   assert.deepEqual(botoesDoPost({ codigo: "BLACK20", loja: "Shopee", slug: "shopee" }).inline_keyboard,
-    [[{ text: "📋 Copiar código", copy_text: { text: "BLACK20" } }], [{ text: "🛒 Ativar na Shopee", url: "https://canaltabarato.com.br/loja/shopee" }]]);
+    [[{ text: "📋 Copiar código", copy_text: { text: "BLACK20" } }], [{ text: "🛒 Ativar na Shopee", url: "https://canaltabarato.com.br/loja/shopee?c=telegram" }]]);
   assert.equal(botoesDoPost({ codigo: "X1234", loja: "Shopee", slug: "shopee", linkSlug: "cupons-shopee" }).inline_keyboard[1][0].url,
-    "https://canaltabarato.com.br/loja/cupons-shopee");
+    "https://canaltabarato.com.br/loja/cupons-shopee?c=telegram");
 });
 
 function fakeDb() {
@@ -85,7 +85,7 @@ test("radar: publica sozinho os códigos novos de Shopee, Amazon e Mercado Livre
   assert.equal(aviso[1].chat_id, "999");
   assert.equal(aviso[1].reply_markup.inline_keyboard[0][0].callback_data, "rc:del:shopee:BLACK20");
   assert.equal(db.coupons.get("radar_shopee_BLACK20").code, "BLACK20");
-  assert.equal(post[1].reply_markup.inline_keyboard[1][0].url, "https://canaltabarato.com.br/loja/cupons-shopee");
+  assert.equal(post[1].reply_markup.inline_keyboard[1][0].url, "https://canaltabarato.com.br/loja/cupons-shopee?c=telegram");
 });
 
 test("radar: quando o canal diz que esgotou, o post vira encerrado; o botão Apagar tira tudo", async () => {
@@ -138,7 +138,7 @@ test("radar: post publicado com o atalho da loja (perfil) é refeito quando a p�
   const { impl, telegram } = fakeFetch([""]);
   await runRadarCupons({ scheduledTime: Date.parse("2026-11-28T03:00:00Z") }, { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "1" }, impl);
   const edicao = telegram.find(([m]) => m === "editMessageCaption");
-  assert.equal(edicao[1].reply_markup.inline_keyboard[1][0].url, "https://canaltabarato.com.br/loja/cupons-mercadolivre");
+  assert.equal(edicao[1].reply_markup.inline_keyboard[1][0].url, "https://canaltabarato.com.br/loja/cupons-mercadolivre?c=telegram");
   assert.equal(db.radar.get("mercadolivre:VALEHOJE").link_slug, "cupons-mercadolivre");
 });
 
