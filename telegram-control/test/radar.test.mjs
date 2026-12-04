@@ -75,7 +75,10 @@ test("radar: publica sozinho os códigos novos de Shopee, Amazon e Mercado Livre
   const quando = { scheduledTime: Date.parse("2026-11-27T16:00:00Z") };   // 13:00, minuto par
   assert.deepEqual(await runRadarCupons(quando, env, impl), { publicados: 1, encerrados: 0 });
   assert.deepEqual(await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:02:00Z") }, env, impl), { publicados: 0, encerrados: 0 });
-  assert.equal(await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:01:00Z") }, env, impl), null);   // minuto ímpar
+  // Agora roda todo minuto; página igual à anterior não toca no banco.
+  const leituras = telegram.length;
+  assert.deepEqual(await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:01:00Z") }, env, impl), { publicados: 0, encerrados: 0 });
+  assert.equal(telegram.length, leituras);
   const [post, aviso] = telegram;
   assert.equal(post[0], "sendPhoto");
   assert.equal(post[1].photo, "https://canaltabarato.com.br/img/cupom-shopee.jpg");

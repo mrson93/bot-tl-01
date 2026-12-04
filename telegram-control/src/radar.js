@@ -1,4 +1,4 @@
-// Radar de cupons em tempo real: a cada 2 minutos, 24 horas por dia, lê
+// Radar de cupons em tempo real: a cada minuto, 24 horas por dia, lê
 // a página pública t.me/s/<canal> dos canais configurados, publica no canal
 // de cupons os códigos novos de Amazon, Mercado Livre e Shopee (com "Copiar
 // código" e "Ativar na loja" pelo nosso link de afiliado da loja), coloca no
@@ -297,12 +297,18 @@ async function consertarRegras(env, fetchImpl) {
   }
 }
 
-export function _zerarConferencia() { tabelaConferidaEm = 0; }
+// Assinatura da última página lida de cada canal (nesta instância do Worker):
+// página igual à anterior não toca no banco, exceto a cada 10 min (reconfirma
+// os cupons e encerra os que sumiram). Assim dá para olhar a cada minuto.
+const ultimaPagina = new Map();
+const assinaturaDaPagina = (mensagens) => mensagens.map((m) => `${m.momento}:${m.texto.length}`).join("|");
+
+export function _zerarConferencia() { tabelaConferidaEm = 0; ultimaPagina.clear(); }
 
 export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   const agoraMs = Number(controller?.scheduledTime || Date.now());
-  if (new Date(agoraMs).getUTCMinutes() % 2 !== 0) return null;
   if (!env.MONITOR_DB || !env.TELEGRAM_BOT_TOKEN) return null;
+  const dezEmDez = new Date(agoraMs).getUTCMinutes() % 10 === 0;
   await garantirTabela(env.MONITOR_DB, agoraMs);
   // Refazer posts antigos (regra/atalho): uma vez por hora basta.
   if (new Date(agoraMs).getUTCMinutes() < 2) await consertarRegras(env, fetchImpl).catch(() => {});
@@ -314,6 +320,9 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
     const resposta = await fetchImpl(`https://t.me/s/${canal}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; radar-cupons)" } });
     if (!resposta.ok) continue;
     const todas = mensagensDaPagina(await resposta.text());
+    const assinatura = assinaturaDaPagina(todas);
+    if (!dezEmDez && ultimaPagina.get(canal) === assinatura) continue; // nada novo no canal
+    ultimaPagina.set(canal, assinatura);
     const recentes = todas.filter((m) => agora - m.momento <= JANELA_S);
     const candidatos = new Map();
     // Regras de mensagens com um código só (a página inteira, para corrigir
@@ -394,8 +403,9 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
     }
   }
   // Sumiu do canal de origem há 12 h: encerra (não dá para saber se ainda vale).
-  const { results: sumidos = [] } = await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,mensagem_canal,cupom_id FROM radar_cupons
-    WHERE status='publicado' AND COALESCE(ultimo_visto,visto_em)<? LIMIT 20`).bind(agora - VALIDADE_S).all();
+  // Lê a tabela inteira: só a cada 10 min.
+  const { results: sumidos = [] } = dezEmDez ? await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,mensagem_canal,cupom_id FROM radar_cupons
+    WHERE status='publicado' AND COALESCE(ultimo_visto,visto_em)<? LIMIT 20`).bind(agora - VALIDADE_S).all() : { results: [] };
   for (const linha of sumidos) {
     await encerrar(env, linha, agora, fetchImpl);
     encerrados += 1;
