@@ -796,3 +796,8 @@ footer{grid-template-columns:1fr;gap:20px}
 .tg-banner strong{text-decoration:underline}
 .tg-banner:hover{background:#1c8fc5}
 @media (max-width:600px){.tg-banner{font-size:13px}}
+
+/* Paginação das páginas de categoria e de loja */
+.pagination{display:flex;gap:16px;justify-content:center;align-items:center;margin:28px 0 8px;font-size:15px}
+.pagination a{padding:10px 16px;border-radius:8px;background:#111;color:#fff;text-decoration:none}
+.pagination span{color:#666}

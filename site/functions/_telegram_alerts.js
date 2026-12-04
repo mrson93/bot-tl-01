@@ -141,6 +141,11 @@ export async function handleUpdate(env,update,now=Math.floor(Date.now()/1000)) {
     const produto=await handleStartProduct(env,chatId,argument,now);
     if(produto) return produto;
   }
+  // Link "Me avise quando aparecer X" da busca do site: /start p_air_fryer.
+  if(command==='start'&&/^p_[a-z0-9_]{3,60}$/.test(argument)){
+    const keyword=validKeyword(argument.slice(2).replace(/_/g,' '));
+    if(keyword) return {text:await criarPalavra(env,chatId,keyword,now),markup:MENU};
+  }
   if(command==='start'&&/^r_[a-z0-9]{8}$/.test(argument)){
     const veio=await registrarIndicacao(env,chatId,argument.slice(2));
     return boasVindas(veio?'👋 Que bom que você veio pelo convite de um amigo!\n\n':'');

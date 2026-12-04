@@ -103,3 +103,11 @@ test('alerta sem leitura há 6 h avisa a pessoa uma vez, com o caminho para reso
   assert.deepEqual(enviados[0].reply_markup.inline_keyboard[0].map(b=>b.callback_data),['a:4:x','a:4:c']);
   assert.equal(await avisarSemLeitura({DB:db},AGORA,fetcher),0);  // sem token, nada
 });
+
+test('link da busca do site (/start p_air_fryer) cria o alerta de palavra', async () => {
+  const env={DB:fakeDb({'SELECT COUNT(*) total FROM alert_subscriptions':{total:0}})};
+  const resposta=await handleUpdate(env,{message:{chat:{id:55,type:'private'},text:'/start p_air_fryer'}},AGORA);
+  const texto=Array.isArray(resposta)?resposta[0].text:resposta.text;
+  assert.match(texto,/air fryer/);
+  assert.ok(env.DB.executados.some(([sql,args])=>sql.includes('INSERT OR IGNORE INTO alert_subscriptions')&&args[1]==='air fryer'));
+});

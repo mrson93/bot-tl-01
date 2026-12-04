@@ -27,6 +27,9 @@ function render(){
   emptyReset.hidden=loadFailed||clear.disabled;
   emptyReset.textContent=favoritesOnly?'Ver todas as ofertas':'Limpar filtros e ver ofertas';
   emptyBlog.hidden=loadFailed||favoritesOnly||!query;
+  // Busca sem resultado: abre o bot de alertas já com a palavra (/start p_...).
+  const alerta=$('#empty-alert'),palavra=String(query||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,60);
+  if(alerta){alerta.hidden=loadFailed||favoritesOnly||palavra.length<3;if(!alerta.hidden){alerta.href=`https://t.me/TaBaratoAlertaDePrecoBot?start=p_${palavra}`;alerta.textContent=`🔔 Me avise quando aparecer “${query}”`;}}
 }
 function facets(data){const f=data.facets||{},selected=category.value||new URLSearchParams(location.search).get('category')||'';sources.innerHTML=[{v:'',t:'Todas as plataformas'},...(f.sources||[]).map(v=>({v,t:v}))].map(x=>`<button class="filter${x.v===source?' active':''}" data-source="${esc(x.v)}">${esc(x.t)}</button>`).join('');category.innerHTML='<option value="">Todas</option>'+[...new Set(f.categories||[])].sort().map(v=>`<option value="${esc(v)}">${esc(label(v))}</option>`).join('');if([...category.options].some(x=>x.value===selected))category.value=selected;$('#shop-options').innerHTML=(f.shops||[]).map(v=>`<option value="${esc(v)}"></option>`).join('');}
 function recordSearch(outcome){const payload={source:window.tbTrafficSource||'other',device:matchMedia('(max-width:800px)').matches?'mobile':'desktop',outcome};fetch('/api/search-metric',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),keepalive:true}).catch(()=>{});}

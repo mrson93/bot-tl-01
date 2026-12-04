@@ -53,7 +53,31 @@ export function normalizeCategory(value='',title='') {
   if(/automot|carro|automobile|motorcycle/.test(key)) return 'automotivo'; if(/esport|fitness|academia|creatina|whey|suplement|sports/.test(key)) return 'esportes';
   if(/sapato|moda|roupa|vestuario|clothing|apparel|shoes|jewelry|watches/.test(key)) return 'moda'; if(/eletron|tecnolog|informat|electronic|phones|computer/.test(key)) return 'eletronicos';
   if(/beleza|saude|cosmetic|beauty|health/.test(key)) return 'beleza'; if(/casa|decor|moveis|home|garden|furniture/.test(key)) return 'casa';
-  if(/alimento|bebida|mercado|food|grocery/.test(key)) return 'mercado'; return 'outros';
+  if(/alimento|bebida|mercado|food|grocery/.test(key)) return 'mercado';
+  return categoriaPeloNome(title)||'outros';
+}
+
+// Segunda chance pelo nome do produto (título inteiro, sem acento), na ordem:
+// a primeira regra que bater decide. Tirou ~metade dos "Outros" (05/12/2026).
+const PELO_NOME=[
+  ['infantil',/\b(cadeira para auto|cadeirinha|bebe conforto|carrinho de bebe|fralda|mamadeira|chupeta)\b/],
+  ['esportes',/\b(beach tennis|raquete de|bicicleta|bike|esteira|halter|anilha|corda de pular|yoga|natacao|futebol|bola de)\b/],
+  ['livros',/\b(livro|devocional|romance|edicao de luxo|box de livros|biblia)\b/],
+  ['mercado',/\b(whisky|whiskey|bourbon|vinho|cerveja|vodka|gin|cafe|coffee|cha |chocolate|biscoito|leite|azeite|arroz|feijao|suplecoffee|supercoffee)\b/],
+  ['beleza',/\b(shampoo|condicionador|leave-in|mascara capilar|mascara acidificante|oleo capilar|perfume|eau de|biotina|vitamina|colageno|cabelo|cabelos|pele|maquiagem|batom|protetor solar|hidratante|kerastase|wella|loreal|dove|aparador|barbeador|cortar cabelo|massageador|escova de dentes|desodorante)\b/],
+  ['cozinha',/\b(tigela|tigelas|bowl|bowls|panela|panelas|frigideira|cafeteira|air ?fryer|fritadeira|liquidificador|batedeira|garrafa termica|termica|utensilio|utensilios|talher|talheres|copo|copos|taca|tacas|prato|pratos|pote|potes|marmita|forno|micro-ondas|microondas|fogao|cooktop)\b/],
+  ['eletronicos',/\b(celular|smartphone|galaxy|iphone|notebook|starlink|roteador|fone|headset|smart ?tv|televisao|monitor|tablet|smartwatch|carregador|power ?bank|ssd|impressora|filamento|camera|console|ps5|playstation|xbox|nintendo|caixa de som|alexa|echo dot|kindle|teclado|mouse|pendrive|cartao de memoria)\b/],
+  ['moda',/\b(meia|meias|cueca|cuecas|calcinha|sutia|camiseta|camisa|tenis|sapato|sandalia|chinelo|mochila|bolsa|carteira|calca|bermuda|vestido|jaqueta|moletom|relogio|oculos)\b/],
+  ['ferramentas',/\b(furadeira|parafusadeira|nivel a laser|chave de|alicate|serra|esmerilhadeira|trena|lanterna|multimetro|compressor|lavadora de alta pressao)\b/],
+  ['pet',/\b(cachorro|cachorros|gato|gatos|racao|areia sanitaria|coleira|petisco|caes)\b/],
+  ['automotivo',/\b(automotivo|veicular|pneu|oleo de motor|som automotivo|capacete|moto|motos)\b/],
+  ['casa',/\b(ventilador|espelho|luz|luzes|led|lampada|papel higienico|detergente|lava loucas|lava roupas|maquina de lavar|amaciante|enfeite|enfeites|natal|natalino|natalinos|mata mosquito|cortina|travesseiro|lencol|toalha|tapete|organizador|aspirador|ar condicionado|climatizador|colchao|edredom|cobertor)\b/],
+];
+
+export function categoriaPeloNome(titulo='') {
+  const texto=` ${String(titulo).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9-]+/g,' ')} `;
+  for(const [categoria,regra] of PELO_NOME) if(regra.test(texto)) return categoria;
+  return null;
 }
 
 export function label(value='') {

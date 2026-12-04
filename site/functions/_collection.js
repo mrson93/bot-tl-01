@@ -28,7 +28,10 @@ async function collectionValues(env,column) {
   return rows;
 }
 
-export async function collectionPage(env,kind,requestedSlug) {
+const POR_PAGINA=100;
+
+export async function collectionPage(env,kind,requestedSlug,pagina=1) {
+  pagina=Math.max(1,Math.min(50,Math.floor(Number(pagina))||1));
   const config=CONFIG[kind];
   if(!config) return notFound();
   const selected=(await collectionValues(env,config.column)).find(row=>slugify(row.value)===requestedSlug);
@@ -41,11 +44,17 @@ export async function collectionPage(env,kind,requestedSlug) {
     o.payment_label,COALESCE(c.quantity,0) clicks_24h,
     (SELECT COUNT(*) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?) history_days,(SELECT MIN(price) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?) history_min,(SELECT AVG(price) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?) history_avg FROM offers o
     LEFT JOIN (SELECT offer_id,COUNT(*) quantity FROM clicks WHERE clicked_at>=? GROUP BY offer_id) c ON c.offer_id=o.id
-    WHERE o.${config.column}=? AND o.availability!='unavailable' ORDER BY COALESCE(o.last_checked_at,o.published_at) DESC LIMIT 100`
+    WHERE o.${config.column}=? AND o.availability!='unavailable' ORDER BY COALESCE(o.last_checked_at,o.published_at) DESC LIMIT ${POR_PAGINA+1} OFFSET ${(pagina-1)*POR_PAGINA}`
   ).bind(clickSince-29*86400,clickSince-29*86400,clickSince-29*86400,clickSince,selected.value).all();
+  // Um a mais que a página: diz se existe a próxima.
+  const temProxima=(offers.results||[]).length>POR_PAGINA;
+  if(temProxima) offers.results=offers.results.slice(0,POR_PAGINA);
+  if(pagina>1&&!(offers.results||[]).length) return notFound('Página não encontrada');
   const heading=config.heading(selected.value);
   const description=shorten(config.description(selected.value),155);
-  const canonical=`${SITE}/${config.plural}/${slugify(selected.value)}`;
+  const base=`/${config.plural}/${slugify(selected.value)}`;
+  const canonical=`${SITE}${base}${pagina>1?`?pagina=${pagina}`:''}`;
+  const paginas=(pagina>1||temProxima)?`<nav class="pagination" aria-label="Páginas">${pagina>1?`<a href="${base}${pagina>2?`?pagina=${pagina-1}`:''}" rel="prev">← Anteriores</a>`:''}<span>Página ${pagina}</span>${temProxima?`<a href="${base}?pagina=${pagina+1}" rel="next">Mais ofertas →</a>`:''}</nav>`:'';
   const rows=(offers.results||[]).map(withPriceLevel);
   const indexable=indexableCollection(rows.length);
   const structured=JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',
@@ -55,5 +64,5 @@ export async function collectionPage(env,kind,requestedSlug) {
   const body=rows.length?`<div class="offer-grid collection-grid">${rows.map(offerCard).join('')}</div>`:
     '<div class="empty"><h2>Nenhum produto disponível</h2><p>Volte em breve para conferir novos achados.</p></div>';
   return responseHtml(`<!doctype html><html lang="pt-BR"><head>${head({title:`${shorten(heading,50)} | Tá Barato`,description,canonical,structured,indexable})}</head><body>${header(kind==='category'?'':'offers',kind==='category'?slugify(selected.value):'')}
-    <main class="collection-page"><a class="offer-back" href="/">← Todo o catálogo</a><div class="collection-heading"><p class="eyebrow">CATÁLOGO ATUALIZADO</p><h1>${html(heading)}</h1><p>${html(description)}</p><strong>${rows.length} ${rows.length===1?'produto':'produtos'}</strong></div>${body}</main>${footer()}</body></html>`,200,undefined,indexable);
+    <main class="collection-page"><a class="offer-back" href="/">← Todo o catálogo</a><div class="collection-heading"><p class="eyebrow">CATÁLOGO ATUALIZADO</p><h1>${html(heading)}</h1><p>${html(description)}</p><strong>${rows.length} ${rows.length===1?'produto':'produtos'}${pagina>1?` · página ${pagina}`:''}</strong></div>${body}${paginas}</main>${footer()}</body></html>`,200,undefined,indexable);
 }
