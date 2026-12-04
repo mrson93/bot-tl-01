@@ -186,7 +186,7 @@ class MercadoLivreTest(unittest.TestCase):
         import time
         item = {"id": "MLB5410852112", "title": "Fone", "price": 10,
                 "image": "https://http2.mlstatic.com/a.webp", "url": "https://www.mercadolivre.com.br/p/MLB1"}
-        for copia in (None, (time.time() - 5 * 3600, [item])):
+        for copia in (None, (time.time() - 25 * 3600, [item])):
             remendos = self._com_api_vazia(copia)
             for r in remendos:
                 r.start()
@@ -203,10 +203,10 @@ class MercadoLivreTest(unittest.TestCase):
         item = {"id": "MLB5410852112", "title": "Fone", "price": 10,
                 "image": "https://http2.mlstatic.com/a.webp", "url": "https://www.mercadolivre.com.br/p/MLB1"}
         with patch.object(mercadolivre.site_publisher, "ler_lista_mercadolivre",
-                          return_value=(time.time() - 7 * 3600, [item])), \
+                          return_value=(time.time() - 26 * 3600, [item])), \
              patch.object(mercadolivre.monitor, "avisar_copia_mercadolivre") as avisar:
             self.assertEqual([], mercadolivre._ofertas_da_extensao())
-        self.assertAlmostEqual(7, avisar.call_args.args[0], delta=0.1)
+        self.assertAlmostEqual(26, avisar.call_args.args[0], delta=0.1)
         with patch.object(mercadolivre.site_publisher, "ler_lista_mercadolivre",
                           return_value=(time.time() - 600, [item])), \
              patch.object(mercadolivre.monitor, "avisar_copia_mercadolivre") as avisar:

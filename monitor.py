@@ -73,6 +73,7 @@ def avisar_falha_total_publicacao(loja, titulo, resultados, sessao=requests):
 
 _CHAVE_COPIA_ML = "aviso_copia_mercadolivre"
 AVISO_COPIA_ML_INTERVALO = 6 * 3600
+AVISO_COPIA_ML_HORAS = 24
 
 
 def avisar_copia_mercadolivre(idade_horas, agora=None, sessao=requests):
@@ -81,7 +82,8 @@ def avisar_copia_mercadolivre(idade_horas, agora=None, sessao=requests):
 
     idade_horas=None quer dizer cópia em dia: só rearma o aviso.
     """
-    if idade_horas is None:
+    # Só avisa depois de 24 h sem envio: até lá o bot segue com a última cópia.
+    if idade_horas is None or idade_horas < AVISO_COPIA_ML_HORAS:
         store._definir_estado(_CHAVE_COPIA_ML, "")
         return False
     agora = agora or datetime.now(timezone.utc)
@@ -102,14 +104,14 @@ def avisar_copia_mercadolivre(idade_horas, agora=None, sessao=requests):
 
 
 _CHAVE_BUSCA_AMAZON = "aviso_busca_amazon"
-BUSCA_AMAZON_PARADA_HORAS = 12
+BUSCA_AMAZON_PARADA_HORAS = 24
 # Passado esse tempo, a busca foi desligada no ícone: o aviso para sozinho.
-BUSCA_AMAZON_DESLIGADA_HORAS = 48
+BUSCA_AMAZON_DESLIGADA_HORAS = 72
 
 
 def avisar_busca_amazon(idade_horas, agora=None, sessao=requests):
-    """Busca automática da Amazon parada há 12 h: avisa no máximo a cada 6 h,
-    nunca de madrugada; depois de 48 h sem leitura entende que foi desligada."""
+    """Busca automática da Amazon parada há 24 h: avisa no máximo a cada 6 h,
+    nunca de madrugada; depois de 72 h sem leitura entende que foi desligada."""
     if idade_horas is None or idade_horas < BUSCA_AMAZON_PARADA_HORAS:
         store._definir_estado(_CHAVE_BUSCA_AMAZON, "")
         return False

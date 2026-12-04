@@ -96,14 +96,14 @@ class AvisoBuscaAmazonTest(unittest.TestCase):
         self.p.stop()
         self.tmp.cleanup()
 
-    def test_avisa_entre_12_e_48_h_de_dia_e_no_maximo_a_cada_6_h(self):
+    def test_avisa_entre_24_e_72_h_de_dia_e_no_maximo_a_cada_6_h(self):
         dia = datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc)   # 12h em Brasília
         with patch.object(monitor, "_enviar_privado", return_value=True) as enviar:
-            self.assertFalse(monitor.avisar_busca_amazon(2, dia))
-            self.assertFalse(monitor.avisar_busca_amazon(60, dia))           # desligada
-            self.assertFalse(monitor.avisar_busca_amazon(13, dia.replace(hour=5)))  # madrugada
-            self.assertTrue(monitor.avisar_busca_amazon(13, dia))
-            self.assertFalse(monitor.avisar_busca_amazon(14, dia.replace(hour=16)))
+            self.assertFalse(monitor.avisar_busca_amazon(13, dia))           # menos de 24 h
+            self.assertFalse(monitor.avisar_busca_amazon(80, dia))           # desligada
+            self.assertFalse(monitor.avisar_busca_amazon(25, dia.replace(hour=5)))  # madrugada
+            self.assertTrue(monitor.avisar_busca_amazon(25, dia))
+            self.assertFalse(monitor.avisar_busca_amazon(26, dia.replace(hour=16)))
         self.assertEqual(1, enviar.call_count)
         self.assertIn("busca automática", enviar.call_args.args[0])
 

@@ -44,16 +44,18 @@ class MonitorTest(unittest.TestCase):
              patch.object(store, "_DB", Path(tmp) / "estado.db"), \
              patch.object(monitor.config, "TELEGRAM_ADMIN_ID", "123"), \
              patch.object(monitor.config, "TELEGRAM_BOT_TOKEN", "token"):
-            self.assertTrue(monitor.avisar_copia_mercadolivre(7.4, tarde, sessao))
-            self.assertIn("não envia os mais vendidos há 7 h", sessao.post.call_args.kwargs["json"]["text"])
+            self.assertTrue(monitor.avisar_copia_mercadolivre(25.4, tarde, sessao))
+            self.assertIn("não envia os mais vendidos há 25 h", sessao.post.call_args.kwargs["json"]["text"])
             from datetime import timedelta
-            self.assertFalse(monitor.avisar_copia_mercadolivre(9, tarde + timedelta(hours=2), sessao))
-            self.assertTrue(monitor.avisar_copia_mercadolivre(13, tarde + timedelta(hours=6, minutes=1), sessao))
+            self.assertFalse(monitor.avisar_copia_mercadolivre(27, tarde + timedelta(hours=2), sessao))
+            self.assertTrue(monitor.avisar_copia_mercadolivre(31, tarde + timedelta(hours=6, minutes=1), sessao))
             # Madrugada (02:00 em Brasília): não avisa.
-            self.assertFalse(monitor.avisar_copia_mercadolivre(20, datetime(2026, 11, 26, 5, 0, tzinfo=timezone.utc), sessao))
+            self.assertFalse(monitor.avisar_copia_mercadolivre(38, datetime(2026, 11, 26, 5, 0, tzinfo=timezone.utc), sessao))
             # Cópia em dia rearma: a próxima parada avisa na hora.
             monitor.avisar_copia_mercadolivre(None)
-            self.assertTrue(monitor.avisar_copia_mercadolivre(4, tarde + timedelta(hours=7), sessao))
+            # Antes de 24 h sem envio não avisa (o bot segue com a última cópia).
+            self.assertFalse(monitor.avisar_copia_mercadolivre(23, tarde + timedelta(hours=7), sessao))
+            self.assertTrue(monitor.avisar_copia_mercadolivre(24, tarde + timedelta(hours=7), sessao))
         self.assertEqual(3, sessao.post.call_count)
 
     def test_estoque_lista_alerta_uma_vez_e_rearma(self):

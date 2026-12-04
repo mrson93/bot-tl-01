@@ -157,7 +157,7 @@ class AmazonListaTest(unittest.TestCase):
 
     def test_copia_mais_velha_que_a_reserva_nao_e_usada(self):
         a, b, c, d = self._config()
-        e, f, g, h = self._site((time.time() - 7 * 3600, [HTML]))
+        e, f, g, h = self._site((time.time() - 25 * 3600, [HTML]))
         with a, b, c, d, e, f, g, h, \
              patch.object(amazon, "_lista_reserva", return_value=(None, 0)), \
              patch.object(amazon, "_baixar_lista", side_effect=self._erro_503()):
