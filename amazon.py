@@ -649,6 +649,16 @@ def _oferta_automatica(item: dict) -> dict:
     return oferta
 
 
+_memo_automaticas = {"em": None, "ofertas": []}
+
+
+def _ofertas_automaticas_memo() -> list:
+    """Mesma leitura da busca automática desta execução (até 10 min), sem repetir a chamada."""
+    if _memo_automaticas["em"] is None or time.monotonic() - _memo_automaticas["em"] > 600:
+        return _ofertas_automaticas()
+    return [dict(o) for o in _memo_automaticas["ofertas"]]
+
+
 def _ofertas_automaticas() -> list:
     """Ofertas do Dia da busca automática da extensão, se a leitura for recente."""
     if not config.AMAZON_OFERTAS_AUTO_MINUTOS or not site_publisher.esta_configurado():
@@ -673,6 +683,7 @@ def _ofertas_automaticas() -> list:
             continue
     if ofertas:
         print(f"   🤖 Amazon: {len(ofertas)} oferta(s) da busca automática de {int(idade)} min atrás.")
+    _memo_automaticas.update(em=time.monotonic(), ofertas=[dict(o) for o in ofertas])
     return ofertas
 
 
@@ -730,11 +741,15 @@ def consultar_produtos(ids) -> dict:
                         and oferta.get("productUrl") and oferta.get("imageUrl")):
                     resultado[oferta["oferta_id"]] = oferta
         return resultado
-    return {
-        oferta["oferta_id"]: oferta
-        for oferta in (_lista_recente() or buscar_ofertas())
-        if oferta["oferta_id"] in procurados
-    }
+    recentes = _lista_recente()
+    # A conferência final também olha a busca automática: essas ofertas não
+    # estão na lista e eram recusadas como "não vigentes".
+    ofertas = (recentes + _ofertas_automaticas_memo()) if recentes is not None else buscar_ofertas()
+    resultado = {}
+    for oferta in ofertas:
+        if oferta["oferta_id"] in procurados and oferta["oferta_id"] not in resultado:
+            resultado[oferta["oferta_id"]] = oferta
+    return resultado
 
 
 def consultar_monitor(asins) -> dict:

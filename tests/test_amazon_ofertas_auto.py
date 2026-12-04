@@ -79,6 +79,18 @@ class OfertasAutomaticasTest(unittest.TestCase):
              patch.object(amazon, "_buscar_lista", side_effect=RuntimeError("503")):
             self.assertEqual(2, len(amazon.buscar_ofertas()))
 
+    def test_conferencia_final_acha_a_oferta_da_busca_automatica(self):
+        amazon._memo_automaticas.update(em=None, ofertas=[])
+        da_lista = {"oferta_id": "amazon_B000000001", "curadoriaManual": True, "price": 150}
+        copia = (time.time() - 600, [item("B000000002")])
+        with patch.object(amazon.site_publisher, "ler_ofertas_amazon", return_value=copia) as ler, \
+             patch.object(amazon, "_lista_recente", return_value=[da_lista]):
+            achadas = amazon.consultar_produtos(["amazon_B000000002", "amazon_B000000001"])
+            self.assertEqual({"amazon_B000000001", "amazon_B000000002"}, set(achadas))
+            self.assertIs(da_lista, achadas["amazon_B000000001"])
+            amazon.consultar_produtos(["amazon_B000000002"])
+        self.assertEqual(1, ler.call_count)   # a segunda consulta usa a mesma leitura
+
     def test_origem_fica_registrada_no_post(self):
         store.marcar_postada("amazon_B000000002", 196, 38, "Amazon", origem="automatico")
         with store._conn() as con:
