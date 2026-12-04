@@ -4,7 +4,8 @@ import { escolherOfertas, paginaDaVez } from "./escolha.js";
 // Amazon não recusa como faz com o GitHub) e guarda a cópia no site. O bot do
 // canal usa essa cópia em vez de baixar a lista ele mesmo.
 const SITE = "https://canaltabarato.com.br/api/amazon-list";
-const PADRAO = { listaId: "2ZUSMM2BR8LVZ", vitrine: "emersonpettor" };
+// A vitrine (nome da loja de afiliado na Amazon) vem só das opções da extensão.
+const PADRAO = { listaId: "2ZUSMM2BR8LVZ", vitrine: "" };
 const ALARME = "enviar-lista";
 const INTERVALO_MINUTOS = 30;
 // A lista aceita até 400 produtos: lê ela inteira (cerca de 13 por página).
@@ -70,6 +71,7 @@ async function enviarLista() {
   let resultado;
   try {
     if (!tokenSite) throw new Error("Falta salvar o token do site.");
+    if (!opcoes.vitrine) throw new Error("Falta preencher a Vitrine nas opções e clicar em Salvar.");
     const paginas = await lerLista(opcoes.listaId, opcoes.vitrine);
     const produtos = paginas.reduce((n, p) => n + (p.match(/single-product-item-link/g) || []).length, 0);
     if (!produtos) throw new Error("A página da lista veio sem produtos.");

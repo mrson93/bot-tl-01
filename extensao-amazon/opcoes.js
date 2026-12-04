@@ -13,7 +13,7 @@ const ordenarVendas = document.getElementById("ordenar-vendas");
 chrome.storage.sync.get(["listaId", "listaNome", "vitrine", "filtroTags", "descontoMin", "soOfertas", "vendasMin", "ordenarVendas"]).then((valores) => {
   campo.value = valores.listaId || "2ZUSMM2BR8LVZ";
   nome.value = valores.listaNome || "Ofertas";
-  vitrine.value = valores.vitrine || "emersonpettor";
+  vitrine.value = valores.vitrine || "";
   // "soOfertas" era a opção da versão 1.3, antes de existir a escolha de tags.
   const marcadas = valores.filtroTags || (valores.soOfertas ? ["oferta"] : []);
   for (const caixa of tags) caixa.checked = marcadas.includes(caixa.value);

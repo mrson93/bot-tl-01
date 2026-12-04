@@ -181,10 +181,10 @@ isso poderia criar uma publicação duplicada.
 
 ### Amazon
 
-- Lista de ofertas escolhida pelo operador: `https://www.amazon.com.br/shop/emersonpettor/list/2ZUSMM2BR8LVZ?ref_=aipsflist`.
+- Lista de ofertas escolhida pelo operador: `(variável AMAZON_LIST_URL)`.
 - Tag configurada no workflow: `canaltabarato-20`.
-- A vitrine `https://www.amazon.com.br/shop/emersonpettor/list/2ZUSMM2BR8LVZ?ref_=aipsflist`
-  usa `emersonpettor-20`, outro ID de rastreamento da mesma conta confirmado pelo
+- A vitrine `(variável AMAZON_LIST_URL)`
+  usa a tag da vitrine (variável AMAZON_LIST_SOURCE_TAGS), outro ID de rastreamento da mesma conta confirmado pelo
   operador. O workflow autoriza esse ID como origem via `AMAZON_LIST_SOURCE_TAGS`;
   os links publicados recebem `canaltabarato-20`.
 - A URL da lista ativa ainda é controlada pela variável `AMAZON_LIST_URL` do

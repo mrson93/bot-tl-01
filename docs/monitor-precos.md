@@ -133,7 +133,7 @@ Para ativar, aplique a migração `site/migrations/0023_alertas_preco.sql` no D1
 **antes** do push, porque a rota `/api/monitor` passa a consultar `alerta_precos`:
 
 ```bash
-npx wrangler d1 execute canaltabarato-ofertas --remote --file=/Users/emersonpettorini/Documents/IA/bot-envio-ofertas-automaticamente/site/migrations/0023_alertas_preco.sql
+npx wrangler d1 execute canaltabarato-ofertas --remote --file=site/migrations/0023_alertas_preco.sql
 ```
 
 Depois faça o push (publica o site) e rode `npx wrangler deploy` em

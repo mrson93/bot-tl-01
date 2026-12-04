@@ -10,7 +10,7 @@
   if (window.top !== window) return;
 
   const PADRAO = {
-    listaId: "2ZUSMM2BR8LVZ", vitrine: "emersonpettor",
+    listaId: "2ZUSMM2BR8LVZ", vitrine: "",
     limpezaAtiva: true, limpezaDias: 3, limpezaDescontoMin: 20,
     limpezaAvaliacoesMin: 1000, limpezaComprasMin: 500,
   };
@@ -142,6 +142,7 @@
   }
 
   async function limpar(opcoes) {
+    if (!opcoes.vitrine) throw new Error("Falta preencher a Vitrine nas opções e clicar em Salvar.");
     const itens = await lerItens(opcoes.listaId, opcoes.vitrine);
     if (!itens.length) throw new Error("A lista veio vazia; nada foi removido.");
     const { adicionados = {} } = await chrome.storage.local.get("adicionados");

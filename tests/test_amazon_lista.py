@@ -72,7 +72,7 @@ class AmazonListaTest(unittest.TestCase):
     def test_segue_as_paginas_do_carregar_mais(self):
         inicio = HTML.split("</a>")[0] + "</a>" + (
             '<script type="a-state" data-a-state="{&quot;key&quot;:&quot;listScrollState&quot;}">'
-            '{"listId":"2ZUSMM2BR8LVZ","vanityHandle":"emersonpettor",'
+            '{"listId":"2ZUSMM2BR8LVZ","vanityHandle":"fulano",'
             '"shouldListLoadMoreFlag":true,"pageToken":"T1"}</script>')
         segunda = HTML.split("</a>")[1] + "</a>" + (
             '<input type="hidden" name="pageToken" value="T2" class="pageToken"/>'
@@ -90,10 +90,10 @@ class AmazonListaTest(unittest.TestCase):
         self.assertEqual({"amazon_B0F9Z2DV83", "amazon_B0DPNHDC9B"},
                          {o["oferta_id"] for o in ofertas})
         self.assertEqual(2, len(urls))
-        self.assertIn("/shop/emersonpettor/api/listItems?listId=2ZUSMM2BR8LVZ&pageToken=T1", urls[1])
+        self.assertIn("/shop/fulano/api/listItems?listId=2ZUSMM2BR8LVZ&pageToken=T1", urls[1])
 
     def _site(self, copia=None, erro=None):
-        url = "https://www.amazon.com.br/shop/emersonpettor/list/2ZUSMM2BR8LVZ"
+        url = "https://www.amazon.com.br/shop/fulano/list/2ZUSMM2BR8LVZ"
         return (
             patch.object(amazon.config, "AMAZON_LIST_URL", url),
             patch.object(amazon.config, "AMAZON_LISTA_SITE_MINUTOS", 90),
@@ -212,7 +212,7 @@ class AmazonListaTest(unittest.TestCase):
             patch.object(amazon.config, "AMAZON_LIST_URL", "https://amzn.to/lista"),
             patch.object(amazon.config, "AMAZON_ASSOCIATE_TAG", "canaltabarato-20"),
             patch.object(amazon.config, "AMAZON_FETCH_LIMIT", 100),
-            patch.object(amazon.config, "AMAZON_LIST_SOURCE_TAGS", ("emersonpettor-20",)),
+            patch.object(amazon.config, "AMAZON_LIST_SOURCE_TAGS", ("fulano-20",)),
         )
 
     def test_importa_lista_com_preco_desconto_e_tag_de_afiliado(self):
@@ -285,16 +285,16 @@ class AmazonListaTest(unittest.TestCase):
                 amazon.buscar_ofertas()
 
     def test_aceita_tag_da_vitrine_e_publica_com_tag_do_bot(self):
-        html = HTML.replace("tag=canaltabarato-20", "tag=emersonpettor-20")
+        html = HTML.replace("tag=canaltabarato-20", "tag=fulano-20")
         a, b, c, d = self._config()
         with a, b, c, d, patch.object(amazon, "_baixar_lista", return_value=html):
             ofertas = amazon.buscar_ofertas()
         self.assertEqual(2, len(ofertas))
         self.assertIn("tag=canaltabarato-20", ofertas[0]["productUrl"])
-        self.assertNotIn("tag=emersonpettor-20", ofertas[0]["productUrl"])
+        self.assertNotIn("tag=fulano-20", ofertas[0]["productUrl"])
 
     def test_rejeita_multiplas_tags_mesmo_se_uma_for_autorizada(self):
-        html = HTML.replace("tag=canaltabarato-20", "tag=emersonpettor-20&amp;tag=outra-20")
+        html = HTML.replace("tag=canaltabarato-20", "tag=fulano-20&amp;tag=outra-20")
         a, b, c, d = self._config()
         with a, b, c, d, patch.object(amazon, "_baixar_lista", return_value=html):
             with self.assertRaisesRegex(RuntimeError, "Nenhuma oferta válida"):

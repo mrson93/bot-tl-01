@@ -105,7 +105,7 @@ class MercadoLivreTest(unittest.TestCase):
                           "matt_word=canaltabarato&matt_tool=71195511"):
             url = mercadolivre._adicionar_marcadores_lista(
                 "https://www.mercadolivre.com.br/produto/p/MLB1?x=1",
-                "https://www.mercadolivre.com.br/social/emerpettorini/lists/1?matt_tool=71195511&forceInApp=true")
+                "https://www.mercadolivre.com.br/social/fulano/lists/1?matt_tool=71195511&forceInApp=true")
         self.assertEqual("https://www.mercadolivre.com.br/produto/p/MLB1?x=1&matt_tool=71195511"
                          "&matt_word=canaltabarato", url)
 
