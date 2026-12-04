@@ -501,9 +501,11 @@ def publicar(fonte, oferta: dict) -> int:
     resultados = {}
     repeticao = ({"repetir_apos_dias": config.DIAS_ANTES_DE_REPETIR}
                  if oferta.get("_motivo") == "repescagem" else
+                 {"repetir_apos_dias": config.REPESCAGEM_BOA_DIAS}
+                 if oferta.get("_motivo") == "repescagem_boa" else
                  {"repetir_apos_dias": 0}
                  if oferta.get("_motivo") == "mais_clicada" else {})
-    repostar = oferta.get("_motivo") in {"queda_preco", "repescagem", "mais_clicada"}
+    repostar = oferta.get("_motivo") in {"queda_preco", "repescagem", "repescagem_boa", "mais_clicada"}
     ativos = canais_ativos()
     for canal in CANAIS:
         if canal not in ativos and canal.esta_configurada():
@@ -1310,6 +1312,22 @@ def tipo_falha_fonte(erro) -> str:
     return "erro"
 
 
+def repescagem_boa(oferta, preco, agora=None) -> bool:
+    """Sem cliques, mas ainda boa: postada há REPESCAGEM_BOA_DIAS dias ou mais,
+    desconto do dia alto e preço que não subiu; até N por dia."""
+    oid = str(oferta.get("oferta_id") or "")
+    hoje = datetime.now(FUSO_BRASILIA).date().isoformat()
+    if int(store._estado(f"repescagem_boa:{hoje}") or 0) >= config.REPESCAGEM_BOA_POR_DIA:
+        return False
+    dias = store.dias_desde_postagem(oid, agora)
+    if dias is None or dias < config.REPESCAGEM_BOA_DIAS:
+        return False
+    if float(oferta.get("priceDiscountRate") or 0) < config.REPESCAGEM_BOA_DESCONTO:
+        return False
+    anterior = store.preco_quando_postada(oid)
+    return bool(preco) and (anterior is None or preco <= anterior)
+
+
 def buscar_candidatos(fonte) -> list:
     """Busca e filtra uma loja; a publicação acontece só após comparar todas."""
     print(f"🔎 Buscando ofertas em {fonte.NOME}...")
@@ -1398,8 +1416,9 @@ def buscar_candidatos(fonte) -> list:
                 cliques_periodo = cliques_para_repescagem() or {}
             oferta["_cliques_periodo"] = cliques_periodo.get(oid, 0)
             if oferta["_cliques_periodo"] < config.REPESCAGEM_MIN_CLIQUES:
-                motivo = None
-                rejeicoes["repescagem_sem_cliques"] += 1
+                motivo = "repescagem_boa" if repescagem_boa(oferta, preco) else None
+                if motivo is None:
+                    rejeicoes["repescagem_sem_cliques"] += 1
         if motivo is None and _pode_repostar_clicada(oid, preco, clicadas):
             motivo = "mais_clicada"
             oferta["_cliques"] = clicadas[oid]
@@ -1542,7 +1561,7 @@ def _ordenar_candidatos(candidatos):
                                 quantidade=bloqueadas_semelhanca)
     candidatos = elegiveis
     prioridade = {"canal_pendente": 4, "queda_preco": 3,
-                  "mais_clicada": 3, "inedita": 2, "repescagem": 1}
+                  "mais_clicada": 3, "inedita": 2, "repescagem": 1, "repescagem_boa": 1}
 
     def chave(oferta):
         motivo = oferta.get("_motivo")
@@ -1745,6 +1764,10 @@ def _publicar_fila(fila, limite):
             origem=oferta.get("origem")
         )
         postadas += 1
+        if oferta.get("_motivo") == "repescagem_boa":
+            hoje = datetime.now(FUSO_BRASILIA).date().isoformat()
+            store._definir_estado(f"repescagem_boa:{hoje}",
+                                  int(store._estado(f"repescagem_boa:{hoje}") or 0) + 1)
         if oferta.get("_motivo") == "mais_clicada":
             hoje = datetime.now(FUSO_BRASILIA).date().isoformat()
             store._definir_estado(f"repost_clicada:{oid}", hoje)

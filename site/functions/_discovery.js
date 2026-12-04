@@ -90,9 +90,13 @@ export async function priceRangePage(env,slug) {
   const range=PRICE_RANGES[slug];
   if(!range) return new Response('Not found',{status:404});
   const now=Math.floor(Date.now()/1000);
-  const result=await env.DB.prepare(`SELECT * FROM (${baseQuery()}) ranked WHERE ${range.where} ORDER BY discount DESC,COALESCE(last_checked_at,published_at) DESC LIMIT 100`)
-    .bind(now-30*86400,now-7*86400,...range.values).all();
-  const rows=result.results||[],canonical=`${SITE}/faixas-de-preco/${slug}`;
+  // Mesma consulta pesada das listas (histórico de 30 dias): 30 min no cache.
+  const rows=await cachedJson(`faixa:${slug}`,DISCOVERY_CACHE_SECONDS,async()=>{
+    const result=await env.DB.prepare(`SELECT * FROM (${baseQuery()}) ranked WHERE ${range.where} ORDER BY discount DESC,COALESCE(last_checked_at,published_at) DESC LIMIT 100`)
+      .bind(now-30*86400,now-7*86400,...range.values).all();
+    return result.results||[];
+  });
+  const canonical=`${SITE}/faixas-de-preco/${slug}`;
   const structured=JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:range.title,
     description:range.description,url:canonical,mainEntity:{'@type':'ItemList',itemListElement:rows.map((offer,index)=>({
       '@type':'ListItem',position:index+1,url:`${SITE}${offerPath(offer)}`}))}}).replace(/</g,'\\u003c');

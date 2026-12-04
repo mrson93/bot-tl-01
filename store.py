@@ -96,6 +96,15 @@ def quando_postada(oferta_id):
         return int(row[0]) if row else 0
 
 
+def dias_desde_postagem(oferta_id, agora=None):
+    """Dias desde a última publicação (None se nunca saiu)."""
+    with _conn() as con:
+        row = con.execute("SELECT postada_em FROM postadas WHERE id=?", (str(oferta_id),)).fetchone()
+    if not row or not row[0]:
+        return None
+    return (int(agora or time.time()) - int(row[0])) / 86400
+
+
 def preco_quando_postada(oferta_id):
     """Preço da última publicação, usado só para explicar uma queda real."""
     with _conn() as con:

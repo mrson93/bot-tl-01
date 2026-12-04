@@ -156,9 +156,16 @@ async function editarPost(env, mensagem, texto, marcacao, fetchImpl) {
 
 export const imagemDaLoja = (slug) => `${SITE}/img/cupom-${slug}.jpg`;
 
-async function garantirTabela(db) {
+// Colunas novas e o acerto dos antigos: uma vez por instância do Worker e,
+// fora isso, só uma vez por hora (antes rodava a cada 2 min e lia a tabela toda).
+let tabelaConferidaEm = 0;
+
+async function garantirTabela(db, agoraMs = Date.now()) {
+  const conferir = !tabelaConferidaEm || agoraMs - tabelaConferidaEm >= 3600 * 1000;
   await db.prepare(`CREATE TABLE IF NOT EXISTS radar_cupons(chave TEXT PRIMARY KEY,loja TEXT NOT NULL,codigo TEXT NOT NULL,
     canal TEXT NOT NULL,regra TEXT,visto_em INTEGER NOT NULL,status TEXT NOT NULL,mensagem_canal INTEGER,cupom_id TEXT,link_slug TEXT)`).run();
+  if (!conferir) return;
+  tabelaConferidaEm = agoraMs;
   // Tabela criada antes da coluna link_slug (27/11/2026).
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN link_slug TEXT").run().catch(() => {});
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN regra_v INTEGER").run().catch(() => {});
@@ -290,16 +297,18 @@ async function consertarRegras(env, fetchImpl) {
   }
 }
 
+export function _zerarConferencia() { tabelaConferidaEm = 0; }
+
 export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   const agoraMs = Number(controller?.scheduledTime || Date.now());
   if (new Date(agoraMs).getUTCMinutes() % 2 !== 0) return null;
   if (!env.MONITOR_DB || !env.TELEGRAM_BOT_TOKEN) return null;
-  await garantirTabela(env.MONITOR_DB);
-  await consertarRegras(env, fetchImpl).catch(() => {});
+  await garantirTabela(env.MONITOR_DB, agoraMs);
+  // Refazer posts antigos (regra/atalho): uma vez por hora basta.
+  if (new Date(agoraMs).getUTCMinutes() < 2) await consertarRegras(env, fetchImpl).catch(() => {});
   const lista = canais(env);
   if (!lista.length) return null;
   const agora = Math.floor(agoraMs / 1000);
-  await garantirTabela(env.MONITOR_DB);
   let publicados = 0, encerrados = 0;
   for (const canal of lista) {
     const resposta = await fetchImpl(`https://t.me/s/${canal}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; radar-cupons)" } });

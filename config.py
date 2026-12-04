@@ -99,6 +99,11 @@ REPOST_CLICADAS_POR_DIA = max(0, _int("REPOST_CLICADAS_POR_DIA", 3))
 # quando faltam inéditas): só volta quem teve pelo menos este número de
 # cliques nos últimos REPESCAGEM_DIAS_CLIQUES dias; as mais clicadas primeiro.
 REPESCAGEM_MIN_CLIQUES = max(1, _int("REPESCAGEM_MIN_CLIQUES", 1))
+# Repescagem sem cliques ("boa oferta de novo"): volta depois de N dias se o
+# desconto do dia for alto e o preço não subiu; poucas por dia.
+REPESCAGEM_BOA_DIAS = max(1, _int("REPESCAGEM_BOA_DIAS", 21))
+REPESCAGEM_BOA_DESCONTO = max(0.0, _float("REPESCAGEM_BOA_DESCONTO", 30))
+REPESCAGEM_BOA_POR_DIA = max(0, _int("REPESCAGEM_BOA_POR_DIA", 3))
 REPESCAGEM_DIAS_CLIQUES = max(1, _int("REPESCAGEM_DIAS_CLIQUES", 30))
 # Antes deste momento (deploy do filtro "só cliques do Brasil", 15/11/2026) os
 # cliques eram quase todos robôs de datacenter: não contam para a repescagem.
