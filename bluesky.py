@@ -462,6 +462,9 @@ _CONVITES_TELEGRAM = (
     "🔔 Não perca as próximas ofertas\n\n"
     "No nosso canal do Telegram chegam primeiro os cupons e as promoções que "
     "acabam rápido.",
+    "🎟 Cupons em tempo real no Telegram\n\n"
+    "Shopee, Amazon e Mercado Livre: os códigos saem no canal de cupons "
+    "assim que aparecem. t.me/CanalTaBaratoCupons",
 )
 
 

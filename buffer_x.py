@@ -211,3 +211,20 @@ def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str) -> None:
         lambda: buffer_api.publicar_no_canal(texto, None, fmt.imagem_resumo_cupons(cupons), _canal(), api_key=chave),
         api_key=chave,
     )
+
+
+def postar_convite_telegram(link: str, variante=0) -> None:
+    """Convite para o canal do Telegram (mesmos textos do Bluesky), em texto."""
+    import bluesky
+    if not esta_configurada():
+        raise RuntimeError("Buffer não configurado para o X")
+    textos = bluesky._CONVITES_TELEGRAM
+    texto = f"{textos[int(variante) % len(textos)]}\n\nEntre no canal: {link}"
+    if _comprimento_x(texto) > 280:
+        raise ValueError("Convite do Telegram passa de 280 caracteres no X")
+    chave = _chave()
+    buffer_api.publicar_confirmado(
+        f"convite_telegram_{variante}", NOME,
+        lambda: buffer_api.publicar_no_canal(texto, None, None, _canal(), api_key=chave),
+        api_key=chave,
+    )

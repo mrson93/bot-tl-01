@@ -182,9 +182,14 @@ export function emTemporada(now=Math.floor(Date.now()/1000)) {
 }
 export const MENU_PRINCIPAL=[['/','Ofertas','offers'],['/precos','Preços','prices'],['/cupons','Cupons','coupons'],['/alertas','🔔 Alertas','alerts']];
 const ABA_DE={history:'prices',blog:'prices'};
+// Faixa fina no topo de todas as páginas: convite para o canal do Telegram.
+export function telegramBanner() {
+  return `<a class="tg-banner" href="https://t.me/CanalTaBarato" target="_blank" rel="noopener noreferrer">📢 Receba as ofertas no Telegram · <strong>Entrar no canal</strong> · 🎟 cupons em tempo real</a>`;
+}
+
 export function header(active='offers',categoria='') {
   const aba=ABA_DE[active]||active;
-  return `<header class="topbar topbar-home topbar-site"><a class="brand" href="/" aria-label="Tá Barato — início"><img class="brand-mark" src="https://t.me/i/userpic/320/CanalTaBarato.jpg" alt=""><span>TÁ <strong>BARATO</strong></span></a><a class="top-search top-search-link" href="/#busca"><span aria-hidden="true">⌕</span>Buscar ofertas…</a><nav class="main-nav" aria-label="Principal">${MENU_PRINCIPAL.map(([href,nome,chave])=>`${chave==='alerts'&&emTemporada()?`<a class="nav-bf" href="/black-friday"${aba==='black'?' aria-current="page"':''}>🖤 Black Friday</a>`:''}<a href="${href}"${chave==='alerts'?' class="nav-cta"':''}${chave==='coupons'?' data-coupons':''}${aba===chave?' aria-current="page"':''}>${nome}</a>`).join('')}</nav></header>${faixaCategorias(categoria)}`;
+  return `<header class="topbar topbar-home topbar-site"><a class="brand" href="/" aria-label="Tá Barato — início"><img class="brand-mark" src="https://t.me/i/userpic/320/CanalTaBarato.jpg" alt=""><span>TÁ <strong>BARATO</strong></span></a><a class="top-search top-search-link" href="/#busca"><span aria-hidden="true">⌕</span>Buscar ofertas…</a><nav class="main-nav" aria-label="Principal">${MENU_PRINCIPAL.map(([href,nome,chave])=>`${chave==='alerts'&&emTemporada()?`<a class="nav-bf" href="/black-friday"${aba==='black'?' aria-current="page"':''}>🖤 Black Friday</a>`:''}<a href="${href}"${chave==='alerts'?' class="nav-cta"':''}${chave==='coupons'?' data-coupons':''}${aba===chave?' aria-current="page"':''}>${nome}</a>`).join('')}</nav></header>${telegramBanner()}${faixaCategorias(categoria)}`;
 }
 
 export function footer() {

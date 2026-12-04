@@ -790,3 +790,9 @@ footer{grid-template-columns:1fr;gap:20px}
 .prices-desc{color:var(--muted);margin:0 0 20px}
 .prices-more{margin:24px 0 0}
 .prices-more a{color:var(--orange);font-weight:800;text-decoration:none}
+
+/* Convite para o canal do Telegram, no topo de todas as páginas */
+.tg-banner{display:block;text-align:center;padding:8px 16px;background:#229ED9;color:#fff;font-size:14px;line-height:1.35;text-decoration:none}
+.tg-banner strong{text-decoration:underline}
+.tg-banner:hover{background:#1c8fc5}
+@media (max-width:600px){.tg-banner{font-size:13px}}

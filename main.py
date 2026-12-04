@@ -38,6 +38,7 @@ import store
 import telegram_poster
 import bluesky
 import facebook
+import botize
 import buffer_x
 import turnos
 import instagram_stories
@@ -153,12 +154,12 @@ ASSINATURAS = {
         "dias": "ALERTA_BOT_DIAS", "horas": "ALERTA_BOT_HORAS",
         "postar": "postar_alerta_bot", "emoji": "🔔",
     },
-    # Sem atalho no site e só no Bluesky: não é assinatura, é o próprio canal.
+    # Sem atalho no site, no Bluesky e no X: não é assinatura, é o próprio canal.
     "convite_telegram": {
         "nome": "Convite do Telegram", "slug": None, "hosts": ("t.me",),
         "url": "CONVITE_TELEGRAM_URL", "ativo": "CONVITE_TELEGRAM_ATIVO",
         "dias": "CONVITE_TELEGRAM_DIAS", "horas": "CONVITE_TELEGRAM_HORAS",
-        "postar": "postar_convite_telegram", "emoji": "📣", "canais": ("Bluesky",),
+        "postar": "postar_convite_telegram", "emoji": "📣", "canais": ("Bluesky", "X"),
     },
 }
 
@@ -217,6 +218,8 @@ def publicar_assinatura_se_preciso(chave, agora=None, alertas_cupom=0, forcar=Fa
         destinos.append(("Telegram", getattr(telegram_poster, item["postar"])))
     if "Bluesky" in canais and bluesky.esta_configurada():
         destinos.append(("Bluesky", getattr(bluesky, item["postar"])))
+    if "X" in canais and buffer_x.esta_configurada() and hasattr(buffer_x, item["postar"]):
+        destinos.append(("X", getattr(buffer_x, item["postar"])))
     if (not getattr(config, item["ativo"]) or not getattr(config, item["url"])
             or not destinos):
         return False
@@ -1368,9 +1371,19 @@ def buscar_candidatos(fonte) -> list:
         "sem_id": 0, "preco": 0, "desconto": 0,
         "desconto_preferido": 0, "avaliacao": 0, "vendas": 0,
         "comissao": 0, "repetida": 0, "replica": 0, "modelo_antigo": 0,
-        "repescagem_sem_cliques": 0,
+        "repescagem_sem_cliques": 0, "botize": 0,
     }
+    # Amazon: pula o que o Botize já postou no canal (mesmo produto duas vezes).
+    do_botize = set()
+    if fonte.NOME == "Amazon" and config.BOTIZE_DEDUPE_HORAS:
+        try:
+            do_botize = botize.asins_recentes()
+        except Exception as erro:
+            print(f"   ⚠️  Posts do Botize indisponíveis: {seguranca.redigir_segredos(erro)}")
     for oferta in ofertas:
+        if do_botize and str(oferta.get("oferta_id") or "").removeprefix("amazon_") in do_botize:
+            rejeicoes["botize"] += 1
+            continue
         oferta["categoria"] = (oferta.get("categoria")
                                or desempenho.categoria_produto(oferta))
         oferta["_fonte_obj"] = fonte

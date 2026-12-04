@@ -104,6 +104,8 @@ REPESCAGEM_MIN_CLIQUES = max(1, _int("REPESCAGEM_MIN_CLIQUES", 1))
 REPESCAGEM_BOA_DIAS = max(1, _int("REPESCAGEM_BOA_DIAS", 21))
 REPESCAGEM_BOA_DESCONTO = max(0.0, _float("REPESCAGEM_BOA_DESCONTO", 30))
 REPESCAGEM_BOA_POR_DIA = max(0, _int("REPESCAGEM_BOA_POR_DIA", 3))
+# Produtos que o Botize postou no canal ficam fora do bot por N horas (0 desliga).
+BOTIZE_DEDUPE_HORAS = max(0, _int("BOTIZE_DEDUPE_HORAS", 48))
 REPESCAGEM_DIAS_CLIQUES = max(1, _int("REPESCAGEM_DIAS_CLIQUES", 30))
 # Antes deste momento (deploy do filtro "só cliques do Brasil", 15/11/2026) os
 # cliques eram quase todos robôs de datacenter: não contam para a repescagem.
