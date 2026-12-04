@@ -43,12 +43,18 @@ async function lerLista(listaId, vitrine) {
   while (token && continuar && paginas.length < MAX_PAGINAS) {
     await new Promise((r) => setTimeout(r, 1500));
     let pagina;
-    try {
-      pagina = await baixar(`https://www.amazon.com.br/shop/${vitrine}/api/listItems?`
-        + new URLSearchParams({ listId: listaId, pageToken: token }));
-    } catch {
-      break; // fica com as páginas que já vieram
+    const endereco = `https://www.amazon.com.br/shop/${vitrine}/api/listItems?`
+      + new URLSearchParams({ listId: listaId, pageToken: token });
+    // A Amazon às vezes responde 503 no meio da lista: espera e tenta de novo
+    // (5 s, depois 12 s) antes de desistir e ficar com as páginas que vieram.
+    for (const espera of [0, 5000, 12000]) {
+      if (espera) await new Promise((r) => setTimeout(r, espera));
+      try {
+        pagina = await baixar(endereco);
+        break;
+      } catch { /* tenta de novo */ }
     }
+    if (!pagina) break; // fica com as páginas que já vieram
     paginas.push(pagina);
     const proximo = pagina.match(TOKEN_PAGINA);
     token = proximo ? desescapar(proximo[1]) : null;

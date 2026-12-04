@@ -20,6 +20,10 @@ function fakeDb() {
     async all(){
       return {results:rows.filter(r=>r.list_id===this.args[0]).sort((a,b)=>a.idx-b.idx)};
     },
+    async first(){
+      const da=rows.filter(r=>r.list_id===this.args[0]);
+      return {paginas:da.length,em:da.length?Math.max(...da.map(r=>r.captured_at)):null};
+    },
   });
   return {rows,prepare,async batch(statements){for(const s of statements) await s.run();}};
 }

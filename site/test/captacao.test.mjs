@@ -42,3 +42,14 @@ test('extensão ML: lê a página Ofertas (items[].card com polycardContext)', (
   assert.ok(produtos[0].image.startsWith('https://http2.mlstatic.com/'));
   assert.equal(produtos[0].url,'https://www.mercadolivre.com.br/produto/p/MLB1234567');
 });
+
+import {manterCopia} from '../functions/api/amazon-list.js';
+
+test('lista da Amazon: leitura cortada (503) não troca uma cópia recente bem maior', () => {
+  const now=1_800_000_000;
+  assert.equal(manterCopia({paginas:13,em:now-1800},3,now),true);    // 3 de 13: mantém
+  assert.equal(manterCopia({paginas:13,em:now-1800},8,now),false);   // 8 de 13: troca
+  assert.equal(manterCopia({paginas:13,em:now-3*3600},3,now),false); // cópia velha: troca
+  assert.equal(manterCopia(null,3,now),false);
+  assert.equal(manterCopia({paginas:2,em:now-60},1,now),false);     // lista pequena: troca
+});

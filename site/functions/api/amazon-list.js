@@ -8,6 +8,13 @@ const MAX_PAGE_BYTES=1_500_000;
 const MAX_PAGES=32;
 const LIST_ID=/^[A-Z0-9]{6,20}$/;
 
+// Mantém a cópia atual se ela é grande (6+ páginas), tem até 2 h e pelo
+// menos o dobro de páginas da nova.
+export function manterCopia(atual,novas,now){
+  const paginas=Number(atual?.paginas)||0, em=Number(atual?.em)||0;
+  return paginas>=6&&paginas>=2*novas&&now-em<=2*3600;
+}
+
 async function ensureTable(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS amazon_list_pages(list_id TEXT NOT NULL,idx INTEGER NOT NULL,html TEXT NOT NULL,captured_at INTEGER NOT NULL,PRIMARY KEY(list_id,idx))').run();
 }
@@ -31,6 +38,10 @@ export async function onRequestPost({request,env}) {
   if(!pages[0].includes('single-product-item-link')) return json({error:'no_products'},422);
   const now=Math.floor(Date.now()/1000);
   await ensureTable(env);
+  // Leitura cortada no meio (503 da Amazon): não troca uma cópia recente com o
+  // dobro de páginas ou mais por esta. O bot segue com a boa até ela envelhecer.
+  const atual=await env.DB.prepare('SELECT COUNT(*) paginas,MAX(captured_at) em FROM amazon_list_pages WHERE list_id=?').bind(listId).first();
+  if(manterCopia(atual,pages.length,now)) return json({ok:true,kept:true,pages:atual.paginas,captured_at:atual.em},200);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM amazon_list_pages WHERE list_id=?').bind(listId),
     ...pages.map((html,idx)=>env.DB.prepare(
