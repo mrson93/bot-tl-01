@@ -92,7 +92,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     original = oferta.get("precoOriginal")
     try:
         if original and preco and float(original) > float(preco):
-            linha_preco = f"💰 De R$ {_preco(original)} por R$ {_preco(preco)}"
+            linha_preco = f"💰 De R$ {_preco(original)} por R$ {_preco(preco)}{fmt.sufixo_desconto(oferta)}"
         elif desconto:
             linha_preco += f" · {int(round(desconto))}% OFF"
     except (TypeError, ValueError):
@@ -107,8 +107,8 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
         reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
     if oferta.get("sales"):
         reputacao.append(f"🛍️ {fmt._milhar(oferta['sales'])} vendidos")
-    if oferta.get("shopName"):
-        reputacao.append(f"🏬 {str(oferta['shopName']).strip()}")
+    if fmt.rotulo_loja(oferta, completo=False):
+        reputacao.append(fmt.rotulo_loja(oferta, completo=False))
     rodape = (f"🛒 {fmt.rotulo_publicidade(oferta)} · "
               f"{fmt.chamada_compra(oferta)}:\n\n{link}")
     selo = fmt.chamada_inicial(oferta)
@@ -128,7 +128,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
         if _comprimento_x(texto) <= _LIMITE_TEXTO:
             break
         if reduzir == "vendedor":
-            reputacao = [item for item in reputacao if not item.startswith("🏬")]
+            reputacao = [item for item in reputacao if not item.startswith(("🏬", "🏷"))]
         elif reduzir == "vendas":
             reputacao = [item for item in reputacao if not item.startswith("🛍️")]
         elif reduzir == "avaliacao":

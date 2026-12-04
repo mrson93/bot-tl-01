@@ -63,8 +63,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     )
     # O Facebook comporta a legenda completa; limitar aqui criava reticências
     # desnecessárias mesmo quando o card ainda tinha espaço para o título.
-    titulo = fmt.limpar_titulo(oferta.get("productName", "Oferta"), 0)
-    titulo = re.sub(r"(?:\.{3,}|…)+$", "", titulo).rstrip() or "Oferta"
+    titulo = fmt.titulo_post(oferta)
     preco = oferta.get("price") or oferta.get("priceMin")
     desconto = float(oferta.get("priceDiscountRate") or 0)
     original = oferta.get("precoOriginal")
@@ -76,7 +75,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     linhas.append("")
     try:
         if original and preco and float(original) > float(preco):
-            linhas.append(f"💰 De R$ {_preco(original)} por R$ {_preco(preco)}")
+            linhas.append(f"💰 De R$ {_preco(original)} por R$ {_preco(preco)}{fmt.sufixo_desconto(oferta)}")
         elif preco:
             sufixo = f" · {int(round(desconto))}% OFF" if desconto else ""
             linhas.append(f"💰 R$ {_preco(preco)}{sufixo}")
@@ -107,8 +106,9 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
         reputacao.append(f"🛍️ {fmt._milhar(oferta['sales'])} vendidos")
     loja = str(oferta.get("shopName") or "").strip()
     oficial = fmt.linha_loja_oficial(oferta)
-    if loja and not oficial:
-        reputacao.append(f"🏬 {loja}")
+    rotulo = fmt.rotulo_loja(oferta)
+    if loja and rotulo:
+        reputacao.append(rotulo)
     if reputacao:
         linhas.extend(("", " · ".join(reputacao)))
     if oficial:
@@ -122,6 +122,9 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
             linhas.append("ℹ️ " + condicao[:180])
     linhas.extend(("", f"🛒 {fmt.rotulo_publicidade(oferta)} · "
                    f"{fmt.chamada_compra(oferta)}: {link_afiliado}"))
+    tag = fmt.hashtag_categoria(oferta)
+    if tag:
+        linhas.append(tag)
     return "\n".join(linhas)
 
 

@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import bluesky
 import desempenho
+import facebook
 import telegram_poster as telegram
 
 
@@ -303,8 +304,8 @@ class FormatacaoTest(unittest.TestCase):
                   "ratingStar": 4.8, "sales": 1234, "shopName": "Loja Oficial",
                   "cupom": "BARATO10", "cupomCondicao": "Acima de R$ 100"}
         legenda = telegram.montar_legenda(oferta, "https://oferta.test")
-        partes = ("<b>Mouse gamer</b>", "De <s>R$ 199,90</s> por <b>R$ 149,90</b>",
-                  "⭐ 4.8 · 🛍️ 1.234 vendidos · 🏬 Loja Oficial",
+        partes = ("<b>Mouse gamer</b>", "De <s>R$ 199,90</s> por <b>R$ 149,90</b> (-25%)",
+                  "⭐ 4.8 · 🛍️ 1.234 vendidos · 🏷 Marca: Loja Oficial",
                   "🎟 Cupom: <code>BARATO10</code>", "ℹ️ Acima de R$ 100",
                   "🛒 #ad · <a")
         self.assertEqual(sorted(legenda.index(p) for p in partes),
@@ -314,6 +315,30 @@ class FormatacaoTest(unittest.TestCase):
         texto, _ = bluesky.montar_texto(oferta, "https://oferta.test")
         self.assertLess(texto.index("⭐"), texto.index("🎟"))
         self.assertLess(texto.index("🎟"), texto.index("🛒"))
+
+
+class ClarezaDoPostTest(unittest.TestCase):
+    def test_titulo_curto_desconto_marca_loja_e_hashtag(self):
+        from unittest.mock import patch
+        oferta = {"fonte": "Amazon", "price": 120, "precoOriginal": 249, "shopName": "Soundcore",
+                  "productName": ("Soundcore P20i da Anker, Fone de Ouvido Bluetooth 5.3 Sem Fio, 2 Mics IA | "
+                                  "Bass UP, Graves Potentes, Drivers de 10mm, 30H, Resistência à Água TWS")}
+        with patch.object(telegram.config, "FORMATO_FATOS", "off"):
+            legenda = telegram.montar_legenda(oferta, "https://oferta.test")
+            texto_fb = facebook.montar_texto(oferta, "https://oferta.test")
+        self.assertIn("<b>Soundcore P20i da Anker, Fone de Ouvido Bluetooth 5.3 Sem Fio, 2 Mics IA</b>", legenda)
+        self.assertNotIn("Graves Potentes", legenda)
+        self.assertIn("por <b>R$ 120,00</b> (-51%)", legenda)
+        self.assertIn("🏷 Marca: Soundcore", legenda)
+        self.assertTrue(legenda.rstrip().endswith("#Eletronicos"))
+        self.assertIn("(-51%)", texto_fb)
+        self.assertTrue(texto_fb.rstrip().endswith("#Eletronicos"))
+        # A plataforma repetida não vira linha de loja; vendedor do Mercado Livre sim.
+        self.assertEqual("", telegram.rotulo_loja({"fonte": "Amazon", "shopName": "Amazon"}))
+        self.assertEqual("🏬 Loja: Casa Laura", telegram.rotulo_loja({"fonte": "Mercado Livre", "shopName": "Casa Laura"}))
+        # Sem preço "de" maior, sem percentual; categoria incerta, sem hashtag.
+        self.assertEqual("", telegram.sufixo_desconto({"price": 10, "precoOriginal": 10}))
+        self.assertEqual("", telegram.hashtag_categoria({"productName": "Xyzw abc"}))
 
 
 if __name__ == "__main__":

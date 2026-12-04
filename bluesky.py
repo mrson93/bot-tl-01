@@ -186,7 +186,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
         try:
             if float(original) > float(preco):
                 linha_preco = (f"💰 De R$ {_preco(original)} por "
-                               f"R$ {_preco(preco)}{sufixo_app}")
+                               f"R$ {_preco(preco)}{sufixo_app}{fmt.sufixo_desconto(oferta)}")
             else:
                 linha_preco = f"💰 R$ {_preco(preco)}{sufixo_app}" + (f" · {int(round(desconto))}% OFF" if desconto else "")
         except (ValueError, TypeError):
@@ -200,9 +200,9 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
         reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
     if oferta.get("sales"):
         reputacao.append(f"🛍️ {fmt._milhar(oferta['sales'])} vendidos")
-    loja = str(oferta.get("shopName") or "").strip()
+    loja = fmt.rotulo_loja(oferta, completo=False)
     if loja:
-        reputacao.append(f"🏬 {loja}")
+        reputacao.append(loja)
     cupom = str(oferta.get("cupom") or "").strip()
     condicao = str(oferta.get("cupomCondicao") or "").strip()[:80]
     rodape_prefixo = (f"🛒 {fmt.rotulo_publicidade(oferta)} · "
@@ -256,7 +256,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
         titulo = fmt.limpar_titulo(titulo, max(50, len(titulo) - excesso - 1))
         texto = montar(titulo, chamada=humana)
     if len(texto) > 300 and loja:
-        reputacao = [item for item in reputacao if not item.startswith("🏬")]
+        reputacao = [item for item in reputacao if not item.startswith(("🏬", "🏷"))]
         texto = montar(titulo, chamada=humana, itens_reputacao=reputacao)
     if len(texto) > 300:
         excesso = len(texto) - 300

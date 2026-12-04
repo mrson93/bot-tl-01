@@ -202,6 +202,50 @@ def linha_loja_oficial(oferta: dict) -> str:
     return f"✅ Loja oficial {loja} {_PREPOSICAO.get(plataforma, 'na')} {plataforma}"
 
 
+def sufixo_desconto(oferta: dict) -> str:
+    """" (-22%)" ao lado de "De ... por ...", do preço "de" da própria loja."""
+    desconto = desconto_real(oferta)
+    return f" (-{desconto}%)" if desconto > 0 else ""
+
+
+def rotulo_loja(oferta: dict, completo: bool = True) -> str:
+    """Na Amazon o campo é a marca; no Mercado Livre e na Shopee, o vendedor.
+    Some quando repete a plataforma ou quando já há a linha de loja oficial."""
+    nome = " ".join(str(oferta.get("shopName") or "").split())[:60]
+    plataforma = nome_plataforma(oferta)
+    if not nome or nome.lower() == plataforma.lower() or oferta.get("lojaOficial") and \
+            experimentos.usa_formato_fatos(oferta):
+        return ""
+    if plataforma == "Amazon":
+        return f"🏷 Marca: {nome}" if completo else f"🏷 {nome}"
+    return f"🏬 Loja: {nome}" if completo else f"🏬 {nome}"
+
+
+_HASHTAGS = {
+    "casa": "#Casa", "cozinha": "#Cozinha", "eletronicos": "#Eletronicos", "beleza": "#Beleza",
+    "moda": "#Moda", "esporte": "#Esporte", "pet": "#Pet", "infantil": "#Infantil",
+    "ferramentas": "#Ferramentas", "automotivo": "#Automotivo", "mercado": "#Mercado",
+    "livros": "#Livros", "hidratacao": "#Beleza",
+}
+
+
+def hashtag_categoria(oferta: dict) -> str:
+    """Hashtag da categoria (clicável no Telegram); vazia se a classificação for incerta."""
+    try:
+        categoria, confianca = desempenho.classificar_produto(oferta)
+    except Exception:
+        return ""
+    return _HASHTAGS.get(categoria, "") if confianca >= 0.6 else ""
+
+
+def titulo_post(oferta: dict) -> str:
+    """Nome do produto até ~90 caracteres, sem cortar palavra (o completo fica no site)."""
+    titulo = limpar_titulo(oferta.get("productName", "Oferta"), config.TITULO_MAX_CARACTERES)
+    # "Nome do produto | lista de recursos": fica só com o nome.
+    titulo = titulo.split(" | ")[0]
+    return re.sub(r"(?:\.{3,}|…)+$", "", titulo).rstrip(" ,;:-") or "Oferta"
+
+
 def rotulo_publicidade(oferta: dict) -> str:
     """Identificação curta de afiliado, visível junto ao link em todas as lojas."""
     return "#ad"
@@ -345,9 +389,7 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
         link_afiliado, "Link de afiliado"
     )
     link_html = html.escape(link_afiliado, quote=True)
-    titulo = html.escape(limpar_titulo(
-        oferta.get("productName", "Oferta"), 0
-    ))
+    titulo = html.escape(titulo_post(oferta))
     preco = oferta.get("price") or oferta.get("priceMin")
     desconto = float(oferta.get("priceDiscountRate") or 0)
     rating = oferta.get("ratingStar")
@@ -369,7 +411,8 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
         try:
             if float(original) > float(preco):
                 sufixo = sufixo_preco(oferta)
-                linhas.append(f"💰 De <s>R$ {_preco(original)}</s> por <b>R$ {_preco(preco)}</b>{sufixo}")
+                linhas.append(f"💰 De <s>R$ {_preco(original)}</s> por <b>R$ {_preco(preco)}</b>{sufixo}"
+                              f"{sufixo_desconto(oferta)}")
             else:
                 linhas.append(f"💰 <b>R$ {_preco(preco)}</b>" + (f" · {int(round(desconto))}% OFF" if desconto else ""))
         except (ValueError, TypeError):
@@ -411,8 +454,9 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     if vendas:
         reput.append(f"🛍️ {_milhar(vendas)} vendidos")
     oficial = linha_loja_oficial(oferta)
-    if loja and not oficial:
-        reput.append(f"🏬 {loja}")
+    rotulo = rotulo_loja(oferta)
+    if loja and rotulo:
+        reput.append(html.escape(rotulo))
     if reput:
         linhas.append("")
         linhas.append(" · ".join(reput))
@@ -429,6 +473,9 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     linhas.append("")
     linhas.append(f'🛒 {rotulo_publicidade(oferta)} · <a href="{link_html}">'
                   f'{html.escape(chamada_compra(oferta))}</a>')
+    tag = hashtag_categoria(oferta)
+    if tag:
+        linhas.append(tag)
 
     return "\n".join(linhas)
 
