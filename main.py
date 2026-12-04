@@ -23,6 +23,7 @@ try:
 except (AttributeError, ValueError):
     pass
 
+import re
 import requests
 
 import config
@@ -901,6 +902,31 @@ def radar_cupons_seguro():
         print(f"⚠️ Radar de cupons falhou: {seguranca.redigir_segredos(erro)}")
 
 
+def link_do_cupom_no_resumo(cupom):
+    """Link de cada linha do resumo, sempre com o nosso afiliado (ou None).
+
+    Mercado Livre: a lista de produtos onde o cupom vale (campanha), com a
+    etiqueta do Telegram; radar: a página do cupom no site; o resto: a página
+    de resgate da loja.
+    """
+    cid = str(cupom.get("id") or "")
+    try:
+        campanha = re.fullmatch(r"mercadolivre_cupom_(\d{4,15})", cid)
+        if campanha:
+            numero = campanha.group(1)
+            return mercadolivre_api.link_afiliado(
+                f"https://lista.mercadolivre.com.br/_Container_{numero}?coupon_campaign_id={numero}",
+                telegram_poster.TRACKING_ID)
+        if cid.startswith("radar_"):
+            destino = str(cupom.get("destino") or "")
+            return f"{destino}?c=telegram" if destino.startswith("https://") and "?" not in destino else destino or None
+        fonte = {f.NOME: f for f in FONTES}.get(cupom.get("fonte"))
+        return fonte.gerar_link(cupom["destino"], telegram_poster.TRACKING_ID, ["cupom", "resumo"]) if fonte else None
+    except Exception as erro:
+        print(f"   ⚠️  Link do cupom {cid} no resumo indisponível: {seguranca.redigir_segredos(erro)}")
+        return None
+
+
 def enviar_resumo_cupons_se_preciso(agora=None) -> bool:
     """Publica no Telegram um resumo de cupons ainda ativos em horas configuradas."""
     agora = agora or datetime.now(FUSO_BRASILIA)
@@ -912,18 +938,19 @@ def enviar_resumo_cupons_se_preciso(agora=None) -> bool:
     cupons = store.cupons_ativos(config.CUPOM_RESUMO_MAX_ITENS, agora.timestamp())
     if not cupons:
         return False
-    fontes = {fonte.NOME: fonte for fonte in FONTES}
     links = {}
     try:
         for cupom in cupons:
-            fonte = fontes.get(cupom["fonte"])
-            if not fonte:
-                continue
-            links[cupom["id"]] = fonte.gerar_link(cupom["destino"], telegram_poster.TRACKING_ID,
-                                                    ["cupom", "resumo"])
+            link = link_do_cupom_no_resumo(cupom)
+            if link:
+                links[cupom["id"]] = link
         if not links:
             return False
-        telegram_poster.postar_resumo_cupons(cupons, links)
+        try:
+            todos = site_publisher._api_path("/cupons") + "?c=telegram"
+        except Exception:
+            todos = None
+        telegram_poster.postar_resumo_cupons(cupons, links, todos)
         store.marcar_resumo_cupons_enviado(chave)
         return True
     except Exception as erro:

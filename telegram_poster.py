@@ -936,25 +936,33 @@ def encerrar_cupom(cupom: dict, mensagem_id) -> None:
         raise RuntimeError(seguranca.redigir_segredos(f"Telegram recusou editar o cupom: {corpo}"))
 
 
-def postar_resumo_cupons(cupons: list, links: dict) -> None:
-    """Resumo curto; cada item aponta para a mesma pagina oficial de resgate."""
+def postar_resumo_cupons(cupons: list, links: dict, link_todos: str = None) -> None:
+    """Resumo curto; cada cupom tem o seu link (lista de produtos ou resgate)."""
     linhas = ["🎟 <b>CUPONS ATIVOS</b>", ""]
     for cupom in cupons:
         codigo = html.escape(str(cupom.get("codigo") or ""))
         titulo = html.escape(str(cupom.get("titulo") or "Voucher disponível")[:90])
         fonte = html.escape(str(cupom["fonte"]))
-        condicao = html.escape(str(cupom.get("condicao") or "")[:90])
-        item = f"<code>{codigo}</code>" if codigo else f"<b>{titulo}</b>"
-        linha = f"• <b>{fonte}</b>: {item}"
+        # O link já leva à loja: o "ative na página de cupons..." sobra.
+        partes = [p.strip() for p in str(cupom.get("condicao") or "").split("·")]
+        condicao = html.escape(" · ".join(
+            p for p in partes if p and not p.lower().startswith(("ative na página", "confira")))[:90])
+        link = links.get(cupom["id"])
+        rotulo = f"<code>{codigo}</code>" if codigo else f"<b>{titulo}</b>"
+        if link:
+            alvo = html.escape(seguranca.validar_url_https_publica(link, "Link do cupom"), quote=True)
+            rotulo = (f'<a href="{alvo}">{titulo}</a> · <code>{codigo}</code>' if codigo
+                      else f'<a href="{alvo}"><b>{titulo}</b></a>')
+        linha = f"• <b>{fonte}</b>: {rotulo}"
         if condicao:
             linha += " — " + condicao
         linhas.append(linha)
-    primeiro = links.get(cupons[0]["id"])
     dados = {"chat_id": canal_cupons(), "text": "\n".join(linhas),
-             "parse_mode": "HTML"}
-    if primeiro:
+             "parse_mode": "HTML", "disable_web_page_preview": True}
+    botao = link_todos or links.get(cupons[0]["id"])
+    if botao:
         dados["reply_markup"] = {"inline_keyboard": [[{
-            "text": "🎟 Ver cupom", "url": primeiro
+            "text": "🎟 Ver todos os cupons" if link_todos else "🎟 Ver cupom", "url": botao
         }]]}
     resposta = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN,
                                         metodo="sendMessage"), json=dados, timeout=30)

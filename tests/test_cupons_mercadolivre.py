@@ -413,3 +413,35 @@ class RadarCuponsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResumoComLinkPorCupomTest(unittest.TestCase):
+    def test_cada_cupom_tem_o_seu_link_com_afiliado(self):
+        import telegram_poster
+        cupons = [
+            {"id": "mercadolivre_cupom_14034559", "fonte": "Mercado Livre", "codigo": "", "titulo": "20% OFF em Limpeza",
+             "condicao": "Compra mínima R$ 50 · Limite de R$ 25 · ative na página de cupons do Mercado Livre",
+             "destino": "https://www.mercadolivre.com.br/cupons"},
+            {"id": "radar_shopee_BLACK20", "fonte": "Shopee", "codigo": "BLACK20", "titulo": "BLACK20",
+             "condicao": "R$ 20 OFF", "destino": "https://canaltabarato.com.br/cupom/radar_shopee_BLACK20"},
+        ]
+        with patch.object(main.mercadolivre_api.config, "MERCADOLIVRE_AFILIADO_PARAMETROS",
+                          "matt_word=canaltabarato&matt_tool=71195511"), \
+             patch.object(main.mercadolivre_api.config, "MERCADOLIVRE_ETIQUETAS_CANAIS", {"telegram": "tbtelegram"}), \
+             patch.object(main.telegram_poster, "TRACKING_ID", "telegram"):
+            links = {c["id"]: main.link_do_cupom_no_resumo(c) for c in cupons}
+        ml = links["mercadolivre_cupom_14034559"]
+        self.assertTrue(ml.startswith("https://lista.mercadolivre.com.br/_Container_14034559?coupon_campaign_id=14034559"))
+        self.assertIn("matt_tool=71195511", ml)
+        self.assertIn("matt_word=tbtelegram", ml)
+        self.assertEqual("https://canaltabarato.com.br/cupom/radar_shopee_BLACK20?c=telegram", links["radar_shopee_BLACK20"])
+        resposta = Mock(); resposta.json.return_value = {"ok": True}
+        with patch.object(telegram_poster.requests, "post", return_value=resposta) as post, \
+             patch.object(telegram_poster.config, "TELEGRAM_CANAL_CUPONS", "@CanalTaBaratoCupons"):
+            telegram_poster.postar_resumo_cupons(cupons, links, "https://canaltabarato.com.br/cupons?c=telegram")
+        corpo = post.call_args.kwargs["json"]
+        self.assertIn('<a href="https://lista.mercadolivre.com.br/_Container_14034559', corpo["text"])
+        self.assertIn(">20% OFF em Limpeza</b></a> — Compra mínima R$ 50 · Limite de R$ 25\n", corpo["text"] + "\n")
+        self.assertNotIn("ative na página", corpo["text"])
+        self.assertIn("· <code>BLACK20</code>", corpo["text"])
+        self.assertEqual("🎟 Ver todos os cupons", corpo["reply_markup"]["inline_keyboard"][0][0]["text"])
