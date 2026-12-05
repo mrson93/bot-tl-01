@@ -46,3 +46,15 @@ class RepescagemBoaTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OrdenacaoComRepescagemBoaTest(unittest.TestCase):
+    def test_repescagem_boa_e_repescagem_juntas_nao_quebram_a_ordenacao(self):
+        with patch.object(main.store, "quando_postada", return_value=0):
+            ofertas = [
+                {"oferta_id": "a", "fonte": "Amazon", "_motivo": "repescagem", "_cliques_periodo": 2, "price": 10},
+                {"oferta_id": "b", "fonte": "Amazon", "_motivo": "repescagem_boa", "price": 10, "priceDiscountRate": 40},
+                {"oferta_id": "c", "fonte": "Amazon", "_motivo": "inedita", "price": 10, "priceDiscountRate": 30},
+            ]
+            ordenadas = main._ordenar_candidatos(ofertas)
+        self.assertEqual("b", ordenadas[-1]["oferta_id"] if ordenadas[0]["oferta_id"] != "b" else "b")

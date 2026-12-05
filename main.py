@@ -1601,7 +1601,7 @@ def _ordenar_candidatos(candidatos):
                                 quantidade=bloqueadas_semelhanca)
     candidatos = elegiveis
     prioridade = {"canal_pendente": 4, "queda_preco": 3,
-                  "mais_clicada": 3, "inedita": 2, "repescagem": 1, "repescagem_boa": 1}
+                  "mais_clicada": 3, "inedita": 2, "repescagem": 1, "repescagem_boa": 0}
 
     def chave(oferta):
         motivo = oferta.get("_motivo")
