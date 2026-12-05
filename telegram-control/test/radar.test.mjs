@@ -188,3 +188,18 @@ test("radar: regra de mensagem com um código só corrige o cupom tirado de uma 
   await runRadarCupons({ scheduledTime: Date.parse("2026-11-28T16:02:00Z") }, env, impl);
   assert.equal(telegram.filter(([m]) => m === "editMessageCaption").length, telegram.slice(0, antes).filter(([m]) => m === "editMessageCaption").length);
 });
+
+import { horarioDoCupom, textoDoHorario } from "../src/radar.js";
+
+test("radar: cupom com hora marcada (\"Pra resgatar às 13h\") vira lembrete e depois LIBEROU", () => {
+  const dozeBrt = Date.parse("2026-12-05T15:00:00Z") / 1000;            // 12:00 em Brasília
+  assert.equal(horarioDoCupom("🚨 SAINDO!! CUPOM MERCADO LIVRE\nPra resgatar às 13h.", dozeBrt),
+    Date.parse("2026-12-05T16:00:00Z") / 1000);
+  // "às 00h" dito às 23h é a meia-noite seguinte.
+  const vinteTres = Date.parse("2026-12-06T02:00:00Z") / 1000;
+  assert.equal(horarioDoCupom("Resgate liberado às 00h", vinteTres), Date.parse("2026-12-06T03:00:00Z") / 1000);
+  assert.equal(horarioDoCupom("Cupom MELI10 15% OFF", dozeBrt), null);
+  const texto = textoDoHorario({ nome: "Mercado Livre", slug: "mercadolivre" }, Date.parse("2026-12-05T16:00:00Z") / 1000);
+  assert.match(texto, /CUPOM DO MERCADO LIVRE ÀS 13H/);
+  assert.match(texto, /#MercadoLivre/);
+});

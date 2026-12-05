@@ -164,8 +164,10 @@ async function garantirTabela(db, agoraMs = Date.now()) {
   const conferir = !tabelaConferidaEm || agoraMs - tabelaConferidaEm >= 3600 * 1000;
   await db.prepare(`CREATE TABLE IF NOT EXISTS radar_cupons(chave TEXT PRIMARY KEY,loja TEXT NOT NULL,codigo TEXT NOT NULL,
     canal TEXT NOT NULL,regra TEXT,visto_em INTEGER NOT NULL,status TEXT NOT NULL,mensagem_canal INTEGER,cupom_id TEXT,link_slug TEXT)`).run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS radar_horarios(chave TEXT PRIMARY KEY,loja TEXT NOT NULL,slug TEXT NOT NULL,alvo INTEGER NOT NULL,aviso INTEGER,liberado INTEGER NOT NULL DEFAULT 0)").run();
   if (!conferir) return;
   tabelaConferidaEm = agoraMs;
+  await db.prepare("DELETE FROM radar_horarios WHERE alvo<?").bind(Math.floor(agoraMs / 1000) - 2 * 86400).run().catch(() => {});
   // Tabela criada antes da coluna link_slug (27/11/2026).
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN link_slug TEXT").run().catch(() => {});
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN regra_v INTEGER").run().catch(() => {});
@@ -185,6 +187,65 @@ export function linhasDaRegra(regra) {
     if (/^máximo /.test(parte)) return `🔝 Desconto máximo ${parte.slice(7)}`;
     return i === 0 ? `💸 ${parte}` : parte;
   });
+}
+
+// Cupom com hora marcada ("Pra resgatar às 13h", "libera às 00h"): o canal
+// de origem avisa antes; postamos um lembrete e, na hora, "LIBEROU AGORA".
+const HORARIO = /(?:resgat\S*|libera\S*|sai\S*)[^\n.]{0,40}?\s[àa]s\s*(\d{1,2})\s*h/i;
+const BRT_S = 3 * 3600;
+
+export function horarioDoCupom(texto, momento) {
+  const achado = String(texto).match(HORARIO);
+  if (!achado) return null;
+  const hora = Number(achado[1]);
+  if (!(hora >= 0 && hora <= 23)) return null;
+  const inicioDia = Math.floor((momento - BRT_S) / 86400) * 86400 + BRT_S;
+  let alvo = inicioDia + hora * 3600;
+  if (alvo < momento - 600) alvo += 86400;   // "às 00h" dito às 23h: é o dia seguinte
+  return alvo;
+}
+
+export function textoDoHorario(loja, alvo) {
+  const hora = String(Math.floor(((alvo - BRT_S) % 86400) / 3600)).padStart(2, "0");
+  return [`⏰ <b>CUPOM DO ${escaparHtml(loja.nome.toUpperCase())} ÀS ${hora}H</b>`, "",
+    `Um cupom do ${escaparHtml(loja.nome)} será liberado às ${hora}h.`, "",
+    "👉 Na hora, toque no botão abaixo, entre na sua conta e resgate na página de cupons.",
+    "⏳ Costuma acabar rápido.", "", `#${loja.nome.replace(/[^A-Za-z]/g, "")}`].join("\n");
+}
+
+async function avisarHorarios(env, recentes, agora, fetchImpl) {
+  for (const { texto, momento } of recentes) {
+    if (ESGOTOU.test(texto) || codigosDoTexto(texto).length) continue;   // com código: fluxo normal
+    const loja = lojaDoTexto(texto);
+    const alvo = loja && !OUTRAS_LOJAS.test(texto) ? horarioDoCupom(texto, momento) : null;
+    if (!alvo || alvo < agora + 60 || alvo > agora + 12 * 3600) continue;
+    const chave = `${loja.slug}:${alvo}`;
+    const novo = await env.MONITOR_DB.prepare("INSERT OR IGNORE INTO radar_horarios(chave,loja,slug,alvo,liberado) VALUES(?,?,?,?,0)")
+      .bind(chave, loja.nome, loja.slug, alvo).run();
+    if (!novo?.meta?.changes) continue;
+    const post = await telegram(env, "sendMessage", {
+      chat_id: env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, text: textoDoHorario(loja, alvo), parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: [[{ text: `🛒 Abrir cupons do ${loja.nome}`, url: `${SITE}/loja/cupons-${loja.slug}?c=telegram` }]] },
+    }, fetchImpl).catch(() => null);
+    if (post?.message_id) await env.MONITOR_DB.prepare("UPDATE radar_horarios SET aviso=? WHERE chave=?").bind(post.message_id, chave).run();
+  }
+}
+
+async function liberarHorarios(env, agora, fetchImpl) {
+  const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,loja,slug,alvo,aviso FROM radar_horarios WHERE liberado=0 AND alvo<=?")
+    .bind(agora).all();
+  for (const linha of results) {
+    await env.MONITOR_DB.prepare("UPDATE radar_horarios SET liberado=1 WHERE chave=?").bind(linha.chave).run();
+    if (agora - linha.alvo > 30 * 60) continue;   // atrasou demais: não avisa
+    const hora = String(Math.floor(((linha.alvo - BRT_S) % 86400) / 3600)).padStart(2, "0");
+    await telegram(env, "sendMessage", {
+      chat_id: env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, parse_mode: "HTML", disable_web_page_preview: true,
+      text: `🚨 <b>LIBEROU AGORA · CUPOM DO ${escaparHtml(String(linha.loja).toUpperCase())} DAS ${hora}H</b>\n\nCorra para resgatar: costuma acabar rápido.`,
+      ...(linha.aviso ? { reply_to_message_id: linha.aviso } : {}),
+      reply_markup: { inline_keyboard: [[{ text: "🛒 Resgatar agora", url: `${SITE}/loja/cupons-${linha.slug}?c=telegram` }]] },
+    }, fetchImpl).catch(() => null);
+  }
 }
 
 export function textoDoPost(cupom) {
@@ -327,6 +388,7 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
     if (!dezEmDez && ultimaPagina.get(canal) === assinatura) continue; // nada novo no canal
     ultimaPagina.set(canal, assinatura);
     const recentes = todas.filter((m) => agora - m.momento <= JANELA_S);
+    await avisarHorarios(env, recentes, agora, fetchImpl).catch(() => {});
     const candidatos = new Map();
     // Regras de mensagens com um código só (a página inteira, para corrigir
     // cupons já publicados a partir de uma lista de outro canal).
@@ -405,6 +467,7 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
       }
     }
   }
+  await liberarHorarios(env, agora, fetchImpl).catch(() => {});
   // Sumiu do canal de origem há 12 h: encerra (não dá para saber se ainda vale).
   // Lê a tabela inteira: só a cada 10 min.
   const { results: sumidos = [] } = dezEmDez ? await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,mensagem_canal,cupom_id FROM radar_cupons
