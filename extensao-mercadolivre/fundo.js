@@ -44,9 +44,12 @@ function esperarCarregar(abaId) {
   });
 }
 
-async function abaDoMercadoLivre() {
+// Só usa uma aba sua do Mercado Livre se ela estiver carregada e acordada (o
+// Chrome "adormece" abas paradas e a leitura ficava esperando para sempre);
+// senão abre uma em segundo plano, que fecha no fim.
+async function abaDoMercadoLivre(evitar = null) {
   const abas = await chrome.tabs.query({ url: "https://www.mercadolivre.com.br/*" });
-  const pronta = abas.find((aba) => aba.status === "complete") || abas[0];
+  const pronta = abas.find((aba) => aba.id !== evitar && aba.status === "complete" && !aba.discarded && !aba.frozen);
   if (pronta?.id) return { id: pronta.id, temporaria: false };
   const nova = await chrome.tabs.create({ url: "https://www.mercadolivre.com.br/", active: false });
   await esperarCarregar(nova.id);
@@ -55,13 +58,25 @@ async function abaDoMercadoLivre() {
 
 // A aba usada pode ser fechada no meio do envio (era uma aba sua do Mercado
 // Livre): troca por outra (ou abre uma em segundo plano) e tenta de novo.
+const LIMITE_LEITURA_MS = 60000;
+
+function comLimite(promessa, ms) {
+  let relogio;
+  const limite = new Promise((_, falha) => { relogio = setTimeout(() => falha(new Error("tempo_esgotado")), ms); });
+  return Promise.race([promessa, limite]).finally(() => clearTimeout(relogio));
+}
+
 async function baixarNaAba(aba, endereco) {
   try {
-    return await lerNaAbaDoMl(aba.id, endereco);
+    return await comLimite(lerNaAbaDoMl(aba.id, endereco), LIMITE_LEITURA_MS);
   } catch (erro) {
-    if (!/No tab with id|tab was closed|Frame with ID|No frame/i.test(String(erro?.message || erro))) throw erro;
-    Object.assign(aba, await abaDoMercadoLivre());
-    return lerNaAbaDoMl(aba.id, endereco);
+    if (!/No tab with id|tab was closed|Frame with ID|No frame|tempo_esgotado|discarded/i.test(String(erro?.message || erro))) throw erro;
+    // Aba fechada, adormecida ou travada: abre uma própria e tenta de novo.
+    if (aba.temporaria) await chrome.tabs.remove(aba.id).catch(() => {});
+    const nova = await chrome.tabs.create({ url: "https://www.mercadolivre.com.br/", active: false });
+    await esperarCarregar(nova.id);
+    Object.assign(aba, { id: nova.id, temporaria: true });
+    return comLimite(lerNaAbaDoMl(aba.id, endereco), LIMITE_LEITURA_MS);
   }
 }
 
