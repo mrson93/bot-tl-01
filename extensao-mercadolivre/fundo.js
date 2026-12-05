@@ -53,7 +53,19 @@ async function abaDoMercadoLivre() {
   return { id: nova.id, temporaria: true };
 }
 
-async function baixarNaAba(abaId, endereco) {
+// A aba usada pode ser fechada no meio do envio (era uma aba sua do Mercado
+// Livre): troca por outra (ou abre uma em segundo plano) e tenta de novo.
+async function baixarNaAba(aba, endereco) {
+  try {
+    return await lerNaAbaDoMl(aba.id, endereco);
+  } catch (erro) {
+    if (!/No tab with id|tab was closed|Frame with ID|No frame/i.test(String(erro?.message || erro))) throw erro;
+    Object.assign(aba, await abaDoMercadoLivre());
+    return lerNaAbaDoMl(aba.id, endereco);
+  }
+}
+
+async function lerNaAbaDoMl(abaId, endereco) {
   const [{ result } = {}] = await chrome.scripting.executeScript({
     target: { tabId: abaId },
     func: async (url) => {
@@ -66,8 +78,8 @@ async function baixarNaAba(abaId, endereco) {
   return result;
 }
 
-async function lerCategoria(abaId, categoria, endereco = BASE + categoria) {
-  const pagina = await baixarNaAba(abaId, endereco);
+async function lerCategoria(aba, categoria, endereco = BASE + categoria) {
+  const pagina = await baixarNaAba(aba, endereco);
   if (pediuVerificacao(pagina.html, pagina.url)) {
     throw new Error("O Mercado Livre pediu verificação. Abra mercadolivre.com.br e entre na conta.");
   }
@@ -111,7 +123,7 @@ async function enviarCupons() {
     const aba = await abaDoMercadoLivre();
     let pagina;
     try {
-      pagina = await baixarNaAba(aba.id, "https://www.mercadolivre.com.br/cupons");
+      pagina = await baixarNaAba(aba, "https://www.mercadolivre.com.br/cupons");
     } finally {
       if (aba.temporaria) await chrome.tabs.remove(aba.id).catch(() => {});
     }
@@ -168,13 +180,13 @@ async function enviarAgora() {
     try {
       for (const [i, categoria] of escolhidas.entries()) {
         if (i) await esperar(PAUSA_MS);
-        produtos.push(...await lerCategoria(aba.id, categoria));
+        produtos.push(...await lerCategoria(aba, categoria));
       }
       // Ofertas do dia: se falhar, segue com os mais vendidos.
       for (const endereco of paginasDeOfertas(rodizio)) {
         await esperar(PAUSA_MS);
         try {
-          produtos.push(...await lerCategoria(aba.id, "ofertas", endereco));
+          produtos.push(...await lerCategoria(aba, "ofertas", endereco));
         } catch { /* página de ofertas fora do ar: não derruba o envio */ }
       }
     } finally {
