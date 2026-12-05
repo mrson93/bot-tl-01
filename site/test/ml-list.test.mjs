@@ -38,7 +38,7 @@ test('extensão: tira id, título, preço, foto e link de cada cartão, na ordem
     id:'MLB5410852112',product_id:'MLB24028629',title:'Fone Soundcore P20i',price:118.75,original_price:149.9,
     image:'https://http2.mlstatic.com/D_Q_NP_2X_730568-MLA99983575997_112025-AB.webp',
     url:'https://www.mercadolivre.com.br/produto-MLB5410852112/p/MLB24028629',
-    category:'MLB1000',position:1,pix:true,official_store:null,
+    category:'MLB1000',position:1,pix:true,official_store:null,installments:null,cash:false,
   });
   assert.equal(produtos[1].original_price,null);
   assert.equal(produtos[1].position,2);
@@ -151,4 +151,18 @@ test('extensão: selo "Loja oficial" só com o ícone da própria página', () =
   assert.equal(lojaOficial(marca),null);
   assert.equal(lojaOficial([]),null);
   assert.equal(cleanItem(item(1,{official_store:'  Loja <b>X</b>  '})).official_store,'Loja bX/b');
+});
+
+
+import {condicoesDePagamento} from '../../extensao-mercadolivre/leitura.js';
+
+test('extensão: parcela sem juros e preço à vista, como o cartão mostra', () => {
+  assert.deepEqual(condicoesDePagamento({installments:{text:'12x {price} sem juros',no_interest:true,values:[{key:'price',type:'price',price:{value:55.77}}]}}),
+    {installments:{n:12,value:55.77},cash:false});
+  // Com juros não entra; "em outros meios" quer dizer que o preço mostrado é à vista.
+  assert.deepEqual(condicoesDePagamento({installments:{text:'18x {price}',no_interest:false,values:[{key:'price',price:{value:12.84}}]}}),
+    {installments:null,cash:false});
+  assert.deepEqual(condicoesDePagamento({installments:{text:'ou {price_total} em outros meios',no_interest:false,values:[{key:'price_total',price:{value:109.9}}]}}),
+    {installments:null,cash:true});
+  assert.deepEqual(condicoesDePagamento({}),{installments:null,cash:false});
 });

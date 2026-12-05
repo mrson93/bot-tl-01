@@ -36,6 +36,8 @@ export function cleanItem(raw){
     category:CATEGORY.test(String(raw?.category||''))?String(raw.category):null,
     position:Number.isInteger(raw?.position)&&raw.position>0&&raw.position<1000?raw.position:null,
     pix:raw?.pix===true,
+    installments:(()=>{const n=Number(raw?.installments?.n),v=price(raw?.installments?.value);return Number.isInteger(n)&&n>=2&&n<=48&&v?{n,value:v}:null;})(),
+    cash:raw?.cash===true,
     official_store:(()=>{const t=String(raw?.official_store||'').replace(/[{}<>]/g,'').replace(/\s+/g,' ').trim();return t?t.slice(0,60):null;})(),
   };
   if(item.original_price&&!(item.original_price>item.price)) item.original_price=null;

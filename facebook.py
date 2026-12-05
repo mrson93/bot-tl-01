@@ -88,6 +88,9 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     prazo = fmt.linha_prazo(oferta)
     if prazo:
         linhas.append(prazo)
+    parcelas = fmt.linha_parcelas(oferta)
+    if parcelas:
+        linhas.append(parcelas)
     unidade = fmt.linha_preco_unidade(oferta)
     if unidade:
         linhas.append(unidade)
@@ -122,7 +125,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
             linhas.append("ℹ️ " + condicao[:180])
     linhas.extend(("", f"🛒 {fmt.rotulo_publicidade(oferta)} · "
                    f"{fmt.chamada_compra(oferta)}: {link_afiliado}"))
-    tag = fmt.hashtag_categoria(oferta)
+    tag = fmt.hashtags_post(oferta)
     if tag:
         linhas.append(tag)
     return "\n".join(linhas)

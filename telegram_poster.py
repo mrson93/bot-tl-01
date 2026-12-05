@@ -18,12 +18,26 @@ TRACKING_ID = config.TELEGRAM_TRACKING_ID  # vazio = usa o padrao da loja
 
 
 def sufixo_preco(oferta) -> str:
-    """Onde vale o preço mostrado: " no app" (AliExpress) ou " no Pix" (Mercado Livre)."""
+    """Onde vale o preço mostrado: " no app" (AliExpress), " no Pix" ou " à vista" (Mercado Livre)."""
     if oferta.get("precoNoApp"):
         return " no app"
     if oferta.get("precoNoPix"):
         return " no Pix"
+    if oferta.get("precoAVista"):
+        return " à vista"
     return ""
+
+
+def linha_parcelas(oferta) -> str:
+    """"💳 ou 12x de R$ 55,77 sem juros", só quando a loja mostra parcela sem juros."""
+    parcelas = oferta.get("parcelas") or {}
+    try:
+        vezes, valor = int(parcelas.get("n") or 0), float(parcelas.get("valor") or 0)
+    except (TypeError, ValueError):
+        return ""
+    if vezes < 2 or valor <= 0:
+        return ""
+    return f"💳 ou {vezes}x de R$ {_preco(valor)} sem juros"
 
 
 def rotulo_pagamento(oferta):
@@ -229,6 +243,16 @@ _HASHTAGS = {
 }
 
 
+_HASHTAGS_LOJA = {"Mercado Livre": "#MercadoLivre", "Shopee": "#Shopee",
+                  "Amazon": "#Amazon", "AliExpress": "#AliExpress"}
+
+
+def hashtags_post(oferta: dict) -> str:
+    """Loja + categoria (clicáveis no Telegram): "#MercadoLivre #Casa"."""
+    partes = [_HASHTAGS_LOJA.get(nome_plataforma(oferta), ""), hashtag_categoria(oferta)]
+    return " ".join(p for p in partes if p)
+
+
 def hashtag_categoria(oferta: dict) -> str:
     """Hashtag da categoria (clicável no Telegram); vazia se a classificação for incerta."""
     try:
@@ -426,6 +450,9 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     prazo = linha_prazo(oferta)
     if prazo:
         linhas.append(f"<b>{prazo}</b>")
+    parcelas = linha_parcelas(oferta)
+    if parcelas:
+        linhas.append(html.escape(parcelas))
     unidade = linha_preco_unidade(oferta)
     if unidade:
         linhas.append(html.escape(unidade))
@@ -473,7 +500,7 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     linhas.append("")
     linhas.append(f'🛒 {rotulo_publicidade(oferta)} · <a href="{link_html}">'
                   f'{html.escape(chamada_compra(oferta))}</a>')
-    tag = hashtag_categoria(oferta)
+    tag = hashtags_post(oferta)
     if tag:
         linhas.append(tag)
 
@@ -861,6 +888,10 @@ def texto_cupom(cupom: dict, html_ok: bool = True) -> str:
                    f"1️⃣ Toque em {botao} e entre na sua conta",
                    "2️⃣ Na página de cupons, toque em Aplicar neste cupom",
                    "3️⃣ Compre normalmente: o desconto entra sozinho no carrinho"]
+    # No Telegram, a hashtag da loja filtra os cupons daquela loja.
+    tag = _HASHTAGS_LOJA.get(str(cupom.get("fonte") or ""), "") if html_ok else ""
+    if tag:
+        linhas += ["", tag]
     return "\n".join(linhas)
 
 

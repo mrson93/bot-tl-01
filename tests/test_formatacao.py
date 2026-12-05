@@ -341,5 +341,18 @@ class ClarezaDoPostTest(unittest.TestCase):
         self.assertEqual("", telegram.hashtag_categoria({"productName": "Xyzw abc"}))
 
 
+class LojaParcelasTest(unittest.TestCase):
+    def test_hashtag_da_loja_e_parcelas_sem_juros(self):
+        oferta = {"fonte": "Mercado Livre", "price": 109.9, "precoOriginal": 199.9,
+                  "productName": "Air Fryer Mondial 4L", "precoAVista": True,
+                  "parcelas": {"n": 12, "valor": 9.16}}
+        legenda = telegram.montar_legenda(oferta, "https://www.mercadolivre.com.br/p/MLB1?matt_tool=1")
+        self.assertIn("por <b>R$ 109,90</b> à vista", legenda)
+        self.assertIn("💳 ou 12x de R$ 9,16 sem juros", legenda)
+        self.assertTrue(legenda.rstrip().endswith("#MercadoLivre #Cozinha"))
+        self.assertEqual("", telegram.linha_parcelas({"parcelas": {"n": 1, "valor": 10}}))
+        self.assertEqual("Preço à vista", telegram.rotulo_pagamento({"precoAVista": True}))
+
+
 if __name__ == "__main__":
     unittest.main()

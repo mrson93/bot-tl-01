@@ -373,6 +373,16 @@ def _ofertas_da_extensao() -> list:
                 item.get("position"))
             # O preço do cartão de mais vendidos é o do Pix quando a página diz.
             oferta["precoNoPix"] = bool(item.get("pix"))
+            # Parcelas sem juros e preço à vista, como o próprio cartão mostra.
+            parcelas = item.get("installments") or {}
+            try:
+                vezes, valor = int(parcelas.get("n") or 0), float(parcelas.get("value") or 0)
+                if 2 <= vezes <= 48 and valor > 0:
+                    oferta["parcelas"] = {"n": vezes, "valor": valor}
+            except (TypeError, ValueError):
+                pass
+            if item.get("cash") is True and not oferta.get("precoNoPix"):
+                oferta["precoAVista"] = True
             # Selo "Loja oficial" lido do cartão pela extensão.
             loja = " ".join(str(item.get("official_store") or "").split())[:60]
             if loja:

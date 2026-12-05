@@ -89,6 +89,20 @@ export function lojaOficial(partes) {
   return limpo || null;
 }
 
+// Parcelas do cartão: "12x {price} sem juros" (só sem juros entra no post) e
+// "ou {price_total} em outros meios" (o preço mostrado é o à vista).
+export function condicoesDePagamento(preco = {}) {
+  const parcelas = preco?.installments || {};
+  const texto = String(parcelas.text || "");
+  const valores = Array.isArray(parcelas.values) ? parcelas.values : [];
+  const valor = numero(valores.find((v) => v?.key === "price")?.price?.value);
+  const vezes = Number((texto.match(/(\d{1,2})x/) || [])[1]);
+  return {
+    installments: parcelas.no_interest === true && vezes >= 2 && valor ? { n: vezes, value: valor } : null,
+    cash: /em outros meios/i.test(texto),
+  };
+}
+
 export function lerCartao(cartao, contexto = {}) {
   const meta = cartao?.metadata || {};
   const partes = Array.isArray(cartao?.components) ? cartao.components : [];
@@ -114,6 +128,7 @@ export function lerCartao(cartao, contexto = {}) {
     url: endereco(meta, contexto),
     pix: /\bpix\b/i.test(complemento),
     official_store: lojaOficial(partes),
+    ...condicoesDePagamento(preco),
   };
   if (!ID.test(produto.id) || !produto.title || !produto.price || !produto.image || !produto.url) return null;
   return produto;

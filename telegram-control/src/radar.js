@@ -192,6 +192,9 @@ export function textoDoPost(cupom) {
     `🔑 Código: <code>${escaparHtml(cupom.codigo)}</code>`, ...linhasDaRegra(cupom.regra).map(escaparHtml)];
   if (cupom.nota) linhas.push(`💳 ${escaparHtml(cupom.nota)}`);
   linhas.push("", "👉 Copie o código e use no carrinho.", "⏳ Pode acabar a qualquer momento.");
+  // Hashtag da loja: no Telegram, toca e vê só os cupons dela.
+  const tag = String(cupom.loja || "").replace(/[^A-Za-z]/g, "");
+  if (tag) linhas.push("", `#${tag}`);
   return linhas.join("\n");
 }
 
