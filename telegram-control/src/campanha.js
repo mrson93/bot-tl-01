@@ -83,6 +83,19 @@ export function textoDaAgenda(cupons, momento) {
   return linhas.join("\n");
 }
 
+// Cupom resgatado antes (ex.: resgata às 19h, usa às 00h): na hora de usar.
+export function textoDoUso(c, esgotadoEm = null) {
+  const fimDia = dia(c.fim) !== dia(c.inicio) ? ` de ${dia(c.fim)}` : "";
+  const linhas = [`✅ <b>JÁ PODE USAR · ${escaparHtml(c.titulo)} ${escaparHtml(ondeVale(c).toUpperCase())}</b>`, ""];
+  linhas.push(esgotadoEm
+    ? `O resgate esgotou às ${hora(esgotadoEm)}, mas quem pegou o cupom já pode usar até as ${hora(c.fim)}${fimDia}.`
+    : `Quem resgatou já pode usar até as ${hora(c.fim)}${fimDia}.`);
+  if (c.minimo) linhas.push(`🛒 ${escaparHtml(c.minimo)}`);
+  if (c.limite && !/^R\$/.test(c.titulo)) linhas.push(`🔝 ${escaparHtml(c.limite)}`);
+  linhas.push("", "👉 O desconto aparece no carrinho, na hora de pagar.", "", "#MercadoLivre #Cupom");
+  return linhas.join("\n");
+}
+
 const vaiNoPrincipal = (c) => /todo o site/i.test(String(c.categoria || ""));
 
 async function telegram(env, metodo, corpo, fetchImpl) {
@@ -117,6 +130,9 @@ async function garantirTabelas(db) {
     minimo TEXT,limite TEXT,min_valor REAL,status TEXT NOT NULL,resgate_em INTEGER NOT NULL,inicio INTEGER NOT NULL,
     fim INTEGER NOT NULL,visto_em INTEGER NOT NULL,esgotado_em INTEGER,lembrete_msg INTEGER,principal_msg INTEGER,
     liberado INTEGER NOT NULL DEFAULT 0,esgotado_postado INTEGER NOT NULL DEFAULT 0)`).run();
+  // Aviso "JÁ PODE USAR" (06/12/2026): mensagem do LIBEROU e se já avisou o uso.
+  await db.prepare("ALTER TABLE ml_campanha ADD COLUMN liberou_msg INTEGER").run().catch(() => {});
+  await db.prepare("ALTER TABLE ml_campanha ADD COLUMN uso_postado INTEGER NOT NULL DEFAULT 0").run().catch(() => {});
   await db.prepare("CREATE TABLE IF NOT EXISTS ml_campanha_meta(chave TEXT PRIMARY KEY,valor TEXT)").run();
   tabelasProntas = true;
 }
@@ -137,7 +153,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
     "SELECT * FROM ml_campanha WHERE fim>? AND resgate_em<? ORDER BY resgate_em,id").bind(agora - 86400, agora + 86400).all();
   const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
   const principal = env.TELEGRAM_CANAL_PRINCIPAL || CANAL_PRINCIPAL_PADRAO;
-  const feito = { agenda: 0, lembretes: 0, liberados: 0, esgotados: 0 };
+  const feito = { agenda: 0, lembretes: 0, liberados: 0, esgotados: 0, usos: 0 };
   if (!cupons.length) { await avisarLeituraParada(env, db, agora, fetchImpl); return feito; }
   const link = await linkDaCampanha(db);
   const botao = (texto) => ({ inline_keyboard: [[{ text: texto, url: link }]] });
@@ -173,9 +189,13 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
     if (!c.liberado && c.resgate_em <= agora) {
       await db.prepare("UPDATE ml_campanha SET liberado=1 WHERE id=?").bind(c.id).run();
       if (agora - c.resgate_em <= ATRASO_MAX_S && !ENCERRADO.has(c.status)) {
-        await telegram(env, "sendMessage", { chat_id: canal, text: textoDoLiberou(c), parse_mode: "HTML",
+        const post = await telegram(env, "sendMessage", { chat_id: canal, text: textoDoLiberou(c), parse_mode: "HTML",
           disable_web_page_preview: true, ...(c.lembrete_msg > 0 ? { reply_to_message_id: c.lembrete_msg } : {}),
           reply_markup: botao("🛒 Resgatar agora") }, fetchImpl).catch(() => null);
+        if (post?.message_id) {
+          await db.prepare("UPDATE ml_campanha SET liberou_msg=? WHERE id=?").bind(post.message_id, c.id).run();
+          c.liberou_msg = post.message_id;
+        }
         feito.liberados += 1;
       }
     }
@@ -189,6 +209,23 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
           disable_web_page_preview: true, reply_markup: botao(`🎟 Ver cupons ${nomeDaCampanha(c.resgate_em)}`) }, fetchImpl).catch(() => null);
       }
       feito.esgotados += 1;
+    }
+    // Resgatado antes e usado depois: "JÁ PODE USAR" quando o uso começa,
+    // só nos cupons que avisamos e até 30 min depois (mesmo com o resgate esgotado).
+    const avisado = c.lembrete_msg > 0 || c.liberou_msg > 0;
+    if (!c.uso_postado && c.inicio > c.resgate_em && c.inicio <= agora && avisado) {
+      await db.prepare("UPDATE ml_campanha SET uso_postado=1 WHERE id=?").bind(c.id).run();
+      if (agora - c.inicio <= ATRASO_MAX_S && c.status !== "FINISHED" && c.status !== "EXPIRED") {
+        const texto = textoDoUso(c, ESGOTADO.has(c.status) ? c.esgotado_em : null);
+        const destinos = [[canal, c.lembrete_msg > 0 ? c.lembrete_msg : c.liberou_msg]];
+        if (vaiNoPrincipal(c)) destinos.push([principal, c.principal_msg]);
+        for (const [chat, responder] of destinos) {
+          await telegram(env, "sendMessage", { chat_id: chat, text: texto, parse_mode: "HTML", disable_web_page_preview: true,
+            ...(responder > 0 ? { reply_to_message_id: responder } : {}),
+            reply_markup: botao(`🛒 Comprar com o cupom`) }, fetchImpl).catch(() => null);
+        }
+        feito.usos += 1;
+      }
     }
   }
   await avisarLeituraParada(env, db, agora, fetchImpl);

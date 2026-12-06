@@ -150,3 +150,44 @@ test("avisa o admin se a extensão parar de ler a página (no máximo a cada 6 h
   await runCampanha(env, s("2026-12-08T13:00:00Z"), fetchImpl);
   assert.equal(chamadas.filter((c) => c.chat_id === "1").length, 1);
 });
+
+test("cupom resgatado antes: JÁ PODE USAR na hora do uso, respondendo ao lembrete", async () => {
+  const { env } = await preparar();
+  const { chamadas, fetchImpl } = telegramFalso();
+  await runCampanha(env, s("2026-12-08T21:55:00Z"), fetchImpl);          // lembrete 19h (cupons + principal)
+  const [lembrete, principal] = [101, 102];
+  await runCampanha(env, s("2026-12-08T22:00:00Z"), fetchImpl);          // LIBEROU
+  assert.equal(chamadas.length, 3);
+  await runCampanha(env, s("2026-12-09T02:59:00Z"), fetchImpl);
+  assert.equal(chamadas.length, 3, "antes das 00h: nada");
+  await runCampanha(env, s("2026-12-09T03:00:00Z"), fetchImpl);          // 00h
+  const usos = chamadas.slice(3);
+  assert.deepEqual(usos.map((c) => [c.chat_id, c.reply_to_message_id]),
+    [["@CanalTaBaratoCupons", lembrete], ["@CanalTaBarato", principal]]);
+  assert.match(usos[0].text, /JÁ PODE USAR · R\$ 40 OFF EM TODO O SITE/);
+  assert.match(usos[0].text, /Quem resgatou já pode usar até as 09h\./);
+  assert.match(usos[0].text, /Compra mínima R\$ 199/);
+  assert.equal(usos[0].reply_markup.inline_keyboard[0][0].url, "https://canaltabarato.com.br/loja/cupons-natal?c=telegram");
+  await runCampanha(env, s("2026-12-09T03:01:00Z"), fetchImpl);
+  assert.equal(chamadas.length, 5, "uma vez só");
+});
+
+test("JÁ PODE USAR mesmo com o resgate esgotado; sem aviso antes, não posta", async () => {
+  const { db, env } = await preparar();
+  const { chamadas, fetchImpl } = telegramFalso();
+  await runCampanha(env, s("2026-12-08T21:55:00Z"), fetchImpl);
+  await runCampanha(env, s("2026-12-08T22:00:00Z"), fetchImpl);
+  db.banco.prepare("UPDATE ml_campanha SET status='NO_BUDGET',esgotado_em=? WHERE id='111'").run(s("2026-12-08T22:04:00Z"));
+  await runCampanha(env, s("2026-12-08T22:05:00Z"), fetchImpl);          // edita os lembretes: esgotou
+  const antes = chamadas.length;
+  await runCampanha(env, s("2026-12-09T03:00:00Z"), fetchImpl);
+  const uso = chamadas.slice(antes)[0];
+  assert.match(uso.text, /O resgate esgotou às 19h04, mas quem pegou o cupom já pode usar até as 09h/);
+
+  // Cupom que a extensão só viu depois do resgate (sem lembrete nem liberou): sem aviso de uso.
+  const outro = await preparar();
+  const t2 = telegramFalso();
+  outro.db.banco.exec("UPDATE ml_campanha SET liberado=1");
+  await runCampanha(outro.env, s("2026-12-09T03:00:00Z"), t2.fetchImpl);
+  assert.equal(t2.chamadas.length, 0);
+});
