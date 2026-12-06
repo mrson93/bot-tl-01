@@ -204,6 +204,8 @@ test("radar: cupom com hora marcada (\"Pra resgatar às 13h\") vira lembrete e d
   const vinteTres = Date.parse("2026-12-06T02:00:00Z") / 1000;
   assert.equal(horarioDoCupom("Resgate liberado às 00h", vinteTres), Date.parse("2026-12-06T03:00:00Z") / 1000);
   assert.equal(horarioDoCupom("Cupom MELI10 15% OFF", dozeBrt), null);
+  assert.equal(horarioDoCupom("CUPOM 12.12\nResgate AGORA e use às 00h!! ⏰️", vinteTres), null);
+  assert.equal(horarioDoCupom("Resgate e use às 00h", vinteTres), null);
   const texto = textoDoHorario({ nome: "Mercado Livre", slug: "mercadolivre" }, Date.parse("2026-12-05T16:00:00Z") / 1000);
   assert.match(texto, /CUPOM DO MERCADO LIVRE ÀS 13H/);
   assert.match(texto, /#MercadoLivre/);

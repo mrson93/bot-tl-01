@@ -197,6 +197,8 @@ const BRT_S = 3 * 3600;
 export function horarioDoCupom(texto, momento) {
   const achado = String(texto).match(HORARIO);
   if (!achado) return null;
+  // "Resgate AGORA e use às 00h": o cupom já está liberado; a hora é de usar, não de resgatar.
+  if (/\b(?:agora|use|usar|uso)\b/i.test(achado[0])) return null;
   const hora = Number(achado[1]);
   if (!(hora >= 0 && hora <= 23)) return null;
   const inicioDia = Math.floor((momento - BRT_S) / 86400) * 86400 + BRT_S;
