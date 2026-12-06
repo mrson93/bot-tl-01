@@ -192,6 +192,9 @@ class PaginasDeCuponsTest(unittest.TestCase):
         self.assertEqual("https://s.shopee.com.br/cupons", links["Cupons Shopee"])
         self.assertEqual("https://www.mercadolivre.com.br/cupons?matt_word=canaltabarato&matt_tool=71195511",
                          links["Cupons Mercado Livre"])
+        # Página da campanha de Natal/12.12, também com o código de afiliado.
+        self.assertEqual("https://www.mercadolivre.com.br/natal?matt_word=canaltabarato&matt_tool=71195511",
+                         links["Cupons Mercado Livre Natal"])
         self.assertEqual("https://www.amazon.com.br/cupons?tag=canaltb-site-20", links["Cupons Amazon"])
         # Uma página de cupons da Shopee por canal (o link curto não troca o sub_id).
         self.assertEqual({"telegram", "bsky", "x", "facebook", "instagram", "site", "alerta"},

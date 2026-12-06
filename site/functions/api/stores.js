@@ -13,7 +13,11 @@ const STORES={
   'Cupons Shopee':{slug:'cupons-shopee',name:'Cupons Shopee'},
   'Cupons Mercado Livre':{slug:'cupons-mercadolivre',name:'Cupons Mercado Livre'},
   'Cupons Amazon':{slug:'cupons-amazon',name:'Cupons Amazon'},
+  // Página da campanha de Natal/12.12 (cupons com hora marcada).
+  'Cupons Mercado Livre Natal':{slug:'cupons-natal',name:'Cupons Mercado Livre'},
 };
+// Links do Mercado Livre: só com o código de afiliado (matt_tool).
+const SLUGS_ML=new Set(['mercadolivre','cupons-mercadolivre','cupons-natal']);
 // Página de cupons da Shopee com o sub_id de cada canal (o link curto da
 // Shopee não deixa trocar o sub_id): /loja/cupons-shopee?c=bsky usa este.
 for(const c of ['telegram','bsky','x','facebook','instagram','site','alerta']){
@@ -35,7 +39,7 @@ export async function onRequestPost({request,env}) {
   const destination=safeUrl(body.destination,env.ALLOWED_DESTINATION_HOSTS);
   if(!store||!destination) return json({error:'invalid_store'},400);
   // Mercado Livre só com o código de afiliado (e nunca o perfil /social/).
-  if(store.slug==='mercadolivre'){
+  if(SLUGS_ML.has(store.slug)){
     const u=new URL(destination);
     if(!u.searchParams.get('matt_tool')||u.pathname.startsWith('/social/')) return json({error:'invalid_store'},400);
   }

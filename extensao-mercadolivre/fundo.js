@@ -3,6 +3,7 @@
 // guarda uma cópia no site. O bot usa essa cópia quando a API não traz preço.
 import { lerPagina, pediuVerificacao } from "./leitura.js";
 import { lerCupons } from "./cupons.js";
+import { PAGINA_CAMPANHA, horaDeLer, lerCampanha } from "./campanha.js";
 
 const SITE = "https://canaltabarato.com.br/api/ml-list";
 const BASE = "https://www.mercadolivre.com.br/mais-vendidos/";
@@ -19,6 +20,11 @@ const ALARME = "enviar-mais-vendidos";
 const ALARME_CUPONS = "enviar-cupons";
 const SITE_CUPONS = "https://canaltabarato.com.br/api/ml-coupons";
 const CUPONS_MINUTOS = 30;
+// Cupons com hora marcada da campanha de Natal/12.12: o alarme bate a cada
+// minuto, mas só lê a página a cada 15 min ou perto de um horário de resgate.
+const ALARME_CAMPANHA = "enviar-campanha";
+const SITE_CAMPANHA = "https://canaltabarato.com.br/api/ml-campanha";
+export const CAMPANHA_ATE = Date.parse("2026-12-31T03:00:00Z");
 const INTERVALO_MINUTOS = 60;
 const POR_RODADA = 4;
 const PAUSA_MS = 4000;
@@ -127,6 +133,51 @@ async function garantirAgendamento() {
   const alarme = await chrome.alarms.get(ALARME);
   if (!alarme) agendar();
   if (!(await chrome.alarms.get(ALARME_CUPONS))) agendarCupons();
+  if (Date.now() < CAMPANHA_ATE && !(await chrome.alarms.get(ALARME_CAMPANHA))) agendarCampanha();
+}
+
+function agendarCampanha() {
+  if (Date.now() < CAMPANHA_ATE) chrome.alarms.create(ALARME_CAMPANHA, { delayInMinutes: 1, periodInMinutes: 1 });
+}
+
+let lendoCampanha = false;
+
+async function enviarCampanha(forcar = false) {
+  if (Date.now() >= CAMPANHA_ATE) { await chrome.alarms.clear(ALARME_CAMPANHA); return { ok: false, erro: "Campanha encerrada." }; }
+  const { tokenSite, campanhaEventos = [], campanhaLidaEm = 0 } = await chrome.storage.local.get(["tokenSite", "campanhaEventos", "campanhaLidaEm"]);
+  const agora = Math.floor(Date.now() / 1000);
+  if (lendoCampanha || (!forcar && !horaDeLer(campanhaEventos, campanhaLidaEm, agora))) return null;
+  lendoCampanha = true;
+  let resultado;
+  try {
+    await chrome.storage.local.set({ campanhaLidaEm: agora });
+    if (!tokenSite) throw new Error("Falta salvar o token do site.");
+    const aba = await abaDoMercadoLivre();
+    let pagina;
+    try {
+      pagina = await baixarNaAba(aba, PAGINA_CAMPANHA);
+    } finally {
+      if (aba.temporaria) await chrome.tabs.remove(aba.id).catch(() => {});
+    }
+    if (pediuVerificacao(pagina.html, pagina.url)) throw new Error("O Mercado Livre pediu verificação.");
+    const cupons = lerCampanha(pagina.html);
+    if (!cupons.length) throw new Error("A página da campanha veio sem cupons.");
+    const resposta = await fetch(SITE_CAMPANHA, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenSite}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ coupons: cupons }),
+    });
+    if (!resposta.ok) throw new Error(`O site respondeu ${resposta.status}`);
+    const eventos = cupons.flatMap((c) => [c.rescue_at, c.starts_at]).filter((t) => t > agora - 3600);
+    await chrome.storage.local.set({ campanhaEventos: [...new Set(eventos)].slice(0, 60) });
+    resultado = { ok: true, cupons: cupons.length };
+  } catch (erro) {
+    resultado = { ok: false, erro: String(erro?.message || erro) };
+  } finally {
+    lendoCampanha = false;
+  }
+  await chrome.storage.local.set({ ultimoEnvioCampanha: { ...resultado, em: Date.now() } });
+  return resultado;
 }
 
 // Cupons públicos da página de cupons, a cada 30 minutos.
@@ -228,6 +279,7 @@ async function enviarAgora() {
 function agendar() {
   chrome.alarms.create(ALARME, { delayInMinutes: 1, periodInMinutes: INTERVALO_MINUTOS });
   agendarCupons();
+  agendarCampanha();
 }
 
 if (globalThis.chrome?.runtime?.onInstalled) {
@@ -236,6 +288,7 @@ if (globalThis.chrome?.runtime?.onInstalled) {
   chrome.alarms.onAlarm.addListener((alarme) => {
     if (alarme.name === ALARME) enviar();
     if (alarme.name === ALARME_CUPONS) enviarCupons();
+    if (alarme.name === ALARME_CAMPANHA) enviarCampanha();
   });
   // Toda vez que a extensão acorda (alarme, mensagem, aba): o alarme existe?
   garantirAgendamento();
@@ -247,6 +300,10 @@ if (globalThis.chrome?.runtime?.onInstalled) {
   });
   // Botão "Enviar agora" das opções.
   chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
+    if (mensagem?.tipo === "enviar-campanha") {
+      enviarCampanha(true).then(responder);
+      return true;
+    }
     if (mensagem?.tipo === "enviar-cupons") {
       enviarCupons().then(responder);
       return true;

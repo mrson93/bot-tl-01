@@ -351,6 +351,20 @@ def _publicar_cupons_shopee_por_canal():
             print(f"   ⚠️  Cupons da Shopee ({canal}) não atualizados: {seguranca.redigir_segredos(erro)}")
 
 
+# Página da campanha de Natal/12.12 do Mercado Livre (cupons com hora
+# marcada): botão "Resgatar" dos lembretes do radar (/loja/cupons-natal).
+PAGINA_CAMPANHA_ML = "https://www.mercadolivre.com.br/natal"
+
+
+def _publicar_campanha_ml():
+    import mercadolivre_api
+    try:
+        link = mercadolivre_api.link_afiliado(PAGINA_CAMPANHA_ML, config.SITE_TRACKING_ID)
+        publicar_assinatura("Cupons Mercado Livre Natal", link, HOSTS_CUPONS["Mercado Livre"])
+    except Exception as erro:
+        print(f"   ⚠️  Página da campanha do Mercado Livre não atualizada: {seguranca.redigir_segredos(erro)}")
+
+
 def publicar_paginas_cupons():
     """Guarda no site (/loja/cupons-<loja>) o link de afiliado das páginas de cupons."""
     feitas = []
@@ -360,6 +374,8 @@ def publicar_paginas_cupons():
             feitas.append(loja)
             if loja == "Shopee":
                 _publicar_cupons_shopee_por_canal()
+            if loja == "Mercado Livre":
+                _publicar_campanha_ml()
         except Exception as erro:
             print(f"   ⚠️  Página de cupons de {loja} não atualizada: {seguranca.redigir_segredos(erro)}")
     return feitas

@@ -74,3 +74,15 @@ document.getElementById("salvar-categorias").addEventListener("click", async () 
 });
 
 document.getElementById("enviar-agora").addEventListener("click", enviarAgora);
+
+const campanhaInfo = document.getElementById("campanha");
+function mostrarCampanha(ultimo) {
+  if (!ultimo) { campanhaInfo.textContent = "Cupons do 12.12: nenhum envio ainda (a cada 15 min; perto do horário, a cada minuto)."; return; }
+  const quando = new Date(ultimo.em).toLocaleString("pt-BR");
+  campanhaInfo.textContent = ultimo.ok ? `Cupons do 12.12: ${ultimo.cupons} enviados em ${quando}.` : `Cupons do 12.12: falhou em ${quando}: ${ultimo.erro}`;
+}
+document.getElementById("enviar-campanha").addEventListener("click", async () => {
+  campanhaInfo.textContent = "Lendo a página do 12.12…";
+  mostrarCampanha({ ...(await chrome.runtime.sendMessage({ tipo: "enviar-campanha" })), em: Date.now() });
+});
+chrome.storage.local.get("ultimoEnvioCampanha").then(({ ultimoEnvioCampanha }) => mostrarCampanha(ultimoEnvioCampanha));

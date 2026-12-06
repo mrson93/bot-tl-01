@@ -5,6 +5,8 @@
 // site e avisa o admin com um botão para apagar. Quando o canal de origem diz
 // que o código esgotou, o post vira "encerrado" e sai do site.
 
+import { campanhaCobreHorario, runCampanha } from "./campanha.js";
+
 export const RADAR_PADRAO = "sddescontos,baixouprecofcupons";
 export const CANAL_CUPONS_PADRAO = "@CanalTaBaratoCupons";
 const SITE = "https://canaltabarato.com.br";
@@ -236,6 +238,11 @@ async function liberarHorarios(env, agora, fetchImpl) {
     "SELECT chave,loja,slug,alvo FROM radar_horarios WHERE liberado=0 AND aviso IS NULL AND alvo>? AND alvo<=?")
     .bind(agora, agora + LEMBRETE_ANTES_S).all();
   for (const linha of lembrar) {
+    // Cupom da campanha que a extensão já leu: o lembrete sai pelo fluxo da campanha.
+    if (linha.slug === "mercadolivre" && await campanhaCobreHorario(env.MONITOR_DB, linha.alvo)) {
+      await env.MONITOR_DB.prepare("UPDATE radar_horarios SET aviso=-1,liberado=1 WHERE chave=?").bind(linha.chave).run();
+      continue;
+    }
     const post = await telegram(env, "sendMessage", {
       chat_id: canal, text: textoDoHorario({ nome: linha.loja, slug: linha.slug }, linha.alvo), parse_mode: "HTML",
       disable_web_page_preview: true,
@@ -386,6 +393,10 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   await garantirTabela(env.MONITOR_DB, agoraMs);
   // Refazer posts antigos (regra/atalho): uma vez por hora basta.
   if (new Date(agoraMs).getUTCMinutes() < 2) await consertarRegras(env, fetchImpl).catch(() => {});
+  // Cupons com hora marcada da campanha do Mercado Livre (lidos pela extensão).
+  await runCampanha(env, Math.floor(agoraMs / 1000), fetchImpl).catch((error) => {
+    console.error(JSON.stringify({ event: "campanha_failed", reason: String(error?.message || error).slice(0, 80) }));
+  });
   const lista = canais(env);
   if (!lista.length) return null;
   const agora = Math.floor(agoraMs / 1000);
