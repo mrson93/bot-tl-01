@@ -72,13 +72,20 @@ class SumidosTest(unittest.TestCase):
         primeira = {"4": AGORA - 12 * 86400}
         self.assertEqual([self.sumido], mp.produtos_sumidos([self.sumido], leituras, {}, primeira, AGORA))
 
+    def test_anuncio_encerrado_que_a_api_ainda_devolve_tambem_sai(self):
+        encerrado = {4: {"preco": None, "preco_antigo": None, "disponivel": False}}
+        self.assertEqual([self.sumido], mp.produtos_sumidos([self.sumido], encerrado, {}, {"4": AGORA - 12 * 86400}, AGORA))
+
     def test_fica_se_e_recente_se_teve_preco_ou_se_so_esta_sem_estoque(self):
         inexistente = {4: {"preco": None, "disponivel": False, "inexistente": True}}
         self.assertEqual([], mp.produtos_sumidos([self.sumido], inexistente, {}, {"4": AGORA - 3 * 86400}, AGORA))
         historico = {"4": [["2026-12-04", 99.9]]}
         self.assertEqual([], mp.produtos_sumidos([self.sumido], inexistente, historico, {"4": AGORA - 30 * 86400}, AGORA))
-        sem_estoque = {4: {"preco": None, "disponivel": False}}
+        # Sem estoque, mas com preço: continua no monitor (pode voltar).
+        sem_estoque = {4: {"preco": 120.0, "disponivel": False}}
         self.assertEqual([], mp.produtos_sumidos([self.sumido], sem_estoque, {}, {"4": AGORA - 30 * 86400}, AGORA))
+        # Sem leitura nesta rodada (erro na API): não decide nada.
+        self.assertEqual([], mp.produtos_sumidos([self.sumido], {}, {}, {"4": AGORA - 30 * 86400}, AGORA))
 
     def test_remove_no_site_e_avisa_o_admin(self):
         leituras = {4: {"preco": None, "disponivel": False, "inexistente": True}}
@@ -87,6 +94,7 @@ class SumidosTest(unittest.TestCase):
             self.assertEqual([4], mp._remover_sumidos([self.sumido], leituras, dados, AGORA))
         gravar.assert_called_once_with({"remover": [4]})
         self.assertIn("Mercado Livre MLB4079863189", avisar.call_args.args[0])
+        self.assertIn("sem preço e sem estoque", avisar.call_args.args[0])
         self.assertIn("alertas de preço dele foram encerrados", avisar.call_args.args[0])
 
 

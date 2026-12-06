@@ -540,13 +540,18 @@ SUMIDO_DIAS = 7
 
 
 def produtos_sumidos(produtos, leituras, historico, primeira, agora):
-    """Anúncios que não existem mais (404) e estão sem preço há 7 dias."""
+    """Produtos sem preço e sem estoque há 7 dias (anúncio removido ou encerrado).
+
+    A API às vezes ainda devolve o anúncio encerrado, sem preço; produto só
+    sem estoque, mas com preço, continua no monitor.
+    """
     limite = agora - SUMIDO_DIAS * 86400
     dia_limite = datetime.fromtimestamp(limite, FUSO).strftime("%Y-%m-%d")
     sumidos = []
     for produto in produtos:
         pid = produto["id"]
-        if not (leituras.get(pid) or {}).get("inexistente"):
+        leitura = leituras.get(pid) or {}
+        if not leitura or leitura.get("preco") or leitura.get("disponivel"):
             continue
         inicio = primeira.get(str(pid)) or primeira.get(pid) or agora
         if inicio > limite:
@@ -577,9 +582,9 @@ def _remover_sumidos(produtos, leituras, dados, agora):
     gravar({"remover": [p["id"] for p in sumidos]})
     for p in sumidos:
         nome = p.get("nome") or f"{NOME_LOJA.get(p['loja'], p['loja'])} {p['id_produto']}"
-        print(f"   🗑 Monitor: #{p['id']} saiu do monitor (anúncio não existe mais há {SUMIDO_DIAS} dias).")
-        _avisar_admin(f"🗑 Monitor de preços: #{p['id']} ({nome}) saiu do monitor. O anúncio não existe mais "
-                      f"na loja há {SUMIDO_DIAS} dias; os alertas de preço dele foram encerrados.")
+        print(f"   🗑 Monitor: #{p['id']} saiu do monitor (sem preço e sem estoque há {SUMIDO_DIAS} dias).")
+        _avisar_admin(f"🗑 Monitor de preços: #{p['id']} ({nome}) saiu do monitor. Está sem preço e sem estoque "
+                      f"na loja há {SUMIDO_DIAS} dias (anúncio removido ou encerrado); os alertas de preço dele foram encerrados.")
     return [p["id"] for p in sumidos]
 
 
