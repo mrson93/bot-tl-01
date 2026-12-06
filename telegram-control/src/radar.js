@@ -208,31 +208,39 @@ export function horarioDoCupom(texto, momento) {
 export function textoDoHorario(loja, alvo) {
   const hora = String(Math.floor(((alvo - BRT_S) % 86400) / 3600)).padStart(2, "0");
   return [`⏰ <b>CUPOM DO ${escaparHtml(loja.nome.toUpperCase())} ÀS ${hora}H</b>`, "",
-    `Um cupom do ${escaparHtml(loja.nome)} será liberado às ${hora}h.`, "",
+    `Um cupom do ${escaparHtml(loja.nome)} será liberado daqui a 5 minutos, às ${hora}h.`, "",
     "👉 Na hora, toque no botão abaixo, entre na sua conta e resgate na página de cupons.",
     "⏳ Costuma acabar rápido.", "", `#${loja.nome.replace(/[^A-Za-z]/g, "")}`].join("\n");
 }
 
-async function avisarHorarios(env, recentes, agora, fetchImpl) {
+// Detecta o aviso no canal de origem e só guarda; o lembrete sai 5 min antes.
+async function avisarHorarios(env, recentes, agora) {
   for (const { texto, momento } of recentes) {
     if (ESGOTOU.test(texto) || codigosDoTexto(texto).length) continue;   // com código: fluxo normal
     const loja = lojaDoTexto(texto);
     const alvo = loja && !OUTRAS_LOJAS.test(texto) ? horarioDoCupom(texto, momento) : null;
     if (!alvo || alvo < agora + 60 || alvo > agora + 12 * 3600) continue;
-    const chave = `${loja.slug}:${alvo}`;
-    const novo = await env.MONITOR_DB.prepare("INSERT OR IGNORE INTO radar_horarios(chave,loja,slug,alvo,liberado) VALUES(?,?,?,?,0)")
-      .bind(chave, loja.nome, loja.slug, alvo).run();
-    if (!novo?.meta?.changes) continue;
-    const post = await telegram(env, "sendMessage", {
-      chat_id: env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, text: textoDoHorario(loja, alvo), parse_mode: "HTML",
-      disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: [[{ text: `🛒 Abrir cupons do ${loja.nome}`, url: `${SITE}/loja/cupons-${loja.slug}?c=telegram` }]] },
-    }, fetchImpl).catch(() => null);
-    if (post?.message_id) await env.MONITOR_DB.prepare("UPDATE radar_horarios SET aviso=? WHERE chave=?").bind(post.message_id, chave).run();
+    await env.MONITOR_DB.prepare("INSERT OR IGNORE INTO radar_horarios(chave,loja,slug,alvo,liberado) VALUES(?,?,?,?,0)")
+      .bind(`${loja.slug}:${alvo}`, loja.nome, loja.slug, alvo).run();
   }
 }
 
+const LEMBRETE_ANTES_S = 5 * 60;
+
+// A cada minuto: lembrete 5 min antes e "LIBEROU AGORA" na hora.
 async function liberarHorarios(env, agora, fetchImpl) {
+  const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
+  const { results: lembrar = [] } = await env.MONITOR_DB.prepare(
+    "SELECT chave,loja,slug,alvo FROM radar_horarios WHERE liberado=0 AND aviso IS NULL AND alvo>? AND alvo<=?")
+    .bind(agora, agora + LEMBRETE_ANTES_S).all();
+  for (const linha of lembrar) {
+    const post = await telegram(env, "sendMessage", {
+      chat_id: canal, text: textoDoHorario({ nome: linha.loja, slug: linha.slug }, linha.alvo), parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: [[{ text: `🛒 Abrir cupons do ${linha.loja}`, url: `${SITE}/loja/cupons-${linha.slug}?c=telegram` }]] },
+    }, fetchImpl).catch(() => null);
+    await env.MONITOR_DB.prepare("UPDATE radar_horarios SET aviso=? WHERE chave=?").bind(post?.message_id || -1, linha.chave).run();
+  }
   const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,loja,slug,alvo,aviso FROM radar_horarios WHERE liberado=0 AND alvo<=?")
     .bind(agora).all();
   for (const linha of results) {
@@ -240,9 +248,9 @@ async function liberarHorarios(env, agora, fetchImpl) {
     if (agora - linha.alvo > 30 * 60) continue;   // atrasou demais: não avisa
     const hora = String(Math.floor(((linha.alvo - BRT_S) % 86400) / 3600)).padStart(2, "0");
     await telegram(env, "sendMessage", {
-      chat_id: env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, parse_mode: "HTML", disable_web_page_preview: true,
+      chat_id: canal, parse_mode: "HTML", disable_web_page_preview: true,
       text: `🚨 <b>LIBEROU AGORA · CUPOM DO ${escaparHtml(String(linha.loja).toUpperCase())} DAS ${hora}H</b>\n\nCorra para resgatar: costuma acabar rápido.`,
-      ...(linha.aviso ? { reply_to_message_id: linha.aviso } : {}),
+      ...(linha.aviso > 0 ? { reply_to_message_id: linha.aviso } : {}),
       reply_markup: { inline_keyboard: [[{ text: "🛒 Resgatar agora", url: `${SITE}/loja/cupons-${linha.slug}?c=telegram` }]] },
     }, fetchImpl).catch(() => null);
   }
@@ -388,7 +396,7 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
     if (!dezEmDez && ultimaPagina.get(canal) === assinatura) continue; // nada novo no canal
     ultimaPagina.set(canal, assinatura);
     const recentes = todas.filter((m) => agora - m.momento <= JANELA_S);
-    await avisarHorarios(env, recentes, agora, fetchImpl).catch(() => {});
+    await avisarHorarios(env, recentes, agora).catch(() => {});
     const candidatos = new Map();
     // Regras de mensagens com um código só (a página inteira, para corrigir
     // cupons já publicados a partir de uma lista de outro canal).

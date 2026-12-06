@@ -22,7 +22,7 @@ test("radar: lê códigos, loja e regra no formato do canal", () => {
 });
 
 function fakeDb() {
-  const radar = new Map(), coupons = new Map(), sqls = [];
+  const radar = new Map(), coupons = new Map(), horarios = new Map(), sqls = [];
   const prepare = (sql) => ({
     args: [], bind(...a) { this.args = a; return this; },
     async run() {
@@ -35,6 +35,9 @@ function fakeDb() {
       if (sql.includes("INSERT INTO coupons")) coupons.set(this.args[0], { id: this.args[0], code: this.args[2], expires_at: this.args[7] });
       if (sql.startsWith("UPDATE coupons SET expires_at")) coupons.get(this.args[2]).expires_at = this.args[1];
       if (sql.startsWith("DELETE FROM coupons")) coupons.delete(this.args[0]);
+      if (sql.startsWith("INSERT OR IGNORE INTO radar_horarios")) { const [chave, loja, slug, alvo] = this.args; if (!horarios.has(chave)) horarios.set(chave, { chave, loja, slug, alvo, aviso: null, liberado: 0 }); }
+      if (sql.startsWith("UPDATE radar_horarios SET aviso")) horarios.get(this.args[1]).aviso = this.args[0];
+      if (sql.startsWith("UPDATE radar_horarios SET liberado")) horarios.get(this.args[0]).liberado = 1;
       return {};
     },
     async first() {
@@ -43,6 +46,8 @@ function fakeDb() {
       return null;
     },
     async all() {
+      if (sql.includes("FROM radar_horarios") && sql.includes("aviso IS NULL")) return { results: [...horarios.values()].filter((h) => !h.liberado && h.aviso === null && h.alvo > this.args[0] && h.alvo <= this.args[1]) };
+      if (sql.includes("FROM radar_horarios")) return { results: [...horarios.values()].filter((h) => !h.liberado && h.alvo <= this.args[0]) };
       if (sql.includes("WHERE chave IN")) return { results: this.args.filter((c) => radar.has(c)).map((chave) => ({ ...radar.get(chave) })) };
       if (sql.includes("COALESCE(ultimo_visto,visto_em)<?")) return { results: [...radar.values()].filter((r) => r.status === "publicado" && (r.ultimo_visto || r.visto_em) < this.args[0]) };
       if (sql.includes("link_slug IS NULL")) return { results: [...radar.values()].filter((r) => r.status === "publicado" && (!String(r.link_slug || "").startsWith("cupons-") || !r.regra_v)) };
@@ -50,7 +55,7 @@ function fakeDb() {
       return { results: [] };
     },
   });
-  return { radar, coupons, sqls, prepare };
+  return { radar, coupons, horarios, sqls, prepare };
 }
 
 function fakeFetch(paginas) {
@@ -202,4 +207,26 @@ test("radar: cupom com hora marcada (\"Pra resgatar às 13h\") vira lembrete e d
   const texto = textoDoHorario({ nome: "Mercado Livre", slug: "mercadolivre" }, Date.parse("2026-12-05T16:00:00Z") / 1000);
   assert.match(texto, /CUPOM DO MERCADO LIVRE ÀS 13H/);
   assert.match(texto, /#MercadoLivre/);
+});
+
+
+test("radar: cupom com hora marcada só ganha lembrete 5 min antes e LIBEROU na hora", async () => {
+  const db = fakeDb();
+  const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", RADAR_CUPONS_CANAIS: "sddescontos" };
+  const pagina = msg("🚨🚨 SAINDO!! CUPOM MERCADO LIVRE 🎟️ Pra resgatar às 13h. Entre no app e resgate", "2026-12-05T15:00:00+00:00");
+  const { impl, telegram } = fakeFetch([pagina]);
+  await runRadarCupons({ scheduledTime: Date.parse("2026-12-05T15:00:00Z") }, env, impl);     // 12:00: só guarda
+  assert.equal(telegram.length, 0);
+  await runRadarCupons({ scheduledTime: Date.parse("2026-12-05T15:50:00Z") }, env, impl);     // 12:50: ainda não
+  assert.equal(telegram.length, 0);
+  await runRadarCupons({ scheduledTime: Date.parse("2026-12-05T15:55:00Z") }, env, impl);     // 12:55: lembrete
+  assert.equal(telegram.length, 1);
+  assert.match(telegram[0][1].text, /CUPOM DO MERCADO LIVRE ÀS 13H/);
+  assert.match(telegram[0][1].text, /daqui a 5 minutos/);
+  await runRadarCupons({ scheduledTime: Date.parse("2026-12-05T15:56:00Z") }, env, impl);     // não repete
+  assert.equal(telegram.length, 1);
+  await runRadarCupons({ scheduledTime: Date.parse("2026-12-05T16:00:00Z") }, env, impl);     // 13:00: liberou
+  assert.equal(telegram.length, 2);
+  assert.match(telegram[1][1].text, /LIBEROU AGORA/);
+  assert.equal(telegram[1][1].reply_to_message_id, 41);
 });
