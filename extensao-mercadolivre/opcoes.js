@@ -86,3 +86,15 @@ document.getElementById("enviar-campanha").addEventListener("click", async () =>
   mostrarCampanha({ ...(await chrome.runtime.sendMessage({ tipo: "enviar-campanha" })), em: Date.now() });
 });
 chrome.storage.local.get("ultimoEnvioCampanha").then(({ ultimoEnvioCampanha }) => mostrarCampanha(ultimoEnvioCampanha));
+
+const monitorInfo = document.getElementById("monitor");
+function mostrarMonitor(ultimo) {
+  if (!ultimo) { monitorInfo.textContent = "Monitor de preços: nenhuma leitura ainda (de hora em hora)."; return; }
+  const quando = new Date(ultimo.em).toLocaleString("pt-BR");
+  monitorInfo.textContent = ultimo.ok ? `Monitor de preços: ${ultimo.produtos} produto(s) lido(s) em ${quando}.` : `Monitor de preços: falhou em ${quando}: ${ultimo.erro}`;
+}
+document.getElementById("enviar-monitor").addEventListener("click", async () => {
+  monitorInfo.textContent = "Lendo os produtos do monitor…";
+  mostrarMonitor({ ...(await chrome.runtime.sendMessage({ tipo: "enviar-monitor" })), em: Date.now() });
+});
+chrome.storage.local.get("ultimoEnvioMonitor").then(({ ultimoEnvioMonitor }) => mostrarMonitor(ultimoEnvioMonitor));

@@ -4,6 +4,7 @@
 import { lerPagina, pediuVerificacao } from "./leitura.js";
 import { lerCupons } from "./cupons.js";
 import { PAGINA_CAMPANHA, horaDeLer, lerCampanha } from "./campanha.js";
+import { lerProduto, paginaDoProduto } from "./monitor.js";
 
 const SITE = "https://canaltabarato.com.br/api/ml-list";
 const BASE = "https://www.mercadolivre.com.br/mais-vendidos/";
@@ -24,6 +25,10 @@ const CUPONS_MINUTOS = 30;
 // minuto, mas só lê a página a cada 15 min ou perto de um horário de resgate.
 const ALARME_CAMPANHA = "enviar-campanha";
 const SITE_CAMPANHA = "https://canaltabarato.com.br/api/ml-campanha";
+// Produtos de catálogo do monitor de preços (a API recusa o catálogo): de hora em hora.
+const ALARME_MONITOR = "enviar-monitor";
+const SITE_MONITOR = "https://canaltabarato.com.br/api/ml-monitor";
+const MONITOR_MINUTOS = 60;
 export const CAMPANHA_ATE = Date.parse("2026-12-31T03:00:00Z");
 const INTERVALO_MINUTOS = 60;
 const POR_RODADA = 4;
@@ -134,6 +139,51 @@ async function garantirAgendamento() {
   if (!alarme) agendar();
   if (!(await chrome.alarms.get(ALARME_CUPONS))) agendarCupons();
   if (Date.now() < CAMPANHA_ATE && !(await chrome.alarms.get(ALARME_CAMPANHA))) agendarCampanha();
+  if (!(await chrome.alarms.get(ALARME_MONITOR))) agendarMonitor();
+}
+
+function agendarMonitor() {
+  chrome.alarms.create(ALARME_MONITOR, { delayInMinutes: 5, periodInMinutes: MONITOR_MINUTOS });
+}
+
+async function enviarMonitor() {
+  const { tokenSite } = await chrome.storage.local.get("tokenSite");
+  let resultado;
+  try {
+    if (!tokenSite) throw new Error("Falta salvar o token do site.");
+    const cabecalho = { Authorization: `Bearer ${tokenSite}` };
+    const lista = await fetch(SITE_MONITOR, { headers: cabecalho });
+    if (!lista.ok) throw new Error(`O site respondeu ${lista.status}`);
+    const { produtos = [] } = await lista.json();
+    if (!produtos.length) {
+      resultado = { ok: true, produtos: 0 };
+    } else {
+      const leituras = [];
+      const aba = await abaDoMercadoLivre();
+      try {
+        for (const [i, id] of produtos.entries()) {
+          if (i) await esperar(PAUSA_MS);
+          const pagina = await baixarNaAba(aba, paginaDoProduto(id));
+          if (pediuVerificacao(pagina.html, pagina.url)) throw new Error("O Mercado Livre pediu verificação.");
+          if (pagina.status === 404) { leituras.push({ id_produto: id, preco: null, disponivel: false }); continue; }
+          const lido = lerProduto(pagina.html, id);
+          if (lido) leituras.push({ id_produto: id, ...lido });
+        }
+      } finally {
+        if (aba.temporaria) await chrome.tabs.remove(aba.id).catch(() => {});
+      }
+      if (!leituras.length) throw new Error("As páginas dos produtos vieram sem preço.");
+      const resposta = await fetch(SITE_MONITOR, {
+        method: "POST", headers: { ...cabecalho, "Content-Type": "application/json" }, body: JSON.stringify({ leituras }),
+      });
+      if (!resposta.ok) throw new Error(`O site respondeu ${resposta.status}`);
+      resultado = { ok: true, produtos: leituras.length };
+    }
+  } catch (erro) {
+    resultado = { ok: false, erro: String(erro?.message || erro) };
+  }
+  await chrome.storage.local.set({ ultimoEnvioMonitor: { ...resultado, em: Date.now() } });
+  return resultado;
 }
 
 function agendarCampanha() {
@@ -280,6 +330,7 @@ function agendar() {
   chrome.alarms.create(ALARME, { delayInMinutes: 1, periodInMinutes: INTERVALO_MINUTOS });
   agendarCupons();
   agendarCampanha();
+  agendarMonitor();
 }
 
 if (globalThis.chrome?.runtime?.onInstalled) {
@@ -289,6 +340,7 @@ if (globalThis.chrome?.runtime?.onInstalled) {
     if (alarme.name === ALARME) enviar();
     if (alarme.name === ALARME_CUPONS) enviarCupons();
     if (alarme.name === ALARME_CAMPANHA) enviarCampanha();
+    if (alarme.name === ALARME_MONITOR) enviarMonitor();
   });
   // Toda vez que a extensão acorda (alarme, mensagem, aba): o alarme existe?
   garantirAgendamento();
@@ -300,6 +352,10 @@ if (globalThis.chrome?.runtime?.onInstalled) {
   });
   // Botão "Enviar agora" das opções.
   chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
+    if (mensagem?.tipo === "enviar-monitor") {
+      enviarMonitor().then(responder);
+      return true;
+    }
     if (mensagem?.tipo === "enviar-campanha") {
       enviarCampanha(true).then(responder);
       return true;

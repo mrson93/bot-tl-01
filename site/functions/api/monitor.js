@@ -141,6 +141,15 @@ export async function onRequestPost({request,env,waitUntil}) {
     if(cartao) comandos.push(env.DB.prepare('UPDATE monitor_produtos SET link_cartao=? WHERE id=?').bind(cartao,id));
   }
 
+  // Anúncio que não existe mais na loja há 7 dias: sai do monitor e encerra
+  // os alertas dele (o bot avisa o admin).
+  for(const valor of Array.isArray(body?.remover)?body.remover.slice(0,50):[]) {
+    const id=inteiro(valor);
+    if(!id) return json({error:'invalid_product'},400);
+    comandos.push(env.DB.prepare('UPDATE monitor_produtos SET ativo=0,canal=0 WHERE id=?').bind(id));
+    comandos.push(env.DB.prepare('UPDATE alerta_precos SET ativo=0 WHERE produto_id=? AND ativo=1').bind(id));
+  }
+
   // Cliques do dia no redirecionador (canais do bot de alertas), para o painel.
   const cliques=body?.cliques;
   if(cliques&&typeof cliques==='object'&&/^\d{4}-\d{2}-\d{2}$/.test(String(cliques.dia||''))){

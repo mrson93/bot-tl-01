@@ -192,11 +192,47 @@ def _com_retentativa(funcao, tentativas=3):
     return None
 
 
+# Leitura da página do produto feita pela extensão do Chrome: a API do Mercado
+# Livre recusa (403) a lista de vendedores do catálogo desde 23/11/2026.
+LEITURA_EXTENSAO_MAX_S = 3 * 3600
+
+
+def _leituras_da_extensao():
+    try:
+        resposta = requests.get(site_publisher._api_path("/api/ml-monitor"), headers=_cabecalho(),
+                                timeout=15, allow_redirects=False)
+        if resposta.status_code != 200:
+            return {}
+        return (resposta.json() or {}).get("leituras") or {}
+    except (requests.RequestException, ValueError):
+        return {}
+
+
+def _leitura_da_extensao(produto, leituras, agora=None):
+    """Preço lido pela extensão (até 3 h), no formato da leitura da API; senão None."""
+    dados = leituras.get(str(produto.get("id_produto") or "").upper())
+    agora = int(agora or time.time())
+    if not dados or agora - int(dados.get("lido_em") or 0) > LEITURA_EXTENSAO_MAX_S:
+        return None
+    preco = float(dados.get("preco") or 0) or None
+    return {
+        "nome": dados.get("nome") or None,
+        "preco": preco,
+        "preco_antigo": None,
+        "disponivel": bool(dados.get("disponivel")) and preco is not None,
+        "imagem": None,
+        "url": f"https://www.mercadolivre.com.br/p/{str(produto['id_produto']).upper()}",
+        "categoria": None,
+        "fonte": "extensao",
+    }
+
+
 def coletar(produtos, pausa=None):
     """Lê o preço atual de cada produto. Devolve ({id: leitura}, erros)."""
     pausa = config.MONITOR_PAUSA_SEGUNDOS if pausa is None else pausa
     leituras, erros = {}, 0
     ml = [p for p in produtos if p.get("loja") == "mercadolivre"]
+    da_extensao = None
     if ml and mercadolivre_api.esta_configurada():
         for indice, produto in enumerate(ml):
             if indice and pausa:
@@ -210,12 +246,22 @@ def coletar(produtos, pausa=None):
                 erros += len(ml) - indice
                 break
             except Exception as erro:
+                status = getattr(getattr(erro, "response", None), "status_code", None)
+                if status == 403:
+                    if da_extensao is None:
+                        da_extensao = _leituras_da_extensao()
+                    leitura = _leitura_da_extensao(produto, da_extensao)
+                    if leitura:
+                        leituras[produto["id"]] = leitura
+                        continue
                 erros += 1
                 print(f"   ⚠️ Monitor: leitura de #{produto['id']} falhou: "
-                      f"{seguranca.redigir_segredos(erro)[:160]}")
+                      f"{seguranca.redigir_segredos(erro)[:160]}"
+                      + (" (sem leitura recente da extensão do Chrome)" if status == 403 else ""))
                 continue
             if leitura is None:
-                leitura = {"preco": None, "preco_antigo": None, "disponivel": False}
+                # O anúncio não existe mais na loja (404).
+                leitura = {"preco": None, "preco_antigo": None, "disponivel": False, "inexistente": True}
             leituras[produto["id"]] = leitura
     elif ml:
         print("   ⚠️ Monitor: API do Mercado Livre não configurada.")
@@ -490,6 +536,53 @@ def _publicar(produto, leitura, avaliacao):
     _enviar(config.TELEGRAM_CHANNEL, legenda, leitura.get("imagem") or produto.get("imagem"), link)
 
 
+SUMIDO_DIAS = 7
+
+
+def produtos_sumidos(produtos, leituras, historico, primeira, agora):
+    """Anúncios que não existem mais (404) e estão sem preço há 7 dias."""
+    limite = agora - SUMIDO_DIAS * 86400
+    dia_limite = datetime.fromtimestamp(limite, FUSO).strftime("%Y-%m-%d")
+    sumidos = []
+    for produto in produtos:
+        pid = produto["id"]
+        if not (leituras.get(pid) or {}).get("inexistente"):
+            continue
+        inicio = primeira.get(str(pid)) or primeira.get(pid) or agora
+        if inicio > limite:
+            continue
+        dias = historico.get(str(pid)) or historico.get(pid) or []
+        if any(str(dia) >= dia_limite for dia, _ in dias):
+            continue
+        sumidos.append(produto)
+    return sumidos
+
+
+def _avisar_admin(texto):
+    if not config.TELEGRAM_ADMIN_ID or not config.TELEGRAM_BOT_TOKEN:
+        return
+    try:
+        requests.post(telegram_poster.API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="sendMessage"), json={
+            "chat_id": config.TELEGRAM_ADMIN_ID, "text": texto, "disable_web_page_preview": True,
+        }, timeout=30)
+    except requests.RequestException:
+        pass
+
+
+def _remover_sumidos(produtos, leituras, dados, agora):
+    sumidos = produtos_sumidos(produtos, leituras, dados.get("historico") or {},
+                               dados.get("primeira_leitura") or {}, agora)
+    if not sumidos:
+        return []
+    gravar({"remover": [p["id"] for p in sumidos]})
+    for p in sumidos:
+        nome = p.get("nome") or f"{NOME_LOJA.get(p['loja'], p['loja'])} {p['id_produto']}"
+        print(f"   🗑 Monitor: #{p['id']} saiu do monitor (anúncio não existe mais há {SUMIDO_DIAS} dias).")
+        _avisar_admin(f"🗑 Monitor de preços: #{p['id']} ({nome}) saiu do monitor. O anúncio não existe mais "
+                      f"na loja há {SUMIDO_DIAS} dias; os alertas de preço dele foram encerrados.")
+    return [p["id"] for p in sumidos]
+
+
 def executar(agora=None):
     """Rodada completa: coleta, grava o histórico e posta o que for oferta."""
     if not config.MONITOR_ATIVO:
@@ -512,6 +605,14 @@ def executar(agora=None):
     })
     print(f"📈 Monitor de preços: {len(leituras)} de {len(produtos)} produto(s) lido(s)"
           f"{f', {erros} erro(s)' if erros else ''}.")
+    try:
+        removidos = set(_remover_sumidos(produtos, leituras, dados, agora))
+    except Exception as erro:
+        removidos = set()
+        print(f"   ⚠️ Monitor: remoção de anúncios sumidos falhou: {seguranca.redigir_segredos(erro)[:120]}")
+    if removidos:
+        produtos = [p for p in produtos if p["id"] not in removidos]
+        leituras = {pid: l for pid, l in leituras.items() if pid not in removidos}
 
     historico = dados.get("historico") or {}
     primeira = dados.get("primeira_leitura") or {}
