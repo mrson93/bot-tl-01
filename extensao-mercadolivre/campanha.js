@@ -81,10 +81,17 @@ export function lerCampanha(html) {
 
 // Quando ler de novo: de minuto em minuto perto de um horário (5 min antes
 // até 5 min depois do resgate, e nos 30 min seguintes para ver se esgotou);
-// fora disso, a cada 15 min.
+// a cada 2 min nos 15 min antes de toda hora cheia, das 7h às 23h (cupom que
+// aparece na página em cima da hora ainda ganha o lembrete); fora disso, a
+// cada 15 min. `agora` em segundos.
 export const NORMAL_MINUTOS = 15;
+export function antesDaHoraCheia(agora) {
+  const brt = new Date((agora - 3 * 3600) * 1000);
+  return brt.getUTCHours() >= 7 && brt.getUTCMinutes() >= 45;
+}
 export function horaDeLer(eventos, ultimaLeitura, agora) {
   if (!ultimaLeitura || agora - ultimaLeitura >= NORMAL_MINUTOS * 60) return true;
   const perto = (eventos || []).some((t) => agora >= t - 5 * 60 && agora <= t + 30 * 60);
-  return perto && agora - ultimaLeitura >= 55;
+  if (perto && agora - ultimaLeitura >= 55) return true;
+  return antesDaHoraCheia(agora) && agora - ultimaLeitura >= 115;
 }

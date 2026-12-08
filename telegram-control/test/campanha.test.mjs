@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { _zerarCampanha, campanhaCobreHorario, hora, linhaDoUso, runCampanha, textoDoLembrete } from "../src/campanha.js";
+import { _zerarCampanha, campanhaCobreHorario, hora, linhaDoUso, runCampanha, textoDoLembrete, textoDoLiberou } from "../src/campanha.js";
 
 // D1 de mentira em cima de um SQLite de verdade.
 function d1() {
@@ -190,4 +190,61 @@ test("JÁ PODE USAR mesmo com o resgate esgotado; sem aviso antes, não posta", 
   outro.db.banco.exec("UPDATE ml_campanha SET liberado=1");
   await runCampanha(outro.env, s("2026-12-09T03:00:00Z"), t2.fetchImpl);
   assert.equal(t2.chamadas.length, 0);
+});
+
+test("LIBEROU diz AGORA na hora e a hora quando sai atrasado ou esgota", () => {
+  const c = { titulo: "R$ 100 OFF", categoria: "TODO O SITE", minimo: "Compra mínima R$ 999",
+    resgate_em: s("2026-12-08T15:00:00Z"), inicio: s("2026-12-08T15:00:00Z"), fim: s("2026-12-08T16:00:00Z") };
+  assert.match(textoDoLiberou(c, { agora: s("2026-12-08T15:04:00Z") }), /LIBEROU AGORA · R\$ 100 OFF EM TODO O SITE/);
+  const atrasado = textoDoLiberou(c, { agora: s("2026-12-08T15:06:00Z") });
+  assert.match(atrasado, /LIBEROU ÀS 12H · R\$ 100 OFF/);
+  assert.match(atrasado, /Resgate antes que acabe/);
+  const esgotado = textoDoLiberou(c, { esgotadoEm: s("2026-12-08T15:20:00Z") });
+  assert.match(esgotado, /LIBEROU ÀS 12H/);
+  assert.match(esgotado, /Esgotou às 12h20/);
+  assert.doesNotMatch(esgotado, /Resgate antes que acabe/);
+});
+
+test("todo o site sem lembrete: LIBEROU também no principal; esgotou edita o LIBEROU nos dois", async () => {
+  const { db, env } = await preparar();
+  // Apareceu na página às 12h02, depois da hora do lembrete (11h55).
+  db.banco.prepare(`INSERT INTO ml_campanha(id,titulo,categoria,minimo,limite,min_valor,status,resgate_em,inicio,fim,visto_em)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run("333", "R$ 100 OFF", "TODO O SITE", "Compra mínima R$ 999", null, 999, "AVAILABLE",
+    s("2026-12-08T15:00:00Z"), s("2026-12-08T15:00:00Z"), s("2026-12-08T16:00:00Z"), s("2026-12-08T15:02:00Z"));
+  const t = telegramFalso();
+  await runCampanha(env, s("2026-12-08T15:06:00Z"), t.fetchImpl);
+  const liberous = t.chamadas.filter((c) => c.metodo === "sendMessage" && /LIBEROU/.test(c.text));
+  assert.deepEqual(liberous.map((c) => c.chat_id), ["@CanalTaBaratoCupons", "@CanalTaBarato"]);
+  assert.match(liberous[0].text, /LIBEROU ÀS 12H/);
+  assert.equal(liberous[0].reply_to_message_id, undefined);
+  assert.match(liberous[1].reply_markup.inline_keyboard[0][0].url, /\/loja\/cupons-natal\?c=telegram$/);
+  const linha = { ...db.banco.prepare("SELECT liberou_msg,principal_liberou FROM ml_campanha WHERE id='333'").get() };
+  assert.ok(linha.liberou_msg > 0 && linha.principal_liberou > 0);
+  // Esgotou às 12h20: os dois LIBEROU ganham a marca.
+  db.banco.prepare("UPDATE ml_campanha SET status='NO_BUDGET',esgotado_em=? WHERE id='333'").run(s("2026-12-08T15:20:00Z"));
+  const t2 = telegramFalso();
+  await runCampanha(env, s("2026-12-08T15:21:00Z"), t2.fetchImpl);
+  const edicoes = t2.chamadas.filter((c) => c.metodo === "editMessageText");
+  assert.deepEqual(edicoes.map((c) => [c.chat_id, c.message_id]),
+    [["@CanalTaBaratoCupons", linha.liberou_msg], ["@CanalTaBarato", linha.principal_liberou]]);
+  assert.ok(edicoes.every((c) => /Esgotou às 12h20/.test(c.text) && /LIBEROU ÀS 12H/.test(c.text)));
+});
+
+test("todo o site com lembrete no principal: LIBEROU fica só no canal de cupons", async () => {
+  const { env } = await preparar();
+  const t = telegramFalso();
+  await runCampanha(env, s("2026-12-08T21:56:00Z"), t.fetchImpl);   // lembrete das 19h
+  await runCampanha(env, s("2026-12-08T22:00:00Z"), t.fetchImpl);   // liberou
+  const liberous = t.chamadas.filter((c) => c.metodo === "sendMessage" && /LIBEROU/.test(c.text));
+  assert.deepEqual(liberous.map((c) => c.chat_id), ["@CanalTaBaratoCupons"]);
+  assert.match(liberous[0].text, /LIBEROU AGORA/);
+});
+
+test("JÁ PODE USAR no principal responde ao LIBEROU quando não houve lembrete lá", async () => {
+  const { db, env } = await preparar();
+  db.banco.prepare("UPDATE ml_campanha SET lembrete_msg=-1,principal_msg=NULL,liberado=1,liberou_msg=50,principal_liberou=60 WHERE id='111'").run();
+  const t = telegramFalso();
+  await runCampanha(env, s("2026-12-09T03:01:00Z"), t.fetchImpl);
+  const usos = t.chamadas.filter((c) => c.metodo === "sendMessage" && /JÁ PODE USAR/.test(c.text));
+  assert.deepEqual(usos.map((c) => [c.chat_id, c.reply_to_message_id]), [["@CanalTaBaratoCupons", 50], ["@CanalTaBarato", 60]]);
 });

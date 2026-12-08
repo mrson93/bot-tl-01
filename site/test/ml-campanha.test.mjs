@@ -89,3 +89,16 @@ test('site: guarda os cupons e marca a hora em que esgotou, sem apagar o que o r
   assert.equal(linha.liberado,1);
   assert.equal(linha.categoria,'SOM, VÍDEO E ELETRO');
 });
+
+test('extensão: a cada 2 min nos 15 min antes de toda hora cheia, das 7h às 23h',()=>{
+  const as=(iso)=>s(iso);
+  // 11h50 BRT (14h50Z): última leitura há 2 min -> lê; há 1 min -> espera.
+  assert.equal(horaDeLer([],as('2026-12-08T14:48:00Z'),as('2026-12-08T14:50:00Z')),true);
+  assert.equal(horaDeLer([],as('2026-12-08T14:49:00Z'),as('2026-12-08T14:50:00Z')),false);
+  // 11h40 BRT: fora da janela, segue os 15 min.
+  assert.equal(horaDeLer([],as('2026-12-08T14:36:00Z'),as('2026-12-08T14:40:00Z')),false);
+  // 03h50 BRT (madrugada): fora da janela.
+  assert.equal(horaDeLer([],as('2026-12-08T06:47:00Z'),as('2026-12-08T06:50:00Z')),false);
+  // 23h50 BRT: dentro (cupom da meia-noite).
+  assert.equal(horaDeLer([],as('2026-12-09T02:47:00Z'),as('2026-12-09T02:50:00Z')),true);
+});

@@ -10,6 +10,7 @@ const CANAL_PRINCIPAL_PADRAO = "@CanalTaBarato";
 const BRT_S = 3 * 3600;
 const LEMBRETE_ANTES_S = 5 * 60;
 const ATRASO_MAX_S = 30 * 60;
+const AGORA_MAX_S = 5 * 60; // depois disso o LIBEROU diz a hora ("LIBEROU ÀS 12H")
 const AGENDA_HORA = 8;
 const LEITURA_PARADA_S = 2 * 3600;
 const ESGOTADO = new Set(["NO_BUDGET", "SOLD_OUT", "OUT_OF_STOCK"]);
@@ -68,9 +69,14 @@ export function textoDoLembrete(c, esgotadoEm = null) {
   return linhas.join("\n");
 }
 
-export function textoDoLiberou(c) {
-  return [`🚨 <b>LIBEROU AGORA · ${escaparHtml(c.titulo)} ${escaparHtml(ondeVale(c).toUpperCase())}</b>`, "",
-    ...linhasDoCupom(c).filter((l) => !l.startsWith("🔓")), "", "Resgate antes que acabe."].join("\n");
+// "LIBEROU AGORA" na hora; atrasado (ou editado depois) diz a hora do resgate.
+// Com esgotadoEm, vira a versão editada quando o cupom esgota.
+export function textoDoLiberou(c, { agora = c.resgate_em, esgotadoEm = null } = {}) {
+  const quando = !esgotadoEm && agora - c.resgate_em <= AGORA_MAX_S ? "AGORA" : `ÀS ${hora(c.resgate_em).toUpperCase()}`;
+  const linhas = [`🚨 <b>LIBEROU ${quando} · ${escaparHtml(c.titulo)} ${escaparHtml(ondeVale(c).toUpperCase())}</b>`, "",
+    ...linhasDoCupom(c).filter((l) => !l.startsWith("🔓")), ""];
+  linhas.push(esgotadoEm ? `❌ <b>Esgotou às ${hora(esgotadoEm)}.</b> Fique de olho nos próximos horários.` : "Resgate antes que acabe.");
+  return linhas.join("\n");
 }
 
 export function textoDaAgenda(cupons, momento) {
@@ -133,6 +139,8 @@ async function garantirTabelas(db) {
   // Aviso "JÁ PODE USAR" (06/12/2026): mensagem do LIBEROU e se já avisou o uso.
   await db.prepare("ALTER TABLE ml_campanha ADD COLUMN liberou_msg INTEGER").run().catch(() => {});
   await db.prepare("ALTER TABLE ml_campanha ADD COLUMN uso_postado INTEGER NOT NULL DEFAULT 0").run().catch(() => {});
+  // Cupom de todo o site sem lembrete no canal principal (08/12/2026): o LIBEROU vai para lá.
+  await db.prepare("ALTER TABLE ml_campanha ADD COLUMN principal_liberou INTEGER").run().catch(() => {});
   await db.prepare("CREATE TABLE IF NOT EXISTS ml_campanha_meta(chave TEXT PRIMARY KEY,valor TEXT)").run();
   tabelasProntas = true;
 }
@@ -189,21 +197,37 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
     if (!c.liberado && c.resgate_em <= agora) {
       await db.prepare("UPDATE ml_campanha SET liberado=1 WHERE id=?").bind(c.id).run();
       if (agora - c.resgate_em <= ATRASO_MAX_S && !ENCERRADO.has(c.status)) {
-        const post = await telegram(env, "sendMessage", { chat_id: canal, text: textoDoLiberou(c), parse_mode: "HTML",
-          disable_web_page_preview: true, ...(c.lembrete_msg > 0 ? { reply_to_message_id: c.lembrete_msg } : {}),
-          reply_markup: botao("🛒 Resgatar agora") }, fetchImpl).catch(() => null);
+        const corpo = { text: textoDoLiberou(c, { agora }), parse_mode: "HTML", disable_web_page_preview: true,
+          reply_markup: botao("🛒 Resgatar agora") };
+        const post = await telegram(env, "sendMessage", { chat_id: canal, ...corpo,
+          ...(c.lembrete_msg > 0 ? { reply_to_message_id: c.lembrete_msg } : {}) }, fetchImpl).catch(() => null);
         if (post?.message_id) {
           await db.prepare("UPDATE ml_campanha SET liberou_msg=? WHERE id=?").bind(post.message_id, c.id).run();
           c.liberou_msg = post.message_id;
         }
+        // Cupom de todo o site que não teve lembrete no canal principal (apareceu
+        // na página em cima da hora): o LIBEROU vai para lá também.
+        if (vaiNoPrincipal(c) && !(c.principal_msg > 0)) {
+          const noPrincipal = await telegram(env, "sendMessage", { chat_id: principal, ...corpo }, fetchImpl).catch(() => null);
+          if (noPrincipal?.message_id) {
+            await db.prepare("UPDATE ml_campanha SET principal_liberou=? WHERE id=?").bind(noPrincipal.message_id, c.id).run();
+            c.principal_liberou = noPrincipal.message_id;
+          }
+        }
         feito.liberados += 1;
       }
     }
-    // Esgotou: o lembrete ganha "Esgotou às HH:MM" (no canal de cupons e no principal).
+    // Esgotou: o lembrete ganha "Esgotou às HH:MM" (no canal de cupons e no
+    // principal); sem lembrete, o próprio LIBEROU ganha a marca.
     if (c.esgotado_em && !c.esgotado_postado && ESGOTADO.has(c.status)) {
       await db.prepare("UPDATE ml_campanha SET esgotado_postado=1 WHERE id=?").bind(c.id).run();
-      const texto = textoDoLembrete(c, c.esgotado_em);
-      for (const [chat, msg] of [[canal, c.lembrete_msg], [principal, c.principal_msg]]) {
+      const lembrete = textoDoLembrete(c, c.esgotado_em);
+      const liberou = textoDoLiberou(c, { esgotadoEm: c.esgotado_em });
+      const edicoes = [
+        c.lembrete_msg > 0 ? [canal, c.lembrete_msg, lembrete] : [canal, c.liberou_msg, liberou],
+        c.principal_msg > 0 ? [principal, c.principal_msg, lembrete] : [principal, c.principal_liberou, liberou],
+      ];
+      for (const [chat, msg, texto] of edicoes) {
         if (!(msg > 0)) continue;
         await telegram(env, "editMessageText", { chat_id: chat, message_id: msg, text: texto, parse_mode: "HTML",
           disable_web_page_preview: true, reply_markup: botao(`🎟 Ver cupons ${nomeDaCampanha(c.resgate_em)}`) }, fetchImpl).catch(() => null);
@@ -218,7 +242,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
       if (agora - c.inicio <= ATRASO_MAX_S && c.status !== "FINISHED" && c.status !== "EXPIRED") {
         const texto = textoDoUso(c, ESGOTADO.has(c.status) ? c.esgotado_em : null);
         const destinos = [[canal, c.lembrete_msg > 0 ? c.lembrete_msg : c.liberou_msg]];
-        if (vaiNoPrincipal(c)) destinos.push([principal, c.principal_msg]);
+        if (vaiNoPrincipal(c)) destinos.push([principal, c.principal_msg > 0 ? c.principal_msg : c.principal_liberou]);
         for (const [chat, responder] of destinos) {
           await telegram(env, "sendMessage", { chat_id: chat, text: texto, parse_mode: "HTML", disable_web_page_preview: true,
             ...(responder > 0 ? { reply_to_message_id: responder } : {}),
