@@ -694,19 +694,188 @@ def _avisar_busca(idade_minutos):
         print(f"   ⚠️  Aviso da busca automática indisponível: {seguranca.redigir_segredos(erro)}")
 
 
+def api_liberada() -> bool:
+    """A Creators API só é usada junto com a lista depois que o teste diário passa."""
+    return credenciais_api_configuradas() and store._estado("amazon_api_status") == "liberada"
+
+
+def _dinheiro(dados, *caminho):
+    valor = _cavar(dados, *caminho, "money", "amount")
+    if valor is None:
+        valor = _cavar(dados, *caminho, "amount")
+    try:
+        valor = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return valor if valor > 0 else None
+
+
+def _listagem(item: dict) -> dict:
+    listagem = _cavar(item, "offersV2", "listings", padrao={})
+    if isinstance(listagem, list):
+        listagem = listagem[0] if listagem else {}
+    return listagem if isinstance(listagem, dict) else {}
+
+
+def _em_estoque(listagem: dict) -> bool:
+    tipo = str(_cavar(listagem, "availability", "type", padrao="")).replace("_", "").upper()
+    return tipo in {"", "INSTOCK", "INSTOCKSCARCE"}
+
+
+def _oferta_api(item: dict) -> dict:
+    """Produto da busca pela Creators API; mesmos campos de uma oferta da lista."""
+    asin = str(item.get("asin") or "").upper()
+    if not re.fullmatch(r"[A-Z0-9]{10}", asin):
+        raise ValueError("ASIN inválido")
+    listagem = _listagem(item)
+    preco, original = _dinheiro(listagem, "price"), _dinheiro(listagem, "price", "savingBasis")
+    titulo = _texto(_cavar(item, "itemInfo", "title", "displayValue", padrao=""))
+    if not titulo or not preco or not original or original <= preco or not _em_estoque(listagem):
+        raise ValueError("Oferta incompleta")
+    return {
+        "fonte": NOME,
+        "oferta_id": f"amazon_{asin}",
+        "productName": titulo,
+        "price": preco,
+        "precoOriginal": original,
+        "priceDiscountRate": round((1 - preco / original) * 100),
+        "ratingStar": None,
+        "sales": None,
+        "shopName": NOME,
+        "imageUrl": seguranca.validar_url_https_em_hosts(
+            _cavar(item, "images", "primary", "large", "url"), _HOSTS_IMAGEM, "Imagem da Amazon"),
+        # Link montado pelo próprio bot: sempre com a tag de afiliado do canal.
+        "productUrl": gerar_link(f"https://www.amazon.com.br/dp/{asin}"),
+        "curadoriaManual": False,
+        "comissao": None,
+        "origem": "api",
+    }
+
+
+_memo_api = {"em": None, "ofertas": []}
+
+
+def _ofertas_api() -> list:
+    """Busca extra pela Creators API, junto com a lista. Falha não trava a rodada."""
+    if not api_liberada() or not config.AMAZON_API_PAGINAS_EXTRA:
+        return []
+    termo = captacao.termo_da_rodada(config.AMAZON_KEYWORD, config.AMAZON_KEYWORDS)
+    if not termo:
+        return []
+    corpo_base = {
+        "partnerTag": config.AMAZON_ASSOCIATE_TAG,
+        "marketplace": config.AMAZON_MARKETPLACE,
+        "keywords": termo,
+        "itemCount": 10,
+        "minSavingPercent": int(config.MIN_DISCOUNT) or 1,
+        "condition": "New",
+        "availability": "Available",
+        "sortBy": config.AMAZON_SORT,
+        "currencyOfPreference": "BRL",
+        "languagesOfPreference": ["pt_BR"],
+        "resources": ["itemInfo.title", "images.primary.large",
+                      "offersV2.listings.price", "offersV2.listings.availability"],
+    }
+    if config.MIN_RATING:
+        corpo_base["minReviewsRating"] = int(config.MIN_RATING)
+    ofertas = []
+    for pagina in range(1, config.AMAZON_API_PAGINAS_EXTRA + 1):
+        if pagina > 1:
+            time.sleep(1)  # a Creators API limita a 1 pedido por segundo
+        try:
+            resposta = _chamar("searchItems", dict(corpo_base, itemPage=pagina))
+        except Exception as erro:
+            print(f"   ⚠️  Busca da Amazon pela API indisponível: {seguranca.redigir_segredos(erro)[:160]}")
+            break
+        itens = _cavar(resposta, "searchResult", "items", padrao=[]) or []
+        for item in itens:
+            try:
+                ofertas.append(_oferta_api(item))
+            except (TypeError, ValueError):
+                continue
+        if len(itens) < 10:
+            break
+    ofertas = _juntar(ofertas)
+    if ofertas:
+        print(f"   🔎 Amazon (API): {len(ofertas)} oferta(s) para \"{termo}\".")
+    _memo_api.update(em=time.monotonic(), ofertas=[dict(o) for o in ofertas])
+    return ofertas
+
+
+def _ofertas_api_memo() -> list:
+    """Mesma busca pela API desta execução (até 10 min), sem repetir a chamada."""
+    if _memo_api["em"] is None or time.monotonic() - _memo_api["em"] > 600:
+        return []
+    return [dict(o) for o in _memo_api["ofertas"]]
+
+
+def _conferir_pela_api(resultado: dict) -> dict:
+    """Atualiza preço e estoque na hora pela Creators API.
+
+    Produto esgotado ou sem oferta sai; produto que a API não devolve fica com
+    os dados da lista. Se a API falhar, nada muda (a conferência é a de antes).
+    """
+    asins = [chave[7:] for chave in resultado if re.fullmatch(r"amazon_[A-Z0-9]{10}", chave)]
+    if not asins or not api_liberada():
+        return resultado
+    for inicio in range(0, len(asins), 10):
+        if inicio:
+            time.sleep(1)
+        try:
+            resposta = _chamar("getItems", {
+                "partnerTag": config.AMAZON_ASSOCIATE_TAG,
+                "marketplace": config.AMAZON_MARKETPLACE,
+                "itemIds": asins[inicio:inicio + 10], "itemIdType": "ASIN",
+                "resources": ["offersV2.listings.price", "offersV2.listings.availability"],
+            })
+        except Exception as erro:
+            print(f"   ⚠️  Conferência pela API da Amazon indisponível: {seguranca.redigir_segredos(erro)[:160]}")
+            return resultado
+        for item in _cavar(resposta, "itemsResult", "items", padrao=[]) or []:
+            chave = f"amazon_{str(item.get('asin') or '').upper()}"
+            oferta = resultado.get(chave)
+            if oferta is None:
+                continue
+            listagem = _listagem(item)
+            preco = _dinheiro(listagem, "price")
+            if not preco or not _em_estoque(listagem):
+                print(f"   ⚠️  Amazon: {chave[7:]} sem estoque ou sem oferta agora (API).")
+                del resultado[chave]
+                continue
+            original = _dinheiro(listagem, "price", "savingBasis") or oferta.get("precoOriginal")
+            oferta["price"] = preco
+            if original and original > preco:
+                oferta["precoOriginal"] = original
+                oferta["priceDiscountRate"] = round((1 - preco / original) * 100)
+            else:
+                oferta["priceDiscountRate"] = 0
+    return resultado
+
+
+def _juntar(*grupos) -> list:
+    """Junta grupos de ofertas; o primeiro grupo que traz o produto fica com ele."""
+    vistos, ofertas = set(), []
+    for grupo in grupos:
+        for oferta in grupo:
+            if oferta["oferta_id"] not in vistos:
+                vistos.add(oferta["oferta_id"])
+                ofertas.append(oferta)
+    return ofertas
+
+
 def buscar_ofertas() -> list:
     if config.AMAZON_LIST_URL:
         automaticas = _ofertas_automaticas()
+        da_api = _ofertas_api()
         try:
             lista = _buscar_lista()
         except Exception:
-            if automaticas:
-                print("   ⚠️  Lista da Amazon indisponível; seguindo só com a busca automática.")
-                return automaticas
+            if automaticas or da_api:
+                print("   ⚠️  Lista da Amazon indisponível; seguindo com a busca automática e a API.")
+                return _juntar(automaticas, da_api)
             raise
         # A curadoria tem prioridade: produto que está na lista fica com os dados dela.
-        da_lista = {oferta["oferta_id"] for oferta in lista}
-        return lista + [o for o in automaticas if o["oferta_id"] not in da_lista]
+        return _juntar(lista, automaticas, da_api)
     return _buscar_api()
 
 
@@ -742,14 +911,15 @@ def consultar_produtos(ids) -> dict:
                     resultado[oferta["oferta_id"]] = oferta
         return resultado
     recentes = _lista_recente()
-    # A conferência final também olha a busca automática: essas ofertas não
-    # estão na lista e eram recusadas como "não vigentes".
-    ofertas = (recentes + _ofertas_automaticas_memo()) if recentes is not None else buscar_ofertas()
+    # A conferência final também olha a busca automática e a da API: essas
+    # ofertas não estão na lista e eram recusadas como "não vigentes".
+    ofertas = (_juntar(recentes, _ofertas_automaticas_memo(), _ofertas_api_memo())
+               if recentes is not None else buscar_ofertas())
     resultado = {}
     for oferta in ofertas:
         if oferta["oferta_id"] in procurados and oferta["oferta_id"] not in resultado:
-            resultado[oferta["oferta_id"]] = oferta
-    return resultado
+            resultado[oferta["oferta_id"]] = dict(oferta)
+    return _conferir_pela_api(resultado)
 
 
 def consultar_monitor(asins) -> dict:

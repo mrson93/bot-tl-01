@@ -708,6 +708,15 @@ def diagnosticar_amazon_api(agora=None):
             )
         except Exception as erro:
             print(f"   ⚠️  Aviso da Creators API não enviado: {seguranca.redigir_segredos(erro)}")
+    elif anterior == "liberada" and status != "liberada":
+        try:
+            monitor.enviar_mensagem_privada(
+                "⚠️ A Creators API da Amazon recusou a conta no teste de hoje "
+                f"({detalhe}). O bot voltou a usar só a lista e a extensão; "
+                "o teste se repete amanhã."
+            )
+        except Exception as erro:
+            print(f"   ⚠️  Aviso da Creators API não enviado: {seguranca.redigir_segredos(erro)}")
     return status
 
 

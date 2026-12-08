@@ -261,7 +261,13 @@ PESO_AMAZON = _float("PESO_AMAZON", 1.0)
 PERCENTUAL_AMAZON = _float("PERCENTUAL_AMAZON", 25)
 AMAZON_MARKETPLACE = _get("AMAZON_MARKETPLACE") or "www.amazon.com.br"
 AMAZON_KEYWORD = _get("AMAZON_KEYWORD")
-AMAZON_KEYWORDS = tuple(x.strip() for x in _get("AMAZON_KEYWORDS").split("|") if x.strip())[:8]
+# Termos da busca pela Creators API (um por bloco de 6 h). Com a lista configurada,
+# a busca só completa a lista e a busca da extensão.
+AMAZON_KEYWORDS = tuple(x.strip() for x in (_get("AMAZON_KEYWORDS") or (
+    "fone bluetooth|air fryer|smartwatch|kindle|echo dot|perfume|ferramentas|brinquedos"
+)).split("|") if x.strip())[:8]
+# Páginas (10 produtos cada) da busca pela API quando há lista da Amazon.
+AMAZON_API_PAGINAS_EXTRA = max(0, min(3, _int("AMAZON_API_PAGINAS_EXTRA", 1)))
 AMAZON_SEARCH_INDEX = _get("AMAZON_SEARCH_INDEX")
 AMAZON_SORT = _get("AMAZON_SORT") or "Featured"
 AMAZON_PAGES = _int("AMAZON_PAGES", 3)

@@ -87,7 +87,7 @@ class OfertasAutomaticasTest(unittest.TestCase):
              patch.object(amazon, "_lista_recente", return_value=[da_lista]):
             achadas = amazon.consultar_produtos(["amazon_B000000002", "amazon_B000000001"])
             self.assertEqual({"amazon_B000000001", "amazon_B000000002"}, set(achadas))
-            self.assertIs(da_lista, achadas["amazon_B000000001"])
+            self.assertEqual(da_lista, achadas["amazon_B000000001"])  # cópia: a conferência pela API não altera a lista
             amazon.consultar_produtos(["amazon_B000000002"])
         self.assertEqual(1, ler.call_count)   # a segunda consulta usa a mesma leitura
 
