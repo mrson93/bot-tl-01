@@ -686,6 +686,16 @@ def ofertas_do_dia(inicio, fim, limite=15):
     return [{"oferta_id": i, "productName": t, "price": p, "priceDiscountRate": d,
              "fonte": f} for i, t, p, d, f in linhas]
 
+
+def posts_da_reserva(inicio, fim):
+    """Ofertas postadas na janela que vieram da reserva (API da loja fora)."""
+    with _conn() as con:
+        linha = con.execute(
+            "SELECT COUNT(*) FROM postadas WHERE origem='reserva' "
+            "AND postada_em>=? AND postada_em<?", (int(inicio), int(fim)),
+        ).fetchone()
+    return int(linha[0] or 0)
+
 def historico_preco(fonte, oferta_id, agora=None):
     """Dias anteriores observados e o menor preço deles (exclui o dia atual)."""
     momento = int(agora or time.time())

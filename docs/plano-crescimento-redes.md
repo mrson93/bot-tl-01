@@ -36,3 +36,20 @@ cliques, mas quase todos são leituras automáticas dos links (robôs). O que fa
 - **Vendas e nota que faltam no site**: Shopee está completa. Amazon (718) e
   Mercado Livre (847) não informam vendas, e a nota só viria pela Creators API
   (bloqueada) ou pela API do ML (403).
+
+## Reserva da Shopee (09/12/2026, noite)
+
+A busca geral da API da Shopee (`productOfferV2` com lista/palavra-chave) passou
+a responder "System Error" o tempo todo; a consulta exata de um produto
+(`shopId` + `itemId`) e as campanhas seguem funcionando.
+
+- **Site** `GET /api/shopee-reserva` (PUBLISH_TOKEN): produtos da Shopee ativos,
+  com preço lido nas últimas 48 h, nota ≥ 4 (ou sem nota), 5+ dias de preço nos
+  últimos 30, preço atual 10%+ abaixo da média desses dias e sem publicação nos
+  últimos 7 dias. Maior queda primeiro.
+- **Bot** (`shopee.buscar_reserva`, `main._ofertas_da_reserva`): se a busca geral
+  falha ou está em espera, lê a reserva, confere até 8 itens pela consulta exata
+  e descarta o que sumiu ou subiu mais de 3%. O resto passa pelos filtros
+  normais e disputa a vaga como qualquer oferta. O aviso "API fora" continua.
+- **Relatório**: "🛟 Shopee pela reserva: N oferta(s)" no bloco Funcionamento
+  (postadas com `origem='reserva'`).

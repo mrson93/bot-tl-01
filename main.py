@@ -1450,15 +1450,37 @@ def repescagem_boa(oferta, preco, agora=None) -> bool:
     return bool(preco) and (anterior is None or preco <= anterior)
 
 
+def _ofertas_da_reserva(fonte) -> list:
+    """Reserva da loja (hoje só a Shopee) quando a busca geral da API falha."""
+    buscar = getattr(fonte, "buscar_reserva", None)
+    if not callable(buscar):
+        return []
+    try:
+        ofertas = buscar() or []
+    except Exception as erro:
+        print(f"   ⚠️  Reserva {fonte.NOME} indisponível: "
+              f"{seguranca.redigir_segredos(erro)}")
+        return []
+    if ofertas:
+        observabilidade.evento("reserva_usada", fonte=fonte.NOME, quantidade=len(ofertas))
+    return ofertas
+
+
 def buscar_candidatos(fonte) -> list:
     """Busca e filtra uma loja; a publicação acontece só após comparar todas."""
     api = fonte.NOME in LOJAS_DE_API
+    via_reserva = False
     if api and monitor.api_em_espera(fonte.NOME):
         print(f"⏸️  {fonte.NOME}: API fora do ar; próxima tentativa em até 30 min.")
-        return []
-    print(f"🔎 Buscando ofertas em {fonte.NOME}...")
+        ofertas = _ofertas_da_reserva(fonte)
+        if not ofertas:
+            return []
+        via_reserva = True
+    else:
+        print(f"🔎 Buscando ofertas em {fonte.NOME}...")
     try:
-        ofertas = fonte.buscar_ofertas()
+        if not via_reserva:
+            ofertas = fonte.buscar_ofertas()
     except Exception as e:
         erro = seguranca.redigir_segredos(e)
         print(f"   ❌ Erro ao buscar ofertas em {fonte.NOME}: {erro}")
@@ -1476,11 +1498,14 @@ def buscar_candidatos(fonte) -> list:
             except Exception as erro_alerta:
                 print("   ⚠️  Aviso da lista indisponível: "
                       f"{seguranca.redigir_segredos(erro_alerta)}")
-        return []
+        ofertas = _ofertas_da_reserva(fonte)
+        if not ofertas:
+            return []
+        via_reserva = True
 
     if fonte.NOME in {"Amazon", "Mercado Livre"}:
         store._definir_estado(f"falha_lista:{fonte.NOME.lower().replace(' ', '_')}", "normal")
-    if api:
+    if api and not via_reserva:
         try:
             monitor.registrar_api_ok(fonte.NOME)
         except Exception as erro_alerta:

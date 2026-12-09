@@ -120,6 +120,18 @@ def ler_lista_mercadolivre():
     return capturada, itens
 
 
+
+def ler_reserva_shopee(limite=20):
+    """Produtos da Shopee já no site com queda real sobre a média de 30 dias."""
+    resposta = requests.get(
+        _api_path("/api/shopee-reserva"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        params={"limite": int(limite)}, timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou a reserva da Shopee ({resposta.status_code})")
+    return [i for i in (resposta.json() or {}).get("itens") or [] if isinstance(i, dict)]
+
 def resumo_landing(dia):
     """Funil da landing page (/entrar) e entradas/saídas do canal num dia (YYYY-MM-DD)."""
     resposta = requests.get(

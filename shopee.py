@@ -173,6 +173,46 @@ def consultar_produtos(oferta_ids) -> dict:
     return resultado
 
 
+
+# Reserva: quando a busca geral da API falha, produtos que já estão no site
+# com queda real de preço. A consulta exata confere o preço antes de postar.
+RESERVA_CONSULTAS = 8
+RESERVA_TOLERANCIA = 1.03
+
+
+def buscar_reserva(limite_consultas=RESERVA_CONSULTAS) -> list:
+    import site_publisher
+    if not site_publisher.esta_configurado():
+        return []
+    itens = site_publisher.ler_reserva_shopee()
+    resultado = []
+    for item in itens[:limite_consultas]:
+        oferta_id = str(item.get("oferta_id") or "")
+        try:
+            preco_site = float(item.get("preco") or 0)
+        except (TypeError, ValueError):
+            continue
+        try:
+            produto = consultar_produtos([oferta_id]).get(oferta_id)
+        except Exception as erro:
+            print(f"   ⚠️  Reserva Shopee: {oferta_id} sem conferência "
+                  f"({seguranca.redigir_segredos(erro)}).")
+            continue
+        try:
+            preco = float((produto or {}).get("price") or 0)
+        except (TypeError, ValueError):
+            preco = 0
+        # Sumiu da API ou subiu desde a leitura do site: não serve mais.
+        if not preco or not preco_site or preco > preco_site * RESERVA_TOLERANCIA:
+            continue
+        produto["origem"] = "reserva"
+        produto["_reserva_queda"] = item.get("queda")
+        produto["_reserva_media_30d"] = item.get("media_30d")
+        resultado.append(produto)
+    print(f"   🛟 Reserva Shopee: {len(itens)} do site com queda real, "
+          f"{len(resultado)} conferidas na API.")
+    return resultado
+
 def consultar_monitor(ids, pausa=0.5) -> dict:
     """Leituras do monitor de preços: {"LOJA_ITEM": leitura} pela API oficial.
 

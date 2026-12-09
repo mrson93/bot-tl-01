@@ -268,6 +268,13 @@ def linha_sem_cota(momento):
     return f"📵 Buffer sem cota a partir das {hora}: X e Facebook pararam até a cota renovar"
 
 
+
+def linha_reserva(quantidade):
+    if not quantidade:
+        return None
+    return (f"🛟 Shopee pela reserva: {quantidade} oferta(s) com queda real, "
+            "postadas com a busca da API fora")
+
 def linha_selos(eventos):
     selos = (eventos or {}).get("selos") or {}
     if not selos:
@@ -725,6 +732,7 @@ def enviar_se_devido(agora=None, forcar=False):
                   f"{seguranca.redigir_segredos(erro)}")
     funcionamento = [linha_descartes(cliques_links_dia), linha_extensao(extensao),
                      linha_selos(eventos),
+                     linha_reserva(store.posts_da_reserva(inicio, fim)),
                      linha_sem_cota(store._estado(f"buffer_sem_cota:{chave}"))] + linhas_landing(landing)
     # Placar das redes: uma vez por semana, no relatório de segunda-feira.
     placar = (placar_redes(cliques, store.publicacoes_por_fonte_canal(
