@@ -674,6 +674,18 @@ def registrar_precos_produtos(ofertas, agora=None):
         )
 
 
+def ofertas_do_dia(inicio, fim, limite=15):
+    """Ofertas postadas na janela, das de maior desconto para as de menor."""
+    with _conn() as con:
+        linhas = con.execute(
+            "SELECT id,titulo,preco,desconto,fonte FROM postadas "
+            "WHERE postada_em>=? AND postada_em<? AND titulo IS NOT NULL "
+            "AND preco>0 AND desconto>=20 AND desconto<=80 AND fonte IS NOT NULL "
+            "ORDER BY desconto DESC LIMIT ?", (int(inicio), int(fim), int(limite)),
+        ).fetchall()
+    return [{"oferta_id": i, "productName": t, "price": p, "priceDiscountRate": d,
+             "fonte": f} for i, t, p, d, f in linhas]
+
 def historico_preco(fonte, oferta_id, agora=None):
     """Dias anteriores observados e o menor preço deles (exclui o dia atual)."""
     momento = int(agora or time.time())

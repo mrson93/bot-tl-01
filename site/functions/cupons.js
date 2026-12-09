@@ -53,6 +53,32 @@ async function externalCoupons(stores,now) {
 
 const ENCERRADO_VISIVEL=86400;
 
+// Votos do canal de cupons (botões "funcionou / não funcionou" no Telegram).
+export function cupomComFalhas(coupon) {
+  const sim=Number(coupon?.votos_sim)||0, nao=Number(coupon?.votos_nao)||0;
+  return nao>=3&&nao>sim;
+}
+
+function linhaVotos(coupon) {
+  const sim=Number(coupon.votos_sim)||0, nao=Number(coupon.votos_nao)||0;
+  if(cupomComFalhas(coupon)) return `<p class="coupon-votes coupon-votes-bad">⚠️ ${nao} pessoas disseram que não funcionou</p>`;
+  if(sim) return `<p class="coupon-votes">👍 ${sim} ${sim===1?'pessoa disse':'pessoas disseram'} que funcionou</p>`;
+  return '';
+}
+
+export function ordenarCupons(coupons) {
+  // Ativos primeiro; entre eles, os com muitas falhas relatadas vão para o fim.
+  const peso=c=>c.ended?2:(cupomComFalhas(c)?1:0);
+  return coupons.map((c,i)=>[c,i]).sort((a,b)=>peso(a[0])-peso(b[0])||a[1]-b[1]).map(([c])=>c);
+}
+
+async function votosDosCupons(db) {
+  try{
+    const r=await db.prepare('SELECT cupom_id,SUM(voto=1) sim,SUM(voto=0) nao FROM cupom_votos GROUP BY cupom_id').all();
+    return new Map((r.results||[]).map(v=>[v.cupom_id,{sim:Number(v.sim)||0,nao:Number(v.nao)||0}]));
+  }catch{return new Map();}
+}
+
 export function couponCard(coupon) {
   if(coupon.ended){
     return `<article class="coupon-card coupon-ended"><div class="coupon-card-head"><span>${html(coupon.source)}</span><small>Encerrado</small></div><strong class="coupon-code coupon-title"><s>${html(coupon.code||coupon.title||'Cupom')}</s></strong><p>Este cupom acabou ou saiu da página da loja. Os próximos aparecem aqui assim que forem liberados.</p></article>`;
@@ -71,7 +97,8 @@ export function couponCard(coupon) {
   // Cupom de ativar (sem código): diz o passo a passo.
   const voucherAction=!hasCode
     ?`<p class="coupon-hint">Não precisa de código: toque em Ativar cupom, entre na sua conta, toque em Aplicar neste cupom e compre normalmente — o desconto entra sozinho.</p><div class="coupon-actions coupon-actions-single"><a class="buy" href="${html(href)}" target="_blank" rel="nofollow sponsored noopener">✅ Ativar cupom ↗</a></div>`:'';
-  return `<article class="coupon-card"><div class="coupon-card-head"><span>${html(coupon.source)}</span><small>${html(validity)}</small></div>${primaryAction}${coupon.condition?`<p>${html(coupon.condition)}</p>`:'<p>Confira as condições no aplicativo antes de finalizar.</p>'}${origin}${voucherAction}${datas}</article>`;
+  const votos=linhaVotos(coupon);
+  return `<article class="coupon-card"><div class="coupon-card-head"><span>${html(coupon.source)}</span><small>${html(validity)}</small></div>${primaryAction}${coupon.condition?`<p>${html(coupon.condition)}</p>`:'<p>Confira as condições no aplicativo antes de finalizar.</p>'}${origin}${voucherAction}${votos}${datas}</article>`;
 }
 
 function storeShortcuts(stores) {
@@ -94,16 +121,18 @@ function canalNosLinks(request,pagina){
 
 export async function onRequestGet({env,request}) {
   const now=Math.floor(Date.now()/1000);
-  const [result,storeResult]=await Promise.all([
+  const [result,storeResult,votos]=await Promise.all([
     env.DB.prepare(`SELECT id,source,code,title,kind,condition,active_at,
       expires_at,published_at,verified_at FROM coupons WHERE expires_at IS NULL OR expires_at>?
       ORDER BY published_at DESC LIMIT 100`
     ).bind(now-ENCERRADO_VISIVEL).all(),
     env.DB.prepare("SELECT slug,name FROM store_links WHERE slug<>'mercadolivre' AND slug NOT LIKE 'cupons-%' ORDER BY name").all(),
+    votosDosCupons(env.DB),
   ]);
   // Ativos primeiro; os que acabaram nas últimas 24 h vão para o fim, como "Encerrado".
-  const official=(result.results||[]).map(coupon=>({...coupon,href:`/cupom/${encodeURIComponent(coupon.id)}`,
-    ended:Boolean(coupon.expires_at&&coupon.expires_at<=now)})).sort((a,b)=>Number(a.ended)-Number(b.ended));
+  const official=ordenarCupons((result.results||[]).map(coupon=>({...coupon,href:`/cupom/${encodeURIComponent(coupon.id)}`,
+    ended:Boolean(coupon.expires_at&&coupon.expires_at<=now),
+    votos_sim:votos.get(coupon.id)?.sim||0,votos_nao:votos.get(coupon.id)?.nao||0})));
   const external=await externalCoupons(storeResult.results||[],now);
   const seen=new Set(official.filter(coupon=>coupon.code).map(coupon=>`${normalized(coupon.source)}:${String(coupon.code).toUpperCase()}`));
   const additional=external.filter(coupon=>{const key=`${normalized(coupon.source)}:${coupon.code.toUpperCase()}`;if(seen.has(key)) return false;seen.add(key);return true;});

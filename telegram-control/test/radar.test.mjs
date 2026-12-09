@@ -16,7 +16,8 @@ test("radar: lê códigos, loja e regra no formato do canal", () => {
   assert.equal(radarAtivo(Date.parse("2026-11-27T13:00:00Z")), true);    // 10:00
   assert.equal(radarAtivo(Date.parse("2026-11-27T05:00:00Z")), false);   // 02:00
   assert.deepEqual(botoesDoPost({ codigo: "BLACK20", loja: "Shopee", slug: "shopee" }).inline_keyboard,
-    [[{ text: "📋 Copiar código", copy_text: { text: "BLACK20" } }], [{ text: "🛒 Ativar na Shopee", url: "https://canaltabarato.com.br/loja/shopee?c=telegram" }]]);
+    [[{ text: "📋 Copiar código", copy_text: { text: "BLACK20" } }], [{ text: "🛒 Ativar na Shopee", url: "https://canaltabarato.com.br/loja/shopee?c=telegram" }],
+      [{ text: "👍 Funcionou", callback_data: "cv:1:radar_shopee_BLACK20" }, { text: "👎 Não funcionou", callback_data: "cv:0:radar_shopee_BLACK20" }]]);
   assert.equal(botoesDoPost({ codigo: "X1234", loja: "Shopee", slug: "shopee", linkSlug: "cupons-shopee" }).inline_keyboard[1][0].url,
     "https://canaltabarato.com.br/loja/cupons-shopee?c=telegram");
 });

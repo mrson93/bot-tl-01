@@ -202,6 +202,10 @@ CONVITE_TELEGRAM_URL = _get("CONVITE_TELEGRAM_URL") or "https://t.me/CanalTaBara
 CONVITE_TELEGRAM_ATIVO = _bool("CONVITE_TELEGRAM_ATIVO", True)
 CONVITE_TELEGRAM_DIAS = _dias("CONVITE_TELEGRAM_DIAS", "0,3,6")
 CONVITE_TELEGRAM_HORAS = _horas("CONVITE_TELEGRAM_HORAS", "18,19")
+# Post do dia: a melhor oferta do dia vai ao Bluesky e ao X com o convite do canal.
+POST_DO_DIA_ATIVO = _bool("POST_DO_DIA_ATIVO", True)
+POST_DO_DIA_DIAS = _dias("POST_DO_DIA_DIAS", "0,1,2,3,4,5,6")
+POST_DO_DIA_HORAS = _horas("POST_DO_DIA_HORAS", "21,22")
 
 # --- AliExpress (API de afiliado) ---
 ALIEXPRESS_APP_KEY = _get("ALIEXPRESS_APP_KEY")
@@ -308,6 +312,9 @@ MERCADOLIVRE_CATEGORIAS_POR_RODADA = max(1, _int("MERCADOLIVRE_CATEGORIAS_POR_RO
 MIN_DISCOUNT = _float("MIN_DISCOUNT", 15)
 MIN_RATING = _float("MIN_RATING", 4.5)
 MIN_SALES = _int("MIN_SALES", 50)
+# Shopee: o feed da API traz poucos itens com 50+ vendas e a rodada ficava sem
+# oferta; a nota mínima continua valendo.
+SHOPEE_MIN_SALES = _int("SHOPEE_MIN_SALES", 20)
 MIN_PRICE = _float("MIN_PRICE", 10)
 # quanto a venda precisa render de comissao (preco x taxa) para valer o post
 MIN_GANHO = _float("MIN_GANHO", 0)

@@ -1,4 +1,4 @@
-import {SITE,head,html,money,responseHead,responseHtml,shorten} from './_site.js';
+import {SITE,head,html,miniatura,money,responseHead,responseHtml,shorten} from './_site.js';
 import {discoveryRows} from './_discovery.js';
 import {CANAL_PADRAO,garantirTabelas,linkValido,versaoValida} from './_landing.js';
 
@@ -23,7 +23,7 @@ export function textosDaVersao(versao,queda=null) {
 
 function cartao(o) {
   const selo=SELOS[o.price_level]||'';
-  return `<li class="lp-offer"><img src="${html(o.image_url)}" alt="" loading="lazy" width="72" height="72"><span><strong>${html(shorten(o.title,70))}</strong><span class="lp-price">${html(money(o.price))}${selo?` · ${selo}`:''}</span></span></li>`;
+  return `<li class="lp-offer"><img src="${html(miniatura(o.image_url))}" alt="" loading="lazy" width="72" height="72"><span><strong>${html(shorten(o.title,70))}</strong><span class="lp-price">${html(money(o.price))}${selo?` · ${selo}`:''}</span></span></li>`;
 }
 
 export async function dadosDaPagina(env,versao,cache) {

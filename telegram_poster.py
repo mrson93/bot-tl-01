@@ -960,6 +960,17 @@ def imagem_cupom(fonte):
     return f"https://canaltabarato.com.br/img/cupom-{slug}.jpg" if slug else None
 
 
+def linha_votos_cupom(cupom_id):
+    """Botões "funcionou / não funcionou"; o Worker do canal conta os votos
+    (telegram-control/src/votos.js) e o site usa para ordenar os cupons."""
+    cupom_id = str(cupom_id or "")
+    dados = [f"cv:{voto}:{cupom_id}" for voto in (1, 0)]
+    if not cupom_id or any(len(d.encode("utf-8")) > 64 for d in dados):
+        return None
+    return [{"text": "👍 Funcionou", "callback_data": dados[0]},
+            {"text": "👎 Não funcionou", "callback_data": dados[1]}]
+
+
 def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     """Cupom no canal de cupons: foto da loja, código para copiar e botão para ativar."""
     link_afiliado = seguranca.validar_url_https_publica(link_afiliado, "Link do cupom")
@@ -973,6 +984,9 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
         import mercadolivre_api
         produtos = mercadolivre_api.etiqueta_do_canal(cupom["produtos"], TRACKING_ID)
         botoes.append([{"text": "🛍 Ver produtos do cupom", "url": produtos}])
+    votos = linha_votos_cupom(cupom.get("id"))
+    if votos:
+        botoes.append(votos)
     marcacao = {"inline_keyboard": botoes}
     imagem = imagem_cupom(cupom.get("fonte"))
     corpo = {}

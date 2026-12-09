@@ -278,8 +278,83 @@ def publicar_shopee_vip_se_preciso(agora=None, alertas_cupom=0, forcar=False):
 
 def publicar_assinaturas_se_preciso(agora=None, alertas_cupom=0):
     """Campanhas automáticas de todas as assinaturas; devolve quantas saíram."""
-    return sum(int(publicar_assinatura_se_preciso(chave, agora, alertas_cupom))
-               for chave in ASSINATURAS)
+    return (sum(int(publicar_assinatura_se_preciso(chave, agora, alertas_cupom))
+                for chave in ASSINATURAS)
+            + int(publicar_post_do_dia_se_preciso(agora)))
+
+
+def texto_post_do_dia(oferta, limite_titulo=110):
+    titulo = " ".join(str(oferta.get("productName") or "").split())
+    if len(titulo) > limite_titulo:
+        titulo = titulo[:limite_titulo - 1].rsplit(" ", 1)[0].rstrip(" ,.-:") + "…"
+    desconto = float(oferta.get("priceDiscountRate") or 0)
+    return (f"🏆 OFERTA DO DIA\n{titulo}\n"
+            f"💰 R$ {bluesky._preco(oferta.get('price'))} · {desconto:.0f}% off "
+            f"na {oferta.get('fonte')}")
+
+
+def escolher_post_do_dia(agora):
+    """Maior desconto postado hoje, sem desconto inflado pela loja."""
+    inicio = agora.replace(hour=0, minute=0, second=0, microsecond=0)
+    for oferta in store.ofertas_do_dia(inicio.timestamp(), agora.timestamp()):
+        try:
+            oferta["_historico_preco"] = store.historico_preco(
+                oferta["fonte"], oferta["oferta_id"], agora.timestamp())
+        except Exception:
+            oferta["_historico_preco"] = None
+        if not telegram_poster.desconto_inflado(oferta):
+            return oferta
+    return None
+
+
+def publicar_post_do_dia_se_preciso(agora=None, forcar=False):
+    """Uma vez por dia, a melhor oferta vai ao Bluesky e ao X com o convite do
+    canal: quem quiser o link entra no Telegram."""
+    agora = agora or datetime.now(FUSO_BRASILIA)
+    agora = (agora.replace(tzinfo=FUSO_BRASILIA) if agora.tzinfo is None
+             else agora.astimezone(FUSO_BRASILIA))
+    if not config.POST_DO_DIA_ATIVO or not config.CONVITE_TELEGRAM_URL:
+        return False
+    if not forcar and (agora.weekday() not in config.POST_DO_DIA_DIAS
+                       or agora.hour not in config.POST_DO_DIA_HORAS):
+        return False
+    destinos = []
+    if bluesky.esta_configurada():
+        destinos.append(("Bluesky", bluesky.postar_post_do_dia))
+    if buffer_x.esta_configurada():
+        destinos.append(("X", buffer_x.postar_post_do_dia))
+    data = agora.date().isoformat()
+    if not forcar:
+        destinos = [(canal, postar) for canal, postar in destinos
+                    if not store.campanha_enviada(data, "post_do_dia", canal)]
+    if not destinos:
+        return False
+    oferta = escolher_post_do_dia(agora)
+    if not oferta:
+        print("🏆 Post do dia: nenhuma oferta de hoje com desconto real de 20% ou mais.")
+        return False
+    try:
+        link = seguranca.validar_url_https_em_hosts(
+            config.CONVITE_TELEGRAM_URL, ("t.me",), "Convite do Telegram")
+    except ValueError as erro:
+        print(f"   ⚠️  {erro}")
+        return False
+    texto = texto_post_do_dia(oferta)
+    publicadas = 0
+    for canal, postar in destinos:
+        try:
+            postar(texto, link, oferta["oferta_id"])
+            store.marcar_campanha_enviada(data, "post_do_dia", canal)
+            observabilidade.evento("campanha_publicada", canal=canal, fonte="Post do dia",
+                                   motivo="manual" if forcar else "automatica")
+            print(f"🏆 Post do dia no {canal}: {oferta['productName'][:60]}")
+            publicadas += 1
+        except Exception as erro:
+            observabilidade.evento("campanha_falha", canal=canal, fonte="Post do dia",
+                                   motivo="erro_canal_manual" if forcar else "erro_canal_automatico")
+            print(f"   ⚠️  Post do dia no {canal} adiado: "
+                  f"{seguranca.redigir_segredos(erro)}")
+    return bool(publicadas)
 
 
 class _MaisVendidosMercadoLivre:
@@ -324,6 +399,7 @@ def executar_campanha(nome):
         "cartao_amazon": lambda: publicar_assinatura_se_preciso("cartao_amazon", forcar=True),
         "claude_pro": lambda: publicar_assinatura_se_preciso("claude_pro", forcar=True),
         "alerta_bot": lambda: publicar_assinatura_se_preciso("alerta_bot", forcar=True),
+        "post_do_dia": lambda: publicar_post_do_dia_se_preciso(forcar=True),
         "post_fixado_alerta": lambda: post_fixado.executar(),
         "post_fixado_facebook": lambda: post_fixado.trocar_facebook(),
         "post_fixado_canal": lambda: post_fixado.atualizar_canal(),
@@ -1148,7 +1224,9 @@ def motivo_rejeicao_filtro(oferta: dict):
     if rating and rating < config.MIN_RATING:
         return "avaliacao"
     # loja que nao informa numero de vendas (ex: Amazon) fica fora desse filtro
-    if vendas is not None and int(vendas) < config.MIN_SALES:
+    minimo_vendas = (config.SHOPEE_MIN_SALES if oferta.get("fonte") == "Shopee"
+                     else config.MIN_SALES)
+    if vendas is not None and int(vendas) < minimo_vendas:
         return "vendas"
     # promocao de 80% num produto de R$ 18 rende R$ 2: ocupa o mesmo espaco no
     # canal que uma que rende R$ 40, entao exigimos um minimo por venda

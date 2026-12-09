@@ -292,6 +292,57 @@ def linhas_landing(resumo):
     return linhas
 
 
+_REDES = {"telegram": "Telegram", "bluesky": "Bluesky", "bsky": "Bluesky", "x": "X",
+          "twitter": "X", "facebook": "Facebook", "instagram": "Instagram",
+          "instagram stories": "Instagram", "site": "Site"}
+
+
+def _rede(nome):
+    return _REDES.get(str(nome or "").strip().lower())
+
+
+def placar_redes(cliques, posts_por_fonte_canal, minimo_posts=20):
+    """Por rede: posts, cliques de pessoas e cliques a cada 100 posts (7 dias).
+
+    Os cliques são os do redirecionador e do site, que descartam robôs; o painel
+    da Amazon conta também as leituras automáticas dos links.
+    """
+    posts = {}
+    for canais in (posts_por_fonte_canal or {}).values():
+        for canal, qtd in (canais or {}).items():
+            rede = _rede(canal)
+            if rede and rede != "Site":
+                posts[rede] = posts.get(rede, 0) + int(qtd or 0)
+    por_clique, visitas = {}, {}
+    for canal, qtd in ((cliques or {}).get("por_canal") or {}).items():
+        rede = _rede(canal)
+        if rede and rede != "Site":
+            por_clique[rede] = por_clique.get(rede, 0) + int(qtd or 0)
+    for origem, qtd in ((cliques or {}).get("por_origem") or {}).items():
+        rede = _rede(origem)
+        if rede and rede != "Site":
+            visitas[rede] = visitas.get(rede, 0) + int(qtd or 0)
+    redes = set(posts) | set(por_clique)
+    if not redes:
+        return []
+
+    def taxa(rede):
+        return 100 * por_clique.get(rede, 0) / posts[rede] if posts.get(rede) else 0
+
+    linhas = []
+    for rede in sorted(redes, key=lambda r: (-taxa(r), -por_clique.get(r, 0), r)):
+        qtd_posts, qtd_cliques = posts.get(rede, 0), por_clique.get(rede, 0)
+        linha = f"{rede}: {qtd_posts} posts · {qtd_cliques} cliques"
+        if qtd_posts:
+            linha += f" · {_numero(taxa(rede))} a cada 100 posts"
+        if visitas.get(rede):
+            linha += f" · {visitas[rede]} visitas ao site"
+        if qtd_posts >= minimo_posts and not qtd_cliques and not visitas.get(rede):
+            linha = "⚠️ " + linha + " · nenhum retorno: vale pausar?"
+        linhas.append(linha)
+    return linhas
+
+
 def alerta_cliques_zerados(cliques_links_dia, posts_dia, minimo_posts=10):
     """Dia com posts e nenhum clique nos links curtos é contagem quebrada.
 
@@ -310,7 +361,8 @@ def alerta_cliques_zerados(cliques_links_dia, posts_dia, minimo_posts=10):
 def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
            alertas=None, sem_conversao=None, cliques=None, tendencias=None,
            testes_ab=None, eventos=None, diario_ali=None, diario_shopee=None,
-           cliques_dia=None, saude=None, posts_7d=None, funcionamento=None):
+           cliques_dia=None, saude=None, posts_7d=None, funcionamento=None,
+           placar=None):
     """Relatório curto, em blocos estáveis, para leitura rápida no Telegram."""
     sucessos = sum(qtd for _, ok, _, qtd in linhas if ok)
     falhas = sum(qtd for _, ok, _, qtd in linhas if not ok)
@@ -396,6 +448,12 @@ def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
     if funcionamento:
         blocos.extend(["", "⚙️ FUNCIONAMENTO · ONTEM"])
         blocos.extend(funcionamento)
+
+    if placar:
+        blocos.extend(["", "🏁 PLACAR DAS REDES · 7 DIAS"])
+        blocos.extend(f"• {linha}" for linha in placar)
+        blocos.append("(Cliques de pessoas; robôs ficam de fora. Vendas por rede "
+                      "não aparecem: a Amazon esconde volumes baixos.)")
 
     blocos.extend(["", "💰 RESULTADO · ÚLTIMOS 7 DIAS"])
     if conversoes_shopee:
@@ -668,6 +726,10 @@ def enviar_se_devido(agora=None, forcar=False):
     funcionamento = [linha_descartes(cliques_links_dia), linha_extensao(extensao),
                      linha_selos(eventos),
                      linha_sem_cota(store._estado(f"buffer_sem_cota:{chave}"))] + linhas_landing(landing)
+    # Placar das redes: uma vez por semana, no relatório de segunda-feira.
+    placar = (placar_redes(cliques, store.publicacoes_por_fonte_canal(
+        inicio_7d.timestamp(), agora.timestamp()))
+        if forcar or agora.weekday() == 0 else None)
     tendencias = store.tendencias_diarias(agora.date())
     testes_ab = store.resumo_experimentos(agora.date())
     url = f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -679,7 +741,8 @@ def enviar_se_devido(agora=None, forcar=False):
                        diario_shopee=diario_shopee,
                        cliques_dia=cliques_dia, saude=saude,
                        posts_7d=publicacoes,
-                       funcionamento=funcionamento)}, timeout=30)
+                       funcionamento=funcionamento,
+                       placar=placar)}, timeout=30)
     corpo = resposta.json()
     if not corpo.get("ok"):
         raise RuntimeError(f"Telegram recusou o relatório: {corpo}")

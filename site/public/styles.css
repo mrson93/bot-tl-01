@@ -96,6 +96,7 @@ h1 em{font-family:Georgia,serif;font-weight:400;color:var(--orange)}
 .card-kicker time{font-size:12px;color:var(--muted);white-space:nowrap}
 .coupon-hint{font-size:13px;color:var(--muted);margin:8px 0}
 .coupon-dates{color:var(--muted);font-size:12px;margin-top:8px}
+.coupon-votes{font-size:12px;font-weight:700;margin-top:8px;color:var(--muted)}.coupon-votes-bad{color:#b45309}
 .coupon-card.coupon-ended{opacity:.55;filter:grayscale(1)}
 .coupon-card.coupon-ended small{font-weight:800}
 .price-check{margin:4px 0 0;font-size:12px;font-weight:700;color:var(--muted)}

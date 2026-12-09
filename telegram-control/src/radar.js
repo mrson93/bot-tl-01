@@ -8,6 +8,7 @@
 import { campanhaCobreHorario, runCampanha } from "./campanha.js";
 import { avisarExtensao } from "./extensao.js";
 import { atualizarMembros } from "./canal.js";
+import { linhaDeVotos } from "./votos.js";
 
 export const RADAR_PADRAO = "sddescontos,baixouprecofcupons";
 export const CANAL_CUPONS_PADRAO = "@CanalTaBaratoCupons";
@@ -278,10 +279,16 @@ export function textoDoPost(cupom) {
   return linhas.join("\n");
 }
 
+export function idDoCupom(cupom) {
+  return `radar_${cupom.slug}_${cupom.codigo}`.slice(0, 100);
+}
+
 export function botoesDoPost(cupom) {
+  const votos = linhaDeVotos(idDoCupom(cupom));
   return { inline_keyboard: [
     [{ text: "📋 Copiar código", copy_text: { text: cupom.codigo } }],
     [{ text: `🛒 Ativar na ${cupom.loja === "Mercado Livre" ? "loja" : cupom.loja}`, url: `${SITE}/loja/${cupom.linkSlug || cupom.slug}?c=telegram` }],
+    ...(votos ? [votos] : []),
   ] };
 }
 
@@ -307,7 +314,7 @@ async function publicar(env, cupom, agora, fetchImpl) {
     chat_id: canal, text: textoDoPost(cupom), parse_mode: "HTML", disable_web_page_preview: true,
     reply_markup: botoesDoPost(cupom),
   }, fetchImpl));
-  const cupomId = `radar_${cupom.slug}_${cupom.codigo}`.slice(0, 100);
+  const cupomId = idDoCupom(cupom);
   if (destino) {
     await env.MONITOR_DB.prepare(`INSERT INTO coupons(id,source,code,title,kind,condition,destination,active_at,expires_at,published_at)
       VALUES(?,?,?,?,'code',?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET condition=excluded.condition,expires_at=excluded.expires_at,published_at=excluded.published_at`)

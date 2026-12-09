@@ -1,4 +1,4 @@
-import {SITE,footer,head,header,html,money,responseHtml} from './_site.js';
+import {SITE,footer,head,header,html,miniatura,money,responseHtml} from './_site.js';
 import {HOSTS_IMAGEM,linhaCupom,termometro,urlPermitida} from './_price_alerts.js';
 
 // "Maiores quedas de hoje": produtos monitorados (canal e público) cujo preço
@@ -48,7 +48,7 @@ export async function quedasDeHoje(env,now=Math.floor(Date.now()/1000),limite=10
 
 function cartao(item) {
   const selo=item.termometro&&item.termometro.nivel!=='aprendendo'?`<p class="analysis-chip">${item.termometro.emoji} ${html(item.termometro.texto)}</p>`:'';
-  const foto=item.imagem?`<img src="${html(item.imagem)}" alt="${html(item.nome)}" loading="lazy">`:'';
+  const foto=item.imagem?`<img src="${html(miniatura(item.imagem))}" alt="${html(item.nome)}" loading="lazy">`:'';
   return `<article class="offer-card"><div class="offer-media"><span class="discount">−${item.queda}%</span>${foto}</div>`
     +`<div class="offer-body"><div class="card-kicker"><span class="source">${html(LOJA[item.loja]||item.loja)}</span><time>últimas 24 h</time></div>`
     +`${selo}<h3>${html(item.nome)}</h3><div class="card-price"><span class="price">${item.preco_max?'a partir de ':''}${html(money(item.agora))}</span><span class="was">${html(money(item.antes))}</span></div>`

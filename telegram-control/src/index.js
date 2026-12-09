@@ -15,6 +15,7 @@ import { checkUsageLimit } from "./usage-monitor.js";
 import { githubFetch } from "./github-retry.js";
 import { apagarCupomDoRadar, runRadarCupons } from "./radar.js";
 import { comandoConvites, registrarMembro } from "./canal.js";
+import { PREFIXO as PREFIXO_VOTO, registrarVoto } from "./votos.js";
 import { MINUTO_SAUDE, coletaAtrasada, handleMonitorCommand, intervaloDoMonitor, isMonitorCommand, monitorDue, textoColetaAtrasada } from "./monitor.js";
 
 const MODES = Object.freeze({
@@ -1247,6 +1248,14 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
   if (update?.chat_member) {
     await registrarMembro(update.chat_member, env).catch((error) => {
       console.error(JSON.stringify({ event: "chat_member_failed", reason: String(error?.message || error).slice(0, 80) }));
+    });
+    return textResponse("ok");
+  }
+  // Votos "funcionou / não funcionou" dos membros no canal de cupons.
+  if (String(update?.callback_query?.data || "").startsWith(PREFIXO_VOTO)) {
+    await registrarVoto(update.callback_query, env,
+      (metodo, corpo) => telegramRequest(env, metodo, corpo, fetchImpl)).catch((error) => {
+      console.error(JSON.stringify({ event: "cupom_voto_failed", reason: String(error?.message || error).slice(0, 80) }));
     });
     return textResponse("ok");
   }

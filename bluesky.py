@@ -473,6 +473,12 @@ def postar_convite_telegram(link: str, variante=0) -> None:
                       link, "Convite do Telegram", chamada="Entre no canal:")
 
 
+
+def postar_post_do_dia(texto_sem_link: str, link: str, oferta_id: str = "") -> None:
+    """Melhor oferta do dia com o convite do canal (o link da oferta fica lá)."""
+    postar_assinatura(texto_sem_link, link, "Post do dia",
+                      chamada="📣 Link e mais ofertas no canal:")
+
 def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     """Publica alerta de cupom sem imagem, mantendo o link clicavel."""
     link_afiliado = seguranca.validar_url_https_publica(link_afiliado, "Link do cupom")

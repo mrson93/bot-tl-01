@@ -228,3 +228,21 @@ def postar_convite_telegram(link: str, variante=0) -> None:
         lambda: buffer_api.publicar_no_canal(texto, None, None, _canal(), api_key=chave),
         api_key=chave,
     )
+
+
+CHAMADA_POST_DO_DIA = "📣 Link e mais ofertas no canal:"
+
+
+def postar_post_do_dia(texto_sem_link: str, link: str, oferta_id: str) -> None:
+    """Melhor oferta do dia, em texto, com o convite do canal no lugar do link."""
+    if not esta_configurada():
+        raise RuntimeError("Buffer não configurado para o X")
+    texto = f"{texto_sem_link}\n\n{CHAMADA_POST_DO_DIA} {link}"
+    if _comprimento_x(texto) > 280:
+        raise ValueError("Post do dia passa de 280 caracteres no X")
+    chave = _chave()
+    buffer_api.publicar_confirmado(
+        f"post_do_dia_{oferta_id}", NOME,
+        lambda: buffer_api.publicar_no_canal(texto, None, None, _canal(), api_key=chave),
+        api_key=chave,
+    )
