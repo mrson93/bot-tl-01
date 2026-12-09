@@ -120,6 +120,25 @@ def ler_lista_mercadolivre():
     return capturada, itens
 
 
+def resumo_landing(dia):
+    """Funil da landing page (/entrar) e entradas/saídas do canal num dia (YYYY-MM-DD)."""
+    resposta = requests.get(
+        _api_path("/api/lp-metric"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        params={"dia": str(dia)}, timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou o funil da landing ({resposta.status_code})")
+    dados = resposta.json() or {}
+    versoes = {}
+    for versao, item in (dados.get("versoes") or {}).items():
+        if isinstance(item, dict):
+            versoes[str(versao)] = {chave: int(item.get(chave) or 0)
+                                    for chave in ("visitas", "cliques", "entradas")}
+    return {"versoes": versoes, "entradas_canal": int(dados.get("entradas_canal") or 0),
+            "saidas_canal": int(dados.get("saidas_canal") or 0)}
+
+
 def resumo_extensao_ml(inicio, fim):
     """Horas com e sem leitura da extensão do Mercado Livre no período."""
     resposta = requests.get(

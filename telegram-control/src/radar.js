@@ -7,6 +7,7 @@
 
 import { campanhaCobreHorario, runCampanha } from "./campanha.js";
 import { avisarExtensao } from "./extensao.js";
+import { atualizarMembros } from "./canal.js";
 
 export const RADAR_PADRAO = "sddescontos,baixouprecofcupons";
 export const CANAL_CUPONS_PADRAO = "@CanalTaBaratoCupons";
@@ -398,6 +399,10 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   await runCampanha(env, Math.floor(agoraMs / 1000), fetchImpl).catch((error) => {
     console.error(JSON.stringify({ event: "campanha_failed", reason: String(error?.message || error).slice(0, 80) }));
   });
+  // Inscritos do canal (para a landing page), uma vez por hora.
+  if (new Date(agoraMs).getUTCMinutes() === 30) {
+    await atualizarMembros(env, Math.floor(agoraMs / 1000), fetchImpl).catch(() => null);
+  }
   // Extensão do Mercado Livre parada (Mac dormindo, verificação do ML): avisa o dono.
   await avisarExtensao(env, Math.floor(agoraMs / 1000), fetchImpl).catch((error) => {
     console.error(JSON.stringify({ event: "aviso_extensao_failed", reason: String(error?.message || error).slice(0, 80) }));

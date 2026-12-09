@@ -14,6 +14,7 @@ import {
 import { checkUsageLimit } from "./usage-monitor.js";
 import { githubFetch } from "./github-retry.js";
 import { apagarCupomDoRadar, runRadarCupons } from "./radar.js";
+import { comandoConvites, registrarMembro } from "./canal.js";
 import { MINUTO_SAUDE, coletaAtrasada, handleMonitorCommand, intervaloDoMonitor, isMonitorCommand, monitorDue, textoColetaAtrasada } from "./monitor.js";
 
 const MODES = Object.freeze({
@@ -908,6 +909,7 @@ export function helpActionsText() {
     "",
     "📊 Status (/status): mostra o modo atual e a última execução bem-sucedida. Não publica nada.",
     "📄 Relatório (/relatorio): pede ao GitHub o relatório privado imediatamente. É uma execução separada da busca de ofertas.",
+    "🔗 Convites (/convites): cria os links de convite da landing page (canaltabarato.com.br/entrar) e mostra visitas → cliques → entradas no canal dos últimos 7 dias.",
     "▶️ Executar agora (/executar): inicia uma rodada extra. Ela pode publicar, mas continua respeitando horário, filtros, repetição e limite diário.",
     "⚙️ Configurações (/config): abre os controles operacionais. A mudança é validada, pede confirmação, fica registrada e vale na próxima execução.",
     "🏪 Distribuição (/distribuicao 30 30 25 15): define as metas percentuais de Shopee, Mercado Livre, Amazon e AliExpress; a soma deve ser 100%.",
@@ -1153,6 +1155,9 @@ async function handleAuthorizedUpdate(update, env, fetchImpl) {
     return showPanel(env, chatId, fetchImpl);
   }
   if (name === "status") return showStatus(env, chatId, fetchImpl);
+  if (name === "convites") {
+    return sendMessage(env, chatId, await comandoConvites(env, Math.floor(Date.now() / 1000), fetchImpl), fetchImpl, null);
+  }
   if (["config", "configuracoes", "configurações"].includes(name)) {
     return showConfigurationRoot(env, chatId, fetchImpl);
   }
@@ -1237,6 +1242,13 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
     update = JSON.parse(rawBody);
   } catch {
     return textResponse("bad request", 400);
+  }
+  // Entradas e saídas do canal (links da landing page): só contagem.
+  if (update?.chat_member) {
+    await registrarMembro(update.chat_member, env).catch((error) => {
+      console.error(JSON.stringify({ event: "chat_member_failed", reason: String(error?.message || error).slice(0, 80) }));
+    });
+    return textResponse("ok");
   }
   if (!authorizedUpdate(update, env)) return textResponse("ok");
 

@@ -55,3 +55,26 @@ class FuncionamentoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LandingTest(unittest.TestCase):
+    def test_linhas_da_landing_e_do_canal(self):
+        resumo = {"versoes": {"a": {"visitas": 100, "cliques": 25, "entradas": 15},
+                              "b": {"visitas": 0, "cliques": 0, "entradas": 0}},
+                  "entradas_canal": 20, "saidas_canal": 7}
+        self.assertEqual(["📣 Landing: A 100→25→15 (visitas→cliques→entradas)",
+                          "👥 Canal: +20 entradas · −7 saídas"], relatorio.linhas_landing(resumo))
+        self.assertEqual([], relatorio.linhas_landing(None))
+        self.assertEqual([], relatorio.linhas_landing({"versoes": {}, "entradas_canal": 0, "saidas_canal": 0}))
+
+    def test_leitura_do_funil_no_site(self):
+        resposta = Mock(status_code=200)
+        resposta.json.return_value = {"versoes": {"a": {"visitas": 3, "cliques": 1, "entradas": 1}},
+                                      "entradas_canal": 4, "saidas_canal": 1}
+        with patch.object(site_publisher.config, "SITE_API_URL", "https://canaltabarato.com.br/api/publish"), \
+             patch.object(site_publisher.config, "SITE_API_TOKEN", "y" * 32), \
+             patch.object(site_publisher.requests, "get", return_value=resposta) as get:
+            resumo = site_publisher.resumo_landing("2026-12-08")
+        self.assertEqual({"visitas": 3, "cliques": 1, "entradas": 1}, resumo["versoes"]["a"])
+        self.assertEqual({"dia": "2026-12-08"}, get.call_args.kwargs["params"])
+        self.assertTrue(get.call_args.args[0].endswith("/api/lp-metric"))

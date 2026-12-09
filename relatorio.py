@@ -276,6 +276,22 @@ def linha_selos(eventos):
             f" · {selos.get('desconto_inflado', 0)} com desconto inflado (de/por escondido)")
 
 
+def linhas_landing(resumo):
+    """Funil da landing page por versão e o saldo de membros do canal."""
+    if not resumo:
+        return []
+    linhas = []
+    ativas = [(v, item) for v, item in sorted(resumo.get("versoes", {}).items())
+              if item.get("visitas") or item.get("entradas")]
+    if ativas:
+        linhas.append("📣 Landing: " + " · ".join(
+            f"{v.upper()} {item['visitas']}→{item['cliques']}→{item['entradas']}" for v, item in ativas)
+            + " (visitas→cliques→entradas)")
+    if resumo.get("entradas_canal") or resumo.get("saidas_canal"):
+        linhas.append(f"👥 Canal: +{resumo['entradas_canal']} entradas · −{resumo['saidas_canal']} saídas")
+    return linhas
+
+
 def alerta_cliques_zerados(cliques_links_dia, posts_dia, minimo_posts=10):
     """Dia com posts e nenhum clique nos links curtos é contagem quebrada.
 
@@ -637,16 +653,21 @@ def enviar_se_devido(agora=None, forcar=False):
         store.salvar_experimentos_diarios(
             chave, fonte, resumo_diario.get("produtos"), inicio, fim
         )
-    extensao = None
+    extensao = landing = None
     if site_publisher.esta_configurado():
         try:
             extensao = site_publisher.resumo_extensao_ml(inicio, fim)
         except Exception as erro:
             print("⚠️ Status da extensão do ML indisponível: "
                   f"{seguranca.redigir_segredos(erro)}")
+        try:
+            landing = site_publisher.resumo_landing(chave)
+        except Exception as erro:
+            print("⚠️ Funil da landing indisponível: "
+                  f"{seguranca.redigir_segredos(erro)}")
     funcionamento = [linha_descartes(cliques_links_dia), linha_extensao(extensao),
                      linha_selos(eventos),
-                     linha_sem_cota(store._estado(f"buffer_sem_cota:{chave}"))]
+                     linha_sem_cota(store._estado(f"buffer_sem_cota:{chave}"))] + linhas_landing(landing)
     tendencias = store.tendencias_diarias(agora.date())
     testes_ab = store.resumo_experimentos(agora.date())
     url = f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage"

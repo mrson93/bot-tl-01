@@ -803,3 +803,25 @@ footer{grid-template-columns:1fr;gap:20px}
 .pagination{display:flex;gap:16px;justify-content:center;align-items:center;margin:28px 0 8px;font-size:15px}
 .pagination a{padding:10px 16px;border-radius:8px;background:#111;color:#fff;text-decoration:none}
 .pagination span{color:#666}
+
+/* Landing page do canal (/entrar), página de anúncio: um objetivo só. */
+.lp-body{min-height:100vh;background:var(--paper)}
+.lp-page{max-width:520px;margin:0 auto;padding:28px 18px 120px;display:flex;flex-direction:column;gap:14px}
+.lp-brand{margin:0;font-size:13px;letter-spacing:.04em;color:var(--muted)}
+.lp-page h1{margin:4px 0 0;font-size:clamp(28px,7.5vw,40px);line-height:1.08;letter-spacing:-.045em}
+.lp-lead{margin:0;font-size:17px;line-height:1.45;color:var(--muted)}
+.lp-cta{display:block;text-align:center;background:#229ed9;color:#fff;font-weight:800;font-size:19px;padding:17px 20px;border-radius:14px;text-decoration:none;box-shadow:0 6px 18px rgba(34,158,217,.3)}
+.lp-cta:hover{filter:brightness(1.05)}
+.lp-members{margin:-4px 0 0;text-align:center;font-weight:700;font-size:14px}
+.lp-proofs{list-style:none;margin:6px 0;padding:0;display:grid;gap:8px;font-size:15px}
+.lp-today h2{font-size:15px;margin:10px 0 8px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.lp-today ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.lp-offer{display:flex;gap:12px;align-items:center;background:var(--white);border-radius:12px;padding:10px}
+.lp-offer img{width:72px;height:72px;object-fit:contain;border-radius:8px;background:var(--white);flex:none}
+.lp-offer strong{display:block;font-size:14px;line-height:1.3}
+.lp-price{display:block;margin-top:4px;font-weight:800;font-size:14px}
+.lp-note{font-size:12px;color:var(--muted);text-align:center;margin:6px 0 0}
+.lp-consent:not([hidden]){position:fixed;left:12px;right:12px;bottom:12px;z-index:10;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--white);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(23,22,18,.18);max-width:520px;margin:0 auto}
+.lp-consent p{margin:0;flex:1 1 220px;font-size:13px}
+.lp-consent button{border:0;border-radius:99px;padding:8px 14px;font-weight:700;cursor:pointer}
+.lp-consent [data-lp-aceitar]{background:#229ed9;color:#fff}
