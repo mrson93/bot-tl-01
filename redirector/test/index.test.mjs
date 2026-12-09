@@ -140,3 +140,48 @@ test('conta só cliques do Brasil e ignora robôs de datacenter',async()=>{
   assert.equal(clicks,1);
 });
 
+
+test('guarda o motivo dos descartes por dia, sem IP nem navegador completo',async()=>{
+  const drops=[];let clicks=0;
+  const DB={prepare(sql){return {args:[],bind(...args){this.args=args;return this;},
+    async first(){return {destination:'https://shopee.com.br/oferta'};},
+    async run(){
+      if(sql.includes('click_drops')) drops.push(this.args);
+      if(sql.includes('INSERT INTO clicks')) clicks+=1;
+      return {meta:{changes:1}};
+    }};}};
+  const acessar=(agent,pais='BR')=>worker.fetch(new Request('https://go.canaltabarato.com.br/abcdefgh',
+    {headers:{'CF-Connecting-IP':'203.0.113.30','CF-IPCountry':pais,'User-Agent':agent}}),env({DB}));
+  const navegador='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36';
+  assert.equal((await acessar('TelegramBot (like TwitterBot)')).status,302);
+  await acessar(navegador,'US');
+  await acessar(navegador);
+  assert.equal(clicks,1);
+  assert.deepEqual(drops.map(args=>args[1]),['robo:telegrambot','pais:US']);
+  assert.match(drops[0][0],/^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(JSON.stringify(drops).includes('203.0.113'),false);
+});
+
+test('falha ao medir o descarte não derruba o redirecionamento',async()=>{
+  const DB={prepare(sql){return {bind(){return this;},
+    async first(){return {destination:'https://shopee.com.br/oferta'};},
+    async run(){if(sql.includes('click_drops')) throw new Error('D1 fora');return {meta:{changes:1}};}};}};
+  const response=await worker.fetch(new Request('https://go.canaltabarato.com.br/abcdefgh',
+    {headers:{'User-Agent':'curl/8'}}),env({DB}));
+  assert.equal(response.status,302);
+});
+
+test('relatório devolve os descartes do período por motivo',async()=>{
+  let range=null;
+  const DB={prepare(sql){return {bind(...args){if(sql.includes('click_drops')) range=args;return this;},async all(){
+    if(sql.includes('click_drops')) return {results:[{reason:'pais:US',quantity:4},{reason:'repetido',quantity:2}]};
+    return {results:[]};
+  }};}};
+  // 08/12/2026 00:00 a 09/12/2026 00:00 no horário de Brasília.
+  const start=Date.UTC(2026,11,8,3)/1000,end=Date.UTC(2026,11,9,3)/1000;
+  const body=await (await worker.fetch(new Request(
+    `https://go.canaltabarato.com.br/api/stats?start=${start}&end=${end}`,
+    {headers:{Authorization:`Bearer ${'a'.repeat(32)}`}}),env({DB}))).json();
+  assert.deepEqual(body.dropped,{'pais:US':4,repetido:2});
+  assert.deepEqual(range,['2026-12-08','2026-12-08']);
+});

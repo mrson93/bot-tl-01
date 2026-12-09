@@ -203,13 +203,13 @@ class BufferFacebookTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta, \
              patch.object(store, "_DB", Path(pasta) / "estado.db"), \
              patch.object(buffer_facebook.config, "BUFFER_MAX_CHAMADAS_DIA", 5), \
-             patch.object(buffer_facebook.time, "time", return_value=1_000_000), \
+             patch.object(buffer_facebook.time, "time", return_value=1_043_200), \
              patch.object(buffer_facebook.requests, "post", return_value=resposta) as post:
             self.assertTrue(buffer_facebook.pode_chamar())
             with self.assertRaises(buffer_facebook.BufferSemCota):
                 buffer_facebook.consultar_status("post_1", "x" * 30)
             # Janela de 24 h: pausa um dia e não chama mais o Buffer até lá.
-            self.assertEqual(1_000_000 + 86400, buffer_facebook.pausado_ate())
+            self.assertEqual(1_043_200 + 86400, buffer_facebook.pausado_ate())
             self.assertFalse(buffer_facebook.pode_chamar())
             with self.assertRaises(buffer_facebook.BufferSemCota):
                 buffer_facebook.consultar_status("post_1", "x" * 30)
@@ -218,6 +218,32 @@ class BufferFacebookTest(unittest.TestCase):
             # Cota: 1 chamada feita + 3 previstas cabe em 5; com mais uma, não.
             self.assertTrue(buffer_facebook.pode_chamar(4))
             self.assertFalse(buffer_facebook.pode_chamar(5))
+
+    def test_manha_e_tarde_deixam_parte_da_cota_para_a_noite(self):
+        import tempfile
+        from datetime import datetime
+        from pathlib import Path
+        from zoneinfo import ZoneInfo
+        import store
+        fuso = ZoneInfo("America/Sao_Paulo")
+        tarde = datetime(2026, 12, 8, 15, 0, tzinfo=fuso).timestamp()
+        noite = datetime(2026, 12, 8, 19, 0, tzinfo=fuso).timestamp()
+        with tempfile.TemporaryDirectory() as pasta, \
+             patch.object(store, "_DB", Path(pasta) / "estado.db"), \
+             patch.object(buffer_facebook.config, "BUFFER_MAX_CHAMADAS_DIA", 40):
+            # 20 chamadas hoje de manhã: 20 + 3 passa de 55% de 40 (22).
+            store._definir_estado("buffer_chamadas_24h", ",".join(
+                str(int(tarde - 3600 * 5 + i * 60)) for i in range(20)))
+            self.assertFalse(buffer_facebook.pode_chamar(3, tarde))
+            self.assertTrue(buffer_facebook.pode_chamar(2, tarde))
+            # À noite vale o teto inteiro de 24 h.
+            self.assertTrue(buffer_facebook.pode_chamar(20, noite))
+            self.assertFalse(buffer_facebook.pode_chamar(21, noite))
+            self.assertEqual(f"{noite:.0f}", store._estado("buffer_sem_cota:2026-12-08"))
+            # Chamadas de ontem à noite não contam para a reserva de hoje.
+            store._definir_estado("buffer_chamadas_24h", ",".join(
+                str(int(tarde - 3600 * 17 + i * 60)) for i in range(20)))
+            self.assertTrue(buffer_facebook.pode_chamar(3, tarde))
 
     def test_saldo_mensal_do_buffer_reparte_o_teto_de_24h(self):
         import tempfile

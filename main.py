@@ -56,6 +56,8 @@ import idempotencia
 
 # Lojas de onde vem as ofertas.
 FONTES = [shopee, aliexpress, amazon, mercadolivre]
+# Lojas lidas só por API: fora do ar, o bot avisa e espaça as tentativas.
+LOJAS_DE_API = {"Shopee", "AliExpress"}
 # Canais onde as ofertas sao publicadas.
 CANAIS = [telegram_poster, bluesky, facebook, buffer_x, instagram_stories]
 # Canais que definem uma "oferta nova". Completar só os demais (cotas por
@@ -1369,6 +1371,10 @@ def repescagem_boa(oferta, preco, agora=None) -> bool:
 
 def buscar_candidatos(fonte) -> list:
     """Busca e filtra uma loja; a publicação acontece só após comparar todas."""
+    api = fonte.NOME in LOJAS_DE_API
+    if api and monitor.api_em_espera(fonte.NOME):
+        print(f"⏸️  {fonte.NOME}: API fora do ar; próxima tentativa em até 30 min.")
+        return []
     print(f"🔎 Buscando ofertas em {fonte.NOME}...")
     try:
         ofertas = fonte.buscar_ofertas()
@@ -1377,6 +1383,12 @@ def buscar_candidatos(fonte) -> list:
         print(f"   ❌ Erro ao buscar ofertas em {fonte.NOME}: {erro}")
         observabilidade.evento("fonte_falha", fonte=fonte.NOME,
                                 motivo=tipo_falha_fonte(e))
+        if api:
+            try:
+                monitor.registrar_api_fora(fonte.NOME, erro)
+            except Exception as erro_alerta:
+                print("   ⚠️  Aviso de API fora indisponível: "
+                      f"{seguranca.redigir_segredos(erro_alerta)}")
         if fonte.NOME in {"Amazon", "Mercado Livre"}:
             try:
                 monitor.avisar_falha_lista(fonte.NOME, erro)
@@ -1387,6 +1399,12 @@ def buscar_candidatos(fonte) -> list:
 
     if fonte.NOME in {"Amazon", "Mercado Livre"}:
         store._definir_estado(f"falha_lista:{fonte.NOME.lower().replace(' ', '_')}", "normal")
+    if api:
+        try:
+            monitor.registrar_api_ok(fonte.NOME)
+        except Exception as erro_alerta:
+            print("   ⚠️  Aviso de API de volta indisponível: "
+                  f"{seguranca.redigir_segredos(erro_alerta)}")
 
     print(f"   {len(ofertas)} ofertas recebidas. Aplicando filtros...")
     for oferta in ofertas:

@@ -6,6 +6,7 @@
 // que o código esgotou, o post vira "encerrado" e sai do site.
 
 import { campanhaCobreHorario, runCampanha } from "./campanha.js";
+import { avisarExtensao } from "./extensao.js";
 
 export const RADAR_PADRAO = "sddescontos,baixouprecofcupons";
 export const CANAL_CUPONS_PADRAO = "@CanalTaBaratoCupons";
@@ -396,6 +397,10 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   // Cupons com hora marcada da campanha do Mercado Livre (lidos pela extensão).
   await runCampanha(env, Math.floor(agoraMs / 1000), fetchImpl).catch((error) => {
     console.error(JSON.stringify({ event: "campanha_failed", reason: String(error?.message || error).slice(0, 80) }));
+  });
+  // Extensão do Mercado Livre parada (Mac dormindo, verificação do ML): avisa o dono.
+  await avisarExtensao(env, Math.floor(agoraMs / 1000), fetchImpl).catch((error) => {
+    console.error(JSON.stringify({ event: "aviso_extensao_failed", reason: String(error?.message || error).slice(0, 80) }));
   });
   const lista = canais(env);
   if (!lista.length) return null;

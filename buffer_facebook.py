@@ -3,6 +3,8 @@ from io import BytesIO
 import os
 import re
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import Optional
 
 from PIL import Image
@@ -55,6 +57,9 @@ mutation RetryBufferPost($input: EditPostInput!) {
   }
 }
 """.strip()
+
+
+_FUSO = ZoneInfo("America/Sao_Paulo")
 
 
 class BufferSemCota(RuntimeError):
@@ -126,11 +131,40 @@ def limite_diario(agora=None) -> int:
     return max(0, min(teto, int((restante + antes) / dias)))
 
 
+# A noite (18h–1h) é o horário de mais cliques: manhã e tarde gastam no
+# máximo esta fração do teto do dia. Antes (08/12/2026) a cota de 24 h
+# corridas acabava no fim da tarde e o X ficava sem postar à noite.
+FRACAO_ATE_18H = 0.55
+
+
+def _inicio_do_dia(agora):
+    """01h de hoje em Brasília, quando a manhã começa (turnos.janela)."""
+    local = datetime.fromtimestamp(agora, _FUSO)
+    return local.replace(hour=1, minute=0, second=0, microsecond=0).timestamp(), local.hour
+
+
+def _registrar_sem_cota(agora):
+    chave = f"buffer_sem_cota:{datetime.fromtimestamp(agora, _FUSO).date().isoformat()}"
+    if not store._estado(chave):
+        store._definir_estado(chave, f"{agora:.0f}")
+
+
 def pode_chamar(quantidade=3, agora=None) -> bool:
     """Há cota para criar um post e conferir o estado dele nas últimas 24 h."""
     agora = agora or time.time()
-    return (not pausado_ate(agora)
-            and len(_chamadas_recentes(agora)) + quantidade <= limite_diario(agora))
+    if pausado_ate(agora):
+        return False
+    recentes = _chamadas_recentes(agora)
+    limite = limite_diario(agora)
+    if len(recentes) + quantidade > limite:
+        _registrar_sem_cota(agora)
+        return False
+    inicio, hora = _inicio_do_dia(agora)
+    if 1 <= hora < 18:
+        hoje = len([t for t in recentes if t >= inicio])
+        if hoje + quantidade > int(limite * FRACAO_ATE_18H):
+            return False
+    return True
 
 
 def _chamar(chave: str, corpo: dict, timeout: int):

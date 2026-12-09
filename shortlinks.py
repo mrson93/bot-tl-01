@@ -66,4 +66,6 @@ def resumo_cliques(inicio, fim):
         },
         "por_oferta": {str(k): int(v) for k, v in
                        (dados.get("by_offer") or {}).items()},
+        "descartados": {str(k): int(v) for k, v in
+                        (dados.get("dropped") or {}).items()},
     }

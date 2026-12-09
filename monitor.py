@@ -1,6 +1,7 @@
 """Monitor externo do workflow e emissor mínimo de alertas privados."""
 import argparse
 import os
+import time
 from datetime import datetime, timezone
 
 import requests
@@ -171,6 +172,69 @@ def avisar_falha_lista(loja, erro, sessao=requests,
         store._definir_estado(chave, "alertada")
         return True
     return False
+
+
+# API de loja fora do ar (ex.: Shopee com "System Error" o dia todo em
+# 08/12/2026): avisa depois de 2 h seguidas, avisa quando volta e, enquanto
+# está fora, tenta só a cada 30 min.
+API_FORA_ALERTA_S = 2 * 3600
+API_FORA_INTERVALO_S = 30 * 60
+
+
+def _chave_api(loja):
+    return f"api_fora:{loja.lower().replace(' ', '_')}"
+
+
+def _estado_api(loja):
+    try:
+        desde, tentativa, alertada = str(store._estado(_chave_api(loja)) or "").split(",")
+        return float(desde), float(tentativa), alertada == "1"
+    except ValueError:
+        return None
+
+
+def _hora_brasilia(momento):
+    from zoneinfo import ZoneInfo
+    return datetime.fromtimestamp(momento, ZoneInfo("America/Sao_Paulo")).strftime("%Hh%M")
+
+
+def api_em_espera(loja, agora=None) -> bool:
+    """Fora há mais de 30 min e tentou há menos de 30 min: pula esta rodada."""
+    estado = _estado_api(loja)
+    if not estado:
+        return False
+    agora = agora or time.time()
+    desde, tentativa, _ = estado
+    return agora - desde >= API_FORA_INTERVALO_S and agora - tentativa < API_FORA_INTERVALO_S
+
+
+def registrar_api_fora(loja, erro, agora=None, sessao=requests) -> bool:
+    agora = agora or time.time()
+    desde, _, alertada = _estado_api(loja) or (agora, agora, False)
+    store._definir_estado(_chave_api(loja), f"{desde:.0f},{agora:.0f},{int(alertada)}")
+    if alertada or agora - desde < API_FORA_ALERTA_S:
+        return False
+    horas = (agora - desde) / 3600
+    detalhe = seguranca.redigir_segredos(erro)[:160]
+    if _enviar_privado(f"⚠️ API da {loja} fora do ar desde {_hora_brasilia(desde)} "
+                      f"({horas:.0f} h). Sem ofertas da {loja} até ela voltar; o bot "
+                      f"tenta de novo a cada 30 min. Erro: {detalhe}", sessao):
+        store._definir_estado(_chave_api(loja), f"{desde:.0f},{agora:.0f},1")
+        return True
+    return False
+
+
+def registrar_api_ok(loja, agora=None, sessao=requests) -> bool:
+    estado = _estado_api(loja)
+    if not estado:
+        return False
+    agora = agora or time.time()
+    store._definir_estado(_chave_api(loja), "")
+    desde, _, alertada = estado
+    if not alertada:
+        return False
+    return _enviar_privado(f"✅ API da {loja} voltou às {_hora_brasilia(agora)} "
+                          f"(ficou fora {(agora - desde) / 3600:.1f} h).", sessao)
 
 
 def registrar_resultado_canal(canal, sucesso, erro=""):

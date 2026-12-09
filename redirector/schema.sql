@@ -20,3 +20,11 @@ CREATE TABLE IF NOT EXISTS abuse_events (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_abuse_events_expires ON abuse_events(expires_at);
+
+-- Acessos não contados como clique, por dia (Brasília) e motivo. Só contagem.
+CREATE TABLE IF NOT EXISTS click_drops (
+  day TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  quantity INTEGER NOT NULL,
+  PRIMARY KEY (day, reason)
+);

@@ -29,12 +29,27 @@ const SITE_CAMPANHA = "https://canaltabarato.com.br/api/ml-campanha";
 const ALARME_MONITOR = "enviar-monitor";
 const SITE_MONITOR = "https://canaltabarato.com.br/api/ml-monitor";
 const MONITOR_MINUTOS = 60;
+// Resultado de cada leitura (ok ou o erro): o bot avisa o dono quando ela para.
+const SITE_STATUS = "https://canaltabarato.com.br/api/ml-status";
 export const CAMPANHA_ATE = Date.parse("2026-12-31T03:00:00Z");
 const INTERVALO_MINUTOS = 60;
 const POR_RODADA = 4;
 const PAUSA_MS = 4000;
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Só o tipo da leitura e uma frase curta do erro. Falhar aqui não atrapalha a leitura.
+export async function reportarStatus(tipo, resultado, fetchImpl = fetch) {
+  try {
+    const { tokenSite } = await chrome.storage.local.get("tokenSite");
+    if (!tokenSite || !resultado) return;
+    await fetchImpl(SITE_STATUS, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenSite}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, ok: Boolean(resultado.ok), erro: resultado.ok ? "" : String(resultado.erro || "").slice(0, 160) }),
+    });
+  } catch { /* sem rede: o próximo envio conta */ }
+}
 
 // Lido do service worker, o Mercado Livre não recebe o login (cookie de
 // terceiro) e devolve uma página vazia, sem produtos. A leitura roda dentro
@@ -183,6 +198,8 @@ async function enviarMonitor() {
     resultado = { ok: false, erro: String(erro?.message || erro) };
   }
   await chrome.storage.local.set({ ultimoEnvioMonitor: { ...resultado, em: Date.now() } });
+  if (resultado.ok && !resultado.produtos) return resultado;   // nada para ler não é leitura
+  await reportarStatus("monitor", resultado);
   return resultado;
 }
 
@@ -227,6 +244,7 @@ async function enviarCampanha(forcar = false) {
     lendoCampanha = false;
   }
   await chrome.storage.local.set({ ultimoEnvioCampanha: { ...resultado, em: Date.now() } });
+  await reportarStatus("campanha", resultado);
   return resultado;
 }
 
@@ -257,6 +275,7 @@ async function enviarCupons() {
     resultado = { ok: false, erro: String(erro?.message || erro) };
   }
   await chrome.storage.local.set({ ultimoEnvioCupons: { ...resultado, em: Date.now() } });
+  await reportarStatus("cupons", resultado);
   return resultado;
 }
 
@@ -323,6 +342,7 @@ async function enviarAgora() {
   }
   const em = Date.now();
   await chrome.storage.local.set({ ultimoEnvio: { ...resultado, em }, ...(resultado.ok ? { ultimoSucessoEm: em } : {}) });
+  await reportarStatus("lista", resultado);
   return resultado;
 }
 

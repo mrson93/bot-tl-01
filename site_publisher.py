@@ -120,6 +120,21 @@ def ler_lista_mercadolivre():
     return capturada, itens
 
 
+def resumo_extensao_ml(inicio, fim):
+    """Horas com e sem leitura da extensão do Mercado Livre no período."""
+    resposta = requests.get(
+        _api_path("/api/ml-status"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        params={"start": int(inicio), "end": int(fim)},
+        timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou o status da extensão ({resposta.status_code})")
+    dados = resposta.json() or {}
+    return {chave: int(dados.get(chave) or 0) for chave in
+            ("horas", "horas_com_leitura", "horas_sem_leitura", "erros", "verificacao", "ultimo_ok")}
+
+
 def _categoria(oferta):
     # A releitura de preço traz a oferta crua da loja, sem a categoria que o bot
     # deu ao publicar; sem isto o site rebaixava tudo para "outros".

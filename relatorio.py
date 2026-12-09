@@ -1,5 +1,6 @@
 """Resumo diário privado e opcional do funcionamento do bot."""
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -11,6 +12,8 @@ import shortlinks
 import site_publisher
 import store
 import desempenho
+
+_FUSO = ZoneInfo("America/Sao_Paulo")
 
 
 def _numero(valor):
@@ -222,6 +225,49 @@ def alertas_saude_fontes(saude):
     return alertas
 
 
+_ROTULOS_DESCARTE = {"robo": "robô", "pais": "fora do BR", "repetido": "repetido",
+                     "limite": "limite de acessos", "metodo": "robô",
+                     "sem_segredo": "sem segredo", "vazio": "robô"}
+
+
+def linha_descartes(cliques_links_dia):
+    """Cliques contados e acessos descartados pelo contador dos links curtos."""
+    if cliques_links_dia is None:
+        return None
+    descartados = cliques_links_dia.get("descartados") or {}
+    grupos, robos = {}, {}
+    for motivo, qtd in descartados.items():
+        tipo, _, detalhe = str(motivo).partition(":")
+        rotulo = _ROTULOS_DESCARTE.get(tipo, tipo.replace("_", " "))
+        grupos[rotulo] = grupos.get(rotulo, 0) + int(qtd)
+        if tipo == "robo" and detalhe:
+            robos[detalhe] = robos.get(detalhe, 0) + int(qtd)
+    texto = f"🔗 Links: {int(cliques_links_dia.get('total') or 0)} cliques contados"
+    if grupos:
+        texto += f" · {sum(grupos.values())} descartados (" + ", ".join(
+            f"{nome} {qtd}" for nome, qtd in sorted(grupos.items(), key=lambda par: (-par[1], par[0]))) + ")"
+        if robos:
+            texto += " · robôs: " + ", ".join(f"{nome} {qtd}" for nome, qtd in _top(robos, 3))
+    return texto
+
+
+def linha_extensao(resumo):
+    if not resumo or not (resumo.get("horas_com_leitura") or resumo.get("ultimo_ok")):
+        return None
+    texto = (f"🧩 Extensão ML: leu em {resumo['horas_com_leitura']} de {resumo['horas']} h"
+             f" · {resumo['horas_sem_leitura']} h sem leitura")
+    if resumo.get("verificacao"):
+        texto += f" · verificação pedida {resumo['verificacao']}x"
+    return texto
+
+
+def linha_sem_cota(momento):
+    if not momento:
+        return None
+    hora = datetime.fromtimestamp(float(momento), _FUSO).strftime("%Hh%M")
+    return f"📵 Buffer sem cota a partir das {hora}: X e Facebook pararam até a cota renovar"
+
+
 def alerta_cliques_zerados(cliques_links_dia, posts_dia, minimo_posts=10):
     """Dia com posts e nenhum clique nos links curtos é contagem quebrada.
 
@@ -240,7 +286,7 @@ def alerta_cliques_zerados(cliques_links_dia, posts_dia, minimo_posts=10):
 def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
            alertas=None, sem_conversao=None, cliques=None, tendencias=None,
            testes_ab=None, eventos=None, diario_ali=None, diario_shopee=None,
-           cliques_dia=None, saude=None, posts_7d=None):
+           cliques_dia=None, saude=None, posts_7d=None, funcionamento=None):
     """Relatório curto, em blocos estáveis, para leitura rápida no Telegram."""
     sucessos = sum(qtd for _, ok, _, qtd in linhas if ok)
     falhas = sum(qtd for _, ok, _, qtd in linhas if not ok)
@@ -322,6 +368,10 @@ def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
     if linhas_saude:
         blocos.extend(["", "🩺 SAÚDE DAS LOJAS · ONTEM"])
         blocos.extend(linhas_saude)
+    funcionamento = [linha for linha in (funcionamento or []) if linha]
+    if funcionamento:
+        blocos.extend(["", "⚙️ FUNCIONAMENTO · ONTEM"])
+        blocos.extend(funcionamento)
 
     blocos.extend(["", "💰 RESULTADO · ÚLTIMOS 7 DIAS"])
     if conversoes_shopee:
@@ -579,6 +629,15 @@ def enviar_se_devido(agora=None, forcar=False):
         store.salvar_experimentos_diarios(
             chave, fonte, resumo_diario.get("produtos"), inicio, fim
         )
+    extensao = None
+    if site_publisher.esta_configurado():
+        try:
+            extensao = site_publisher.resumo_extensao_ml(inicio, fim)
+        except Exception as erro:
+            print("⚠️ Status da extensão do ML indisponível: "
+                  f"{seguranca.redigir_segredos(erro)}")
+    funcionamento = [linha_descartes(cliques_links_dia), linha_extensao(extensao),
+                     linha_sem_cota(store._estado(f"buffer_sem_cota:{chave}"))]
     tendencias = store.tendencias_diarias(agora.date())
     testes_ab = store.resumo_experimentos(agora.date())
     url = f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -589,7 +648,8 @@ def enviar_se_devido(agora=None, forcar=False):
                        eventos, diario_ali=diario_ali,
                        diario_shopee=diario_shopee,
                        cliques_dia=cliques_dia, saude=saude,
-                       posts_7d=publicacoes)}, timeout=30)
+                       posts_7d=publicacoes,
+                       funcionamento=funcionamento)}, timeout=30)
     corpo = resposta.json()
     if not corpo.get("ok"):
         raise RuntimeError(f"Telegram recusou o relatório: {corpo}")

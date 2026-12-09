@@ -1,4 +1,4 @@
-import {shouldRecordClick} from './abuse.js';
+import {brtDay,clickDecision,recordDrop} from './abuse.js';
 
 function json(data, status = 200) {
   return Response.json(data, { status, headers: {"Cache-Control":"no-store",
@@ -122,10 +122,25 @@ async function stats(request, env) {
   }
   return json({ total, by_channel: byChannel, by_source: bySource,
     by_channel_source: byChannelSource,
-    by_offer: byOffer });
+    by_offer: byOffer, dropped: await droppedBetween(env, start, end) });
 }
 
-async function redirect(request, pathname, env) {
+// Acessos descartados por motivo, nos dias (de Brasília) do intervalo.
+async function droppedBetween(env, start, end) {
+  try {
+    const rows = await env.DB.prepare(
+      "SELECT reason,SUM(quantity) AS quantity FROM click_drops WHERE day>=? AND day<=? GROUP BY reason",
+    ).bind(brtDay(start), brtDay(end - 1)).all();
+    const dropped = {};
+    for (const row of rows.results || []) dropped[row.reason] = Number(row.quantity || 0);
+    return dropped;
+  } catch (error) {
+    if (String(error?.message || error).toLowerCase().includes("no such table")) return {};
+    throw error;
+  }
+}
+
+async function redirect(request, pathname, env, ctx) {
   const slug = pathname.slice(1);
   // Mantém funcionando tudo o que já foi publicado com o formato antigo.
   if (!/^(?:[A-Za-z0-9]{8}|[a-f0-9]{16})$/.test(slug)) {
@@ -137,9 +152,14 @@ async function redirect(request, pathname, env) {
   if (!link || !allowedDestination(link.destination, env)) {
     return new Response("Not found", { status: 404 });
   }
-  if(await shouldRecordClick(request,env,slug)){
+  const decision=await clickDecision(request,env,slug);
+  if(decision==='ok'){
     await env.DB.prepare("INSERT INTO clicks(slug,clicked_at) VALUES(?,?)")
       .bind(slug, Math.floor(Date.now() / 1000)).run();
+  }else{
+    // A medição do descarte nunca atrasa nem derruba o redirecionamento.
+    const pending=recordDrop(env,decision).catch(()=>null);
+    if(ctx?.waitUntil) ctx.waitUntil(pending); else await pending;
   }
   return new Response(null,{status:302,headers:{Location:link.destination,
     'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
@@ -147,7 +167,7 @@ async function redirect(request, pathname, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/api/links") {
       return createLink(request, env);
@@ -155,7 +175,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/stats") {
       return stats(request, env);
     }
-    if (request.method === "GET") return redirect(request, url.pathname, env);
+    if (request.method === "GET") return redirect(request, url.pathname, env, ctx);
     return new Response("Method not allowed", { status: 405 });
   },
 };

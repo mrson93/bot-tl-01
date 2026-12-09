@@ -4,6 +4,8 @@
 // AGORA" na hora e "esgotou às HH:MM" no lembrete quando acaba. Tudo com os
 // dados da página (valor, onde vale, mínimo, limite e horários).
 
+import { estadoDaExtensao } from "./extensao.js";
+
 const SITE = "https://canaltabarato.com.br";
 const CANAL_CUPONS_PADRAO = "@CanalTaBaratoCupons";
 const CANAL_PRINCIPAL_PADRAO = "@CanalTaBarato";
@@ -260,6 +262,8 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
 // avisa o admin, no máximo a cada 6 h.
 async function avisarLeituraParada(env, db, agora, fetchImpl) {
   if (!env.TELEGRAM_ADMIN_ID || new Date(agora * 1000).getUTCMinutes() % 10) return;
+  // Extensão 1.12+ manda o status de cada leitura: o aviso geral (extensao.js) cuida disso.
+  if (await estadoDaExtensao(db, agora)) return;
   const linha = await db.prepare("SELECT MAX(visto_em) AS ultima,MAX(fim) AS fim FROM ml_campanha").first().catch(() => null);
   const ultima = Number(linha?.ultima || 0);
   // Sem cupom conhecido do último dia: a campanha acabou na página, não avisa.
