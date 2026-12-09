@@ -247,7 +247,7 @@ def gerar(oferta: dict, link: str, direct_ativo=False) -> bytes:
     titulo = fmt.limpar_titulo(oferta.get("productName") or "Oferta", 0)
     linhas, titulo_fonte, entrelinha = _ajustar_titulo(draw, titulo)
     preco = _preco(oferta.get("price") or oferta.get("priceMin"))
-    desconto = float(oferta.get("priceDiscountRate") or 0)
+    desconto = fmt.desconto_exibido(oferta)
     layout = _layout_inferior(
         draw, linhas, titulo_fonte, entrelinha, preco, desconto
     )

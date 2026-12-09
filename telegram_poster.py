@@ -132,9 +132,65 @@ def _numero(valor):
     return n if n > 0 else 0.0
 
 
+# Desconto inflado (08/12/2026): a loja anuncia 20%+ de desconto, mas o preço
+# não está nem 3% abaixo do preço normal (mediana) que vimos em 7+ dias. O post
+# esconde o "de/por" e o "% OFF" da loja; o site mostra o selo.
+_MIN_DIAS_MEDIANA = 7
+_DESCONTO_INFLADO_MIN = 20
+
+
+def _historico_numeros(oferta: dict):
+    historico = oferta.get("_historico_preco") or {}
+    try:
+        return (float(historico.get("mediana") or 0), int(historico.get("dias_observados") or 0),
+                int(historico.get("desde_dias") or 0))
+    except (TypeError, ValueError):
+        return 0.0, 0, 0
+
+
+def desconto_inflado(oferta: dict) -> bool:
+    preco = _numero(oferta.get("price"))
+    mediana, observados, _ = _historico_numeros(oferta)
+    if not preco or not mediana or observados < _MIN_DIAS_MEDIANA:
+        return False
+    try:
+        anunciado = float(oferta.get("priceDiscountRate") or 0)
+    except (TypeError, ValueError):
+        anunciado = 0.0
+    original = _numero(oferta.get("precoOriginal"))
+    if original > preco:
+        anunciado = max(anunciado, (1 - preco / original) * 100)
+    return anunciado >= _DESCONTO_INFLADO_MIN and preco > mediana * 0.97
+
+
+def preco_de_exibido(oferta: dict):
+    """O "de" da loja, ou None quando o desconto dela é inflado."""
+    return None if desconto_inflado(oferta) else oferta.get("precoOriginal")
+
+
+def desconto_exibido(oferta: dict) -> float:
+    if desconto_inflado(oferta):
+        return 0.0
+    try:
+        return float(oferta.get("priceDiscountRate") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def linha_preco_normal(oferta: dict) -> str:
+    """'📊 R$ 40,00 abaixo do preço normal (R$ 189,00 nos últimos 30 dias)'."""
+    preco = _numero(oferta.get("price"))
+    mediana, observados, dias = _historico_numeros(oferta)
+    if (not preco or not mediana or observados < _MIN_DIAS_MEDIANA
+            or dias < _MIN_DIAS_MEDIANA or preco > mediana * 0.95):
+        return ""
+    return (f"📊 R$ {_preco(mediana - preco)} abaixo do preço normal "
+            f"(R$ {_preco(mediana)} nos últimos {min(90, dias)} dias)")
+
+
 def desconto_real(oferta: dict) -> int:
     """Desconto calculado do preço "de" que a própria loja mostra (0 sem ele)."""
-    preco, original = _numero(oferta.get("price")), _numero(oferta.get("precoOriginal"))
+    preco, original = _numero(oferta.get("price")), _numero(preco_de_exibido(oferta))
     if not preco or not original or original <= preco:
         return 0
     return int((1 - preco / original) * 100)
@@ -371,8 +427,8 @@ def _texto_historico(oferta: dict) -> str:
         return ""
     if (observados >= _MIN_DIAS_HISTORICO and dias >= _MIN_DIAS_HISTORICO
             and 0 < preco < minimo * 0.99):
-        return f"📉 Menor preço que vimos nos últimos {min(30, dias)} dias"
-    return ""
+        return f"📉 Menor preço que vimos nos últimos {min(90, dias)} dias"
+    return linha_preco_normal(oferta)
 
 
 def linha_prazo(oferta: dict, agora=None) -> str:
@@ -415,7 +471,7 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     link_html = html.escape(link_afiliado, quote=True)
     titulo = html.escape(titulo_post(oferta))
     preco = oferta.get("price") or oferta.get("priceMin")
-    desconto = float(oferta.get("priceDiscountRate") or 0)
+    desconto = desconto_exibido(oferta)
     rating = oferta.get("ratingStar")
     vendas = oferta.get("sales")
     loja = html.escape(oferta.get("shopName") or "")
@@ -430,7 +486,7 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
 
     # linha de preco. O "de" preferido e o que a propria loja informa; so
     # calculamos a partir do desconto quando ela nao manda esse campo.
-    original = oferta.get("precoOriginal")
+    original = preco_de_exibido(oferta)
     if original and preco:
         try:
             if float(original) > float(preco):

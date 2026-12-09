@@ -1275,6 +1275,9 @@ def pontuacao(oferta: dict) -> float:
     desconto = float(oferta.get("priceDiscountRate") or 0)
     comissao = float(oferta.get("comissao") or 0)
     base = desconto * (1 + comissao * config.PESO_COMISSAO)
+    # Desconto da loja inflado (preço no normal que vimos): metade do peso.
+    if telegram_poster.desconto_inflado(oferta):
+        base *= 0.5
     multiplicador = oferta.get("_multiplicador_desempenho")
     if multiplicador is None:
         multiplicador = store.multiplicador_desempenho(oferta)
@@ -1501,6 +1504,10 @@ def buscar_candidatos(fonte) -> list:
             if motivo == "queda_preco":
                 oferta["_preco_publicacao_anterior"] = store.preco_quando_postada(oid)
             oferta["_historico_preco"] = store.historico_preco(fonte.NOME, oid)
+            if telegram_poster.desconto_inflado(oferta):
+                observabilidade.evento("selo_preco", fonte=fonte.NOME, motivo="desconto_inflado")
+            elif telegram_poster._texto_historico(oferta).startswith("📊"):
+                observabilidade.evento("selo_preco", fonte=fonte.NOME, motivo="abaixo_normal")
             candidatos.append(oferta)
         else:
             rejeicoes["repetida"] += 1

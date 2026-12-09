@@ -174,12 +174,11 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
     )
     link_exibido = _link_exibivel(link_afiliado)
     preco = oferta.get("price") or oferta.get("priceMin")
-    desconto = float(oferta.get("priceDiscountRate") or 0)
-
     import telegram_poster as fmt  # reaproveita a formatacao do texto
 
+    desconto = fmt.desconto_exibido(oferta)
     # o "de" preferido e o que a loja informa, igual ao Telegram
-    original = oferta.get("precoOriginal")
+    original = fmt.preco_de_exibido(oferta)
     linha_preco = ""
     sufixo_app = fmt.sufixo_preco(oferta)
     if original and preco:

@@ -4,15 +4,23 @@ export function titleSearchTerms(value){return String(value||'').trim().slice(0,
 // Selo de preço do cartão: compara com os últimos 30 dias da própria oferta
 // (uma linha por dia em offer_prices). Sem 4 dias de histórico não há selo.
 export const DIAS_SELO=4;
-export function priceLevel(price,days,min,avg) {
+// Desconto inflado (08/12/2026): a loja anuncia 20%+ de desconto, mas o preço
+// está na média que vimos em 7+ dias. O card troca o "−45%" pelo selo.
+export const DIAS_INFLADO=7;
+export function descontoAnunciado(offer) {
+  const p=Number(offer?.price),o=Number(offer?.original_price);
+  return Math.max(Number(offer?.discount)||0,p>0&&o>p?(1-p/o)*100:0);
+}
+export function priceLevel(price,days,min,avg,anunciado=0) {
   const p=Number(price),m=Number(min),a=Number(avg);
   if(!(p>0)||Number(days)<DIAS_SELO||!(m>0)||!(a>0)) return null;
   if(p<=m*1.01||p<=a*0.95) return 'baixo';
+  if(Number(days)>=DIAS_INFLADO&&Number(anunciado)>=20&&p>a*0.97) return 'inflado';
   if(p>=a*1.08) return 'alto';
   return 'medio';
 }
 export function withPriceLevel({history_days,history_min,history_avg,...offer}) {
-  return {...offer,price_level:priceLevel(offer.price,history_days,history_min,history_avg)};
+  return {...offer,price_level:priceLevel(offer.price,history_days,history_min,history_avg,descontoAnunciado(offer))};
 }
 export async function onRequestGet({request,env}) {
   const p=new URL(request.url).searchParams,limit=Math.max(1,Math.min(48,Number(p.get('limit'))||24)),offset=Math.max(0,Math.min(5000,Number(p.get('offset'))||0));

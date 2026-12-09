@@ -35,7 +35,7 @@ class StoreTest(unittest.TestCase):
         store.registrar_precos_produtos([dict(oferta, price=70)], agora=base + 10 * dia)
         historico = store.historico_preco("Shopee", "p1", agora=base + 10 * dia)
         self.assertEqual({"dias_observados": 2, "minimo_anterior": 90.0,
-                          "desde_dias": 10}, historico)
+                          "mediana": 92.5, "desde_dias": 10}, historico)
         self.assertIsNone(store.historico_preco("Shopee", "outro", agora=base))
 
     def test_saude_fontes_conta_rodadas_lidas_e_falhas_por_tipo(self):

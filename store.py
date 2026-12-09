@@ -232,7 +232,7 @@ def resumo_eventos(inicio, fim):
             (int(inicio), int(fim)),
         ).fetchall()
     resultado = {"por_tipo": {}, "rejeicoes": {}, "fallbacks": {},
-                 "falhas_por_canal": {}, "imagens_omitidas": 0}
+                 "falhas_por_canal": {}, "imagens_omitidas": 0, "selos": {}}
     for tipo, motivo, canal, total in linhas:
         total = int(total or 0)
         resultado["por_tipo"][tipo] = resultado["por_tipo"].get(tipo, 0) + total
@@ -242,6 +242,8 @@ def resumo_eventos(inicio, fim):
             resultado["fallbacks"][motivo] = resultado["fallbacks"].get(motivo, 0) + total
             if motivo.startswith("bluesky_imagem_"):
                 resultado["imagens_omitidas"] += total
+        elif tipo == "selo_preco":
+            resultado["selos"][motivo] = resultado["selos"].get(motivo, 0) + total
         elif tipo == "publicacao_falha":
             resultado["falhas_por_canal"][canal or "desconhecido"] = total
     return resultado
@@ -642,7 +644,8 @@ def registrar_vendas_produtos(ofertas, agora=None, janela_dias=7):
     return resultado
 
 
-DIAS_HISTORICO_PRECO = 30
+# 90 dias (08/12/2026): dá o "preço normal" (mediana) além do menor preço.
+DIAS_HISTORICO_PRECO = 90
 
 
 def registrar_precos_produtos(ofertas, agora=None):
@@ -677,16 +680,19 @@ def historico_preco(fonte, oferta_id, agora=None):
     hoje = datetime.datetime.fromtimestamp(momento).date()
     inicio = (hoje - datetime.timedelta(days=DIAS_HISTORICO_PRECO)).isoformat()
     with _conn() as con:
-        linha = con.execute(
-            "SELECT COUNT(*), MIN(preco), MIN(data) FROM precos_produto_diarios "
-            "WHERE fonte=? AND oferta_id=? AND data>=? AND data<?",
+        linhas = con.execute(
+            "SELECT data, preco FROM precos_produto_diarios "
+            "WHERE fonte=? AND oferta_id=? AND data>=? AND data<? ORDER BY data",
             (str(fonte), str(oferta_id), inicio, hoje.isoformat()),
-        ).fetchone()
-    if not linha or not linha[0]:
+        ).fetchall()
+    if not linhas:
         return None
-    primeiro = datetime.date.fromisoformat(linha[2])
-    return {"dias_observados": int(linha[0]), "minimo_anterior": float(linha[1]),
-            "desde_dias": (hoje - primeiro).days}
+    precos = sorted(float(preco) for _, preco in linhas)
+    meio = len(precos) // 2
+    mediana = precos[meio] if len(precos) % 2 else (precos[meio - 1] + precos[meio]) / 2
+    primeiro = datetime.date.fromisoformat(linhas[0][0])
+    return {"dias_observados": len(precos), "minimo_anterior": precos[0],
+            "mediana": round(mediana, 2), "desde_dias": (hoje - primeiro).days}
 
 
 def falhas_consecutivas(canal, limite=20):

@@ -226,16 +226,18 @@ export function infoPage({slug,title,eyebrow,description,content,structured=''})
 }
 
 // Selo de preço (igual ao da vitrine da página inicial), quando a oferta tem histórico.
-const NIVEL_PRECO={baixo:'🟢 Preço baixo',medio:'🟡 Na média',alto:'🔴 Preço alto'};
+const NIVEL_PRECO={baixo:'🟢 Preço baixo',medio:'🟡 Na média',alto:'🔴 Preço alto',inflado:'🟠 Desconto inflado'};
 export function offerCard(offer) {
-  const discount=Number(offer.discount)||0;
+  // Desconto inflado: sem "−45%" nem preço riscado da loja.
+  const inflado=offer.price_level==='inflado';
+  const discount=inflado?0:Number(offer.discount)||0;
   const rating=offer.rating?`⭐ ${Number(offer.rating).toFixed(1)}`:'';
   const sales=offer.sales?`${rating?' · ':''}${compact(offer.sales)} vendidos`:'';
   const store=offer.shop?`<a class="store-link" href="/lojas/${slugify(offer.shop)}">${html(offer.shop)}</a>`:html(offer.source);
   const flags=[offer.payment_label,couponActive(offer)?`Cupom ${offer.coupon_code}`:''].filter(Boolean);
   const status=offer.availability==='unverified'?'<span class="check-pending">Revisando disponibilidade</span>':'';
   const insight=offer.insight_label?`<p class="analysis-chip">${html(offer.insight_label)}</p>`:'';
-  return `<article class="offer-card"><div class="offer-media">${discount?`<span class="discount">−${Math.round(discount)}%</span>`:''}${NIVEL_PRECO[offer.price_level]?`<span class="price-level level-${offer.price_level}" title="Comparado com os últimos 30 dias">${NIVEL_PRECO[offer.price_level]}</span>`:''}<a class="offer-detail-link" href="${offerPath(offer)}"><img src="${html(offer.image_url)}" alt="${html(offer.title)}" loading="lazy"></a></div><div class="offer-body"><div class="card-kicker"><span class="source">${html(offer.source)}</span></div>${status}${insight}<h3><a class="title-link" href="${offerPath(offer)}">${html(offer.title)}</a></h3>${flags.length?`<div class="offer-flags">${flags.map(flag=>`<span>${html(flag)}</span>`).join('')}</div>`:''}<div class="card-price"><span class="price">${html(money(offer.price))}</span>${offer.original_price?`<span class="was">${html(money(offer.original_price))}</span>`:''}</div>${priceCheckHtml(offer)}<p class="meta">${rating}${sales}</p><p class="card-store">${store}</p><a class="buy" href="/go/${encodeURIComponent(offer.id)}" rel="nofollow sponsored">Ver oferta ↗</a></div></article>`;
+  return `<article class="offer-card"><div class="offer-media">${discount?`<span class="discount">−${Math.round(discount)}%</span>`:''}${NIVEL_PRECO[offer.price_level]?`<span class="price-level level-${offer.price_level}" title="Comparado com os últimos 30 dias">${NIVEL_PRECO[offer.price_level]}</span>`:''}<a class="offer-detail-link" href="${offerPath(offer)}"><img src="${html(offer.image_url)}" alt="${html(offer.title)}" loading="lazy"></a></div><div class="offer-body"><div class="card-kicker"><span class="source">${html(offer.source)}</span></div>${status}${insight}<h3><a class="title-link" href="${offerPath(offer)}">${html(offer.title)}</a></h3>${flags.length?`<div class="offer-flags">${flags.map(flag=>`<span>${html(flag)}</span>`).join('')}</div>`:''}<div class="card-price"><span class="price">${html(money(offer.price))}</span>${offer.original_price&&!inflado?`<span class="was">${html(money(offer.original_price))}</span>`:''}</div>${priceCheckHtml(offer)}<p class="meta">${rating}${sales}</p><p class="card-store">${store}</p><a class="buy" href="/go/${encodeURIComponent(offer.id)}" rel="nofollow sponsored">Ver oferta ↗</a></div></article>`;
 }
 
 export function notFound(title='Página não encontrada') {

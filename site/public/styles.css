@@ -189,6 +189,8 @@ footer small{grid-column:1 / -1;grid-row:3;color:var(--muted);font-size:13px;bor
 .price-verdict.great,.price-verdict.good{border-color:var(--green);background:#e8f7f0}
 .price-verdict.high{border-color:#b54019;background:#fff0e9}
 .price-verdict.stable{border-color:#8a6500;background:#fff7d4}
+.price-verdict .below-normal{margin-top:8px;color:var(--green);font-weight:800}
+.price-level.level-inflado{background:#fff0e9;color:#8a3a12}
 .history-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);margin-bottom:24px}
 .history-stats>div{padding:15px 17px;border-right:1px solid var(--line)}
 .history-stats>div:last-child{border-right:0}

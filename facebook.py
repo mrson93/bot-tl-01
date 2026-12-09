@@ -65,8 +65,8 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     # desnecessárias mesmo quando o card ainda tinha espaço para o título.
     titulo = fmt.titulo_post(oferta)
     preco = oferta.get("price") or oferta.get("priceMin")
-    desconto = float(oferta.get("priceDiscountRate") or 0)
-    original = oferta.get("precoOriginal")
+    desconto = fmt.desconto_exibido(oferta)
+    original = fmt.preco_de_exibido(oferta)
     humana = fmt.chamada_inicial(oferta)
     linhas = []
     if humana:

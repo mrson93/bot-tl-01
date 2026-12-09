@@ -268,6 +268,14 @@ def linha_sem_cota(momento):
     return f"📵 Buffer sem cota a partir das {hora}: X e Facebook pararam até a cota renovar"
 
 
+def linha_selos(eventos):
+    selos = (eventos or {}).get("selos") or {}
+    if not selos:
+        return None
+    return (f"🏷 Selos (ofertas candidatas): {selos.get('abaixo_normal', 0)} abaixo do preço normal"
+            f" · {selos.get('desconto_inflado', 0)} com desconto inflado (de/por escondido)")
+
+
 def alerta_cliques_zerados(cliques_links_dia, posts_dia, minimo_posts=10):
     """Dia com posts e nenhum clique nos links curtos é contagem quebrada.
 
@@ -637,6 +645,7 @@ def enviar_se_devido(agora=None, forcar=False):
             print("⚠️ Status da extensão do ML indisponível: "
                   f"{seguranca.redigir_segredos(erro)}")
     funcionamento = [linha_descartes(cliques_links_dia), linha_extensao(extensao),
+                     linha_selos(eventos),
                      linha_sem_cota(store._estado(f"buffer_sem_cota:{chave}"))]
     tendencias = store.tendencias_diarias(agora.date())
     testes_ab = store.resumo_experimentos(agora.date())

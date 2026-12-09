@@ -102,7 +102,7 @@ def gerar(oferta: dict) -> bytes:
     titulo = re.sub(r"(?:\.{3,}|…)+$", "", titulo).rstrip() or "Oferta"
     linhas, titulo_fonte, entrelinha = _ajustar_titulo(draw, titulo)
     preco = base._preco(oferta.get("price") or oferta.get("priceMin"))
-    desconto = float(oferta.get("priceDiscountRate") or 0)
+    desconto = fmt.desconto_exibido(oferta)
     layout = _layout_texto(
         draw, linhas, titulo_fonte, entrelinha, preco, desconto
     )

@@ -87,9 +87,9 @@ def _cortar_palavras(texto: str, limite: int) -> str:
 def montar_texto(oferta: dict, link_afiliado: str) -> str:
     link = seguranca.validar_url_https_publica(link_afiliado, "Link de afiliado")
     preco = oferta.get("price") or oferta.get("priceMin")
-    desconto = float(oferta.get("priceDiscountRate") or 0)
+    desconto = fmt.desconto_exibido(oferta)
     linha_preco = f"💰 R$ {_preco(preco)}" if preco else ""
-    original = oferta.get("precoOriginal")
+    original = fmt.preco_de_exibido(oferta)
     try:
         if original and preco and float(original) > float(preco):
             linha_preco = f"💰 De R$ {_preco(original)} por R$ {_preco(preco)}{fmt.sufixo_desconto(oferta)}"
