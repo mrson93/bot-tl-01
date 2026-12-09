@@ -152,7 +152,7 @@ def _facebook():
 
 
 def _x():
-    buffer_facebook.publicar_no_canal(TEXTO_X, None, ARTE_URL, buffer_x._canal(),
+    buffer_facebook.publicar_no_canal(buffer_x._com_hashtag(TEXTO_X), None, ARTE_URL, buffer_x._canal(),
                                       api_key=buffer_x._chave())
     return "enviado pelo Buffer (fixe à mão)"
 

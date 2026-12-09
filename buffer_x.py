@@ -14,7 +14,11 @@ import time
 NOME = "X"
 TRACKING_ID = "x"
 _CHANNEL_ID = re.compile(r"^[0-9a-f]{24}$", re.IGNORECASE)
-_LIMITE_TEXTO = 280
+# Hashtag no fim de todo post do X (só no X). Vazio desliga.
+HASHTAG = os.getenv("X_HASHTAG", "#SDV").strip()
+_SUFIXO = f"\n\n{HASHTAG}" if HASHTAG else ""
+# O texto montado deixa espaço para a hashtag (ASCII: 1 caractere cada).
+_LIMITE_TEXTO = 280 - len(_SUFIXO)
 _URL = re.compile(r"https://[^\s]+", re.IGNORECASE)
 _TCO_TAMANHO = 23
 
@@ -51,6 +55,12 @@ def _chave() -> str:
     """Reaproveita a chave do Facebook quando ambos estão no mesmo Buffer."""
     return (os.getenv("BUFFER_X_API_KEY", "").strip()
             or os.getenv("BUFFER_API_KEY", "").strip())
+
+
+def _com_hashtag(texto: str) -> str:
+    if not _SUFIXO or texto.rstrip().endswith(HASHTAG):
+        return texto
+    return texto.rstrip() + _SUFIXO
 
 
 def esta_configurada() -> bool:
@@ -165,13 +175,13 @@ def postar(oferta: dict, link_afiliado: str) -> None:
     def criar():
         try:
             return buffer_api.publicar_no_canal(
-                texto, card, oferta.get("imageUrl"), _canal(), api_key=chave,
+                _com_hashtag(texto), card, oferta.get("imageUrl"), _canal(), api_key=chave,
             )
         except buffer_api.FalhaHospedagemCard as erro:
             print("   ⚠️  X via Buffer sem card personalizado: "
                   f"{seguranca.redigir_segredos(erro)}")
             return buffer_api.publicar_no_canal(
-                texto, None, oferta.get("imageUrl"), _canal(), api_key=chave,
+                _com_hashtag(texto), None, oferta.get("imageUrl"), _canal(), api_key=chave,
             )
     buffer_api.publicar_confirmado(
         str(oferta.get("oferta_id") or ""), NOME, criar, api_key=chave,
@@ -184,13 +194,13 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
         raise RuntimeError("Buffer não configurado para o X")
     corpo = fmt.texto_cupom(cupom, html_ok=False)
     # O X conta cada link como 23 caracteres.
-    while _comprimento_x(corpo + "\n🔗 " + link_afiliado) > 280 and "\n" in corpo:
+    while _comprimento_x(corpo + "\n🔗 " + link_afiliado) > _LIMITE_TEXTO and "\n" in corpo:
         corpo = corpo.rsplit("\n", 1)[0]
     texto = corpo + "\n🔗 " + link_afiliado
     chave = _chave()
     buffer_api.publicar_confirmado(
         str(cupom.get("id") or ""), NOME,
-        lambda: buffer_api.publicar_no_canal(texto, None, fmt.imagem_cupom(cupom.get("fonte")), _canal(), api_key=chave),
+        lambda: buffer_api.publicar_no_canal(_com_hashtag(texto), None, fmt.imagem_cupom(cupom.get("fonte")), _canal(), api_key=chave),
         api_key=chave,
     )
 
@@ -200,7 +210,7 @@ def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str) -> None:
     if not esta_configurada():
         raise RuntimeError("Buffer não configurado para o X")
     cabeca, linhas, rodape = fmt.texto_resumo_redes(cupons, link)
-    while linhas and _comprimento_x("\n".join([cabeca, *linhas, rodape])) > 280:
+    while linhas and _comprimento_x("\n".join([cabeca, *linhas, rodape])) > _LIMITE_TEXTO:
         linhas.pop()
     if not linhas:
         raise RuntimeError("Nenhum cupom coube no post do X")
@@ -208,7 +218,7 @@ def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str) -> None:
     chave = _chave()
     buffer_api.publicar_confirmado(
         f"resumo_cupons_{chave_resumo}", NOME,
-        lambda: buffer_api.publicar_no_canal(texto, None, fmt.imagem_resumo_cupons(cupons), _canal(), api_key=chave),
+        lambda: buffer_api.publicar_no_canal(_com_hashtag(texto), None, fmt.imagem_resumo_cupons(cupons), _canal(), api_key=chave),
         api_key=chave,
     )
 
@@ -220,12 +230,12 @@ def postar_convite_telegram(link: str, variante=0) -> None:
         raise RuntimeError("Buffer não configurado para o X")
     textos = bluesky._CONVITES_TELEGRAM
     texto = f"{textos[int(variante) % len(textos)]}\n\nEntre no canal: {link}"
-    if _comprimento_x(texto) > 280:
+    if _comprimento_x(texto) > _LIMITE_TEXTO:
         raise ValueError("Convite do Telegram passa de 280 caracteres no X")
     chave = _chave()
     buffer_api.publicar_confirmado(
         f"convite_telegram_{variante}", NOME,
-        lambda: buffer_api.publicar_no_canal(texto, None, None, _canal(), api_key=chave),
+        lambda: buffer_api.publicar_no_canal(_com_hashtag(texto), None, None, _canal(), api_key=chave),
         api_key=chave,
     )
 
@@ -238,11 +248,11 @@ def postar_post_do_dia(texto_sem_link: str, link: str, oferta_id: str) -> None:
     if not esta_configurada():
         raise RuntimeError("Buffer não configurado para o X")
     texto = f"{texto_sem_link}\n\n{CHAMADA_POST_DO_DIA} {link}"
-    if _comprimento_x(texto) > 280:
+    if _comprimento_x(texto) > _LIMITE_TEXTO:
         raise ValueError("Post do dia passa de 280 caracteres no X")
     chave = _chave()
     buffer_api.publicar_confirmado(
         f"post_do_dia_{oferta_id}", NOME,
-        lambda: buffer_api.publicar_no_canal(texto, None, None, _canal(), api_key=chave),
+        lambda: buffer_api.publicar_no_canal(_com_hashtag(texto), None, None, _canal(), api_key=chave),
         api_key=chave,
     )

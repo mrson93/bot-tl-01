@@ -297,7 +297,7 @@ class CuponsNasRedesTest(unittest.TestCase):
         texto = no_canal.call_args.args[0]
         self.assertLessEqual(buffer_x._comprimento_x(texto), 280)
         self.assertTrue(texto.startswith("🎟 CUPONS DO MOMENTO\n• Mercado Livre: R$ 100 OFF em Smartphones e Celulares (mín. R$ 1.999)"))
-        self.assertTrue(texto.endswith("https://canaltabarato.com.br/cupons"))
+        self.assertTrue(texto.endswith("https://canaltabarato.com.br/cupons\n\n#SDV"))
         self.assertEqual("https://canaltabarato.com.br/img/cupom-mercadolivre.jpg", no_canal.call_args.args[2])
         self.assertEqual("resumo_cupons_2026-11-30-12", conf.call_args.args[0])
         with patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
