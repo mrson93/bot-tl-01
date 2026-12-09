@@ -185,3 +185,21 @@ test('relatório devolve os descartes do período por motivo',async()=>{
   assert.deepEqual(body.dropped,{'pais:US':4,repetido:2});
   assert.deepEqual(range,['2026-12-08','2026-12-08']);
 });
+
+test('relatório mostra posts e cliques pela hora do post em Brasília',async()=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const banco=new DatabaseSync(':memory:');
+  banco.exec(`CREATE TABLE links(slug TEXT PRIMARY KEY,destination TEXT,offer_id TEXT,channel TEXT,source TEXT,created_at INTEGER);
+    CREATE TABLE clicks(slug TEXT,clicked_at INTEGER);`);
+  const h19=Date.UTC(2026,11,8,22,10)/1000, h9=Date.UTC(2026,11,8,12,5)/1000; // 19h10 e 9h05 em Brasília
+  banco.prepare('INSERT INTO links VALUES(?,?,?,?,?,?)').run('a','https://x','o1','Telegram','Shopee',h19);
+  banco.prepare('INSERT INTO links VALUES(?,?,?,?,?,?)').run('b','https://x','o2','Telegram','Shopee',h19+60);
+  banco.prepare('INSERT INTO links VALUES(?,?,?,?,?,?)').run('c','https://x','o3','X','Amazon',h9);
+  for(const slug of ['a','a','b']) banco.prepare('INSERT INTO clicks VALUES(?,?)').run(slug,h19+3600);
+  const DB={prepare(sql){let args=[];return {bind(...a){args=a;return this;},
+    async all(){return {results:banco.prepare(sql).all(...args)};}};}};
+  const request=new Request(`https://go.canaltabarato.com.br/api/stats?start=${h9-100}&end=${h19+7200}`,
+    {headers:{Authorization:`Bearer ${'a'.repeat(32)}`}});
+  const body=await (await worker.fetch(request,env({DB}))).json();
+  assert.deepEqual(body.by_post_hour,{9:{links:1,clicks:0},19:{links:2,clicks:3}});
+});

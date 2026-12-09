@@ -53,3 +53,17 @@ a responder "System Error" o tempo todo; a consulta exata de um produto
   normais e disputa a vaga como qualquer oferta. O aviso "API fora" continua.
 - **Relatório**: "🛟 Shopee pela reserva: N oferta(s)" no bloco Funcionamento
   (postadas com `origem='reserva'`).
+
+## Horário dos posts e desconto medido da Shopee (09/12/2026, noite)
+
+- **Horário**: o redirecionador devolve `by_post_hour` (links criados e cliques
+  que receberam, pela hora do post em Brasília). O placar de segunda-feira ganha
+  "Por horário do post": faixas de 3 h com posts, cliques e cliques a cada 100,
+  mais "Melhor horário / pior" entre faixas com 10+ posts. Ajustar o horário de
+  postagem continua manual (ex.: `HORAS_PICO`).
+- **Desconto medido (Shopee)**: `GET /api/shopee-medias` dá a média de 30 dias
+  (menor preço de cada dia, 5+ dias) de cada produto da Shopee no site. O bot
+  anota `_desconto_medido` (queda sobre essa média) e usa o maior entre ele e o
+  desconto da loja no filtro e na nota. O post continua mostrando o desconto da
+  loja; com 7+ dias de média, o selo "abaixo do preço normal" aparece mesmo
+  sem histórico próprio do bot.

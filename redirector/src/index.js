@@ -122,7 +122,26 @@ async function stats(request, env) {
   }
   return json({ total, by_channel: byChannel, by_source: bySource,
     by_channel_source: byChannelSource,
-    by_offer: byOffer, dropped: await droppedBetween(env, start, end) });
+    by_offer: byOffer, dropped: await droppedBetween(env, start, end),
+    by_post_hour: await byPostHour(env, start, end) });
+}
+
+// Links criados (posts) e cliques que eles receberam, pela hora do post em
+// Brasília (UTC-3): mostra em que horário postar rende clique.
+async function byPostHour(env, start, end) {
+  try {
+    const rows = await env.DB.prepare(
+      "SELECT ((l.created_at-10800)/3600)%24 AS hour,COUNT(DISTINCT l.slug) AS links,COUNT(c.slug) AS clicks " +
+      "FROM links l LEFT JOIN clicks c ON c.slug=l.slug WHERE l.created_at>=? AND l.created_at<? GROUP BY hour",
+    ).bind(start, end).all();
+    const result = {};
+    for (const row of rows.results || []) {
+      result[Number(row.hour)] = { links: Number(row.links || 0), clicks: Number(row.clicks || 0) };
+    }
+    return result;
+  } catch {
+    return {};
+  }
 }
 
 // Acessos descartados por motivo, nos dias (de Brasília) do intervalo.

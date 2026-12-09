@@ -132,6 +132,26 @@ def ler_reserva_shopee(limite=20):
         raise RuntimeError(f"Site recusou a reserva da Shopee ({resposta.status_code})")
     return [i for i in (resposta.json() or {}).get("itens") or [] if isinstance(i, dict)]
 
+
+def ler_medias_shopee():
+    """{oferta_id: (média de 30 dias, dias com preço)} dos produtos da Shopee no site."""
+    resposta = requests.get(
+        _api_path("/api/shopee-medias"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou as médias da Shopee ({resposta.status_code})")
+    medias = {}
+    for oferta_id, valor in ((resposta.json() or {}).get("medias") or {}).items():
+        try:
+            media, dias = float(valor[0]), int(valor[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if media > 0:
+            medias[str(oferta_id)] = (media, dias)
+    return medias
+
 def resumo_landing(dia):
     """Funil da landing page (/entrar) e entradas/saídas do canal num dia (YYYY-MM-DD)."""
     resposta = requests.get(

@@ -68,4 +68,10 @@ def resumo_cliques(inicio, fim):
                        (dados.get("by_offer") or {}).items()},
         "descartados": {str(k): int(v) for k, v in
                         (dados.get("dropped") or {}).items()},
+        "por_hora_post": {
+            int(hora): {"links": int((v or {}).get("links") or 0),
+                        "cliques": int((v or {}).get("clicks") or 0)}
+            for hora, v in (dados.get("by_post_hour") or {}).items()
+            if str(hora).isdigit() and 0 <= int(hora) <= 23 and isinstance(v, dict)
+        },
     }

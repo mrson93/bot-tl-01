@@ -1199,6 +1199,10 @@ def motivo_rejeicao_filtro(oferta: dict):
         desconto = min(desconto, desconto_real) if desconto else desconto_real
         oferta["priceDiscountRate"] = round(desconto, 2)
 
+    # Desconto medido por nós (queda sobre a média de 30 dias do site) vale
+    # para o filtro quando é maior que o informado pela loja (Shopee).
+    desconto = max(desconto, float(oferta.get("_desconto_medido") or 0))
+
     if preco < config.MIN_PRICE:
         return "preco"
     # Listas curadas já passaram pelo olho do operador.
@@ -1350,7 +1354,8 @@ def pontuacao(oferta: dict) -> float:
     e quem le o canal quer a promocao. Assim a comissao so desempata entre
     ofertas parecidas.
     """
-    desconto = float(oferta.get("priceDiscountRate") or 0)
+    desconto = max(float(oferta.get("priceDiscountRate") or 0),
+                   float(oferta.get("_desconto_medido") or 0))
     comissao = float(oferta.get("comissao") or 0)
     base = desconto * (1 + comissao * config.PESO_COMISSAO)
     # Desconto da loja inflado (preço no normal que vimos): metade do peso.
@@ -1450,6 +1455,42 @@ def repescagem_boa(oferta, preco, agora=None) -> bool:
     return bool(preco) and (anterior is None or preco <= anterior)
 
 
+DESCONTO_MEDIDO_DIAS = 5
+
+
+def aplicar_desconto_medido(ofertas, medias=None):
+    """Anota a queda real de cada produto sobre a média de 30 dias do site.
+
+    Não muda o desconto que a loja informa (é ele que aparece no post); entra
+    no filtro e na nota. Com 7+ dias, também alimenta o selo "abaixo do preço
+    normal" quando o bot ainda não tem histórico próprio do produto.
+    """
+    if medias is None:
+        if not site_publisher.esta_configurado():
+            return 0
+        try:
+            medias = site_publisher.ler_medias_shopee()
+        except Exception as erro:
+            print(f"   ⚠️  Médias da Shopee indisponíveis: {seguranca.redigir_segredos(erro)}")
+            return 0
+    marcadas = 0
+    for oferta in ofertas:
+        media, dias = medias.get(str(oferta.get("oferta_id") or ""), (0, 0))
+        try:
+            preco = float(oferta.get("price") or 0)
+        except (TypeError, ValueError):
+            preco = 0
+        if not preco or not media or dias < DESCONTO_MEDIDO_DIAS or preco >= media:
+            continue
+        oferta["_desconto_medido"] = round((1 - preco / media) * 100, 1)
+        oferta["_media_site"] = {"mediana": round(media, 2), "dias_observados": dias,
+                                 "desde_dias": 30}
+        marcadas += 1
+    if marcadas:
+        print(f"   📉 Shopee: {marcadas} produto(s) abaixo da média de 30 dias do site.")
+    return marcadas
+
+
 def _ofertas_da_reserva(fonte) -> list:
     """Reserva da loja (hoje só a Shopee) quando a busca geral da API falha."""
     buscar = getattr(fonte, "buscar_reserva", None)
@@ -1533,6 +1574,8 @@ def buscar_candidatos(fonte) -> list:
         "comissao": 0, "repetida": 0, "replica": 0, "modelo_antigo": 0,
         "repescagem_sem_cliques": 0, "botize": 0,
     }
+    if fonte.NOME == "Shopee":
+        aplicar_desconto_medido(ofertas)
     # Amazon: pula o que o Botize já postou no canal (mesmo produto duas vezes).
     do_botize = set()
     if fonte.NOME == "Amazon" and config.BOTIZE_DEDUPE_HORAS:
@@ -1606,7 +1649,8 @@ def buscar_candidatos(fonte) -> list:
             oferta["_motivo"] = motivo or "canal_pendente"
             if motivo == "queda_preco":
                 oferta["_preco_publicacao_anterior"] = store.preco_quando_postada(oid)
-            oferta["_historico_preco"] = store.historico_preco(fonte.NOME, oid)
+            oferta["_historico_preco"] = (store.historico_preco(fonte.NOME, oid)
+                                          or oferta.get("_media_site"))
             if telegram_poster.desconto_inflado(oferta):
                 observabilidade.evento("selo_preco", fonte=fonte.NOME, motivo="desconto_inflado")
             elif telegram_poster._texto_historico(oferta).startswith("📊"):

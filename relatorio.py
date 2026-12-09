@@ -350,6 +350,34 @@ def placar_redes(cliques, posts_por_fonte_canal, minimo_posts=20):
     return linhas
 
 
+
+FAIXAS_HORARIO = ((6, 9), (9, 12), (12, 15), (15, 18), (18, 21), (21, 24), (0, 6))
+
+
+def linhas_horario(por_hora_post, minimo_links=10):
+    """Cliques a cada 100 posts, pela faixa de horário do post (Brasília)."""
+    if not por_hora_post:
+        return []
+    faixas = []
+    for inicio, fim in FAIXAS_HORARIO:
+        links = sum(int((por_hora_post.get(h) or {}).get("links") or 0) for h in range(inicio, fim))
+        cliques = sum(int((por_hora_post.get(h) or {}).get("cliques") or 0) for h in range(inicio, fim))
+        if links:
+            faixas.append((f"{inicio:02d}–{fim:02d}h", links, cliques))
+    if not faixas:
+        return []
+    linhas = [f"{nome}: {links} posts · {cliques} cliques · "
+              f"{_numero(100 * cliques / links)} a cada 100" for nome, links, cliques in faixas]
+    validas = [f for f in faixas if f[1] >= minimo_links]
+    if validas and any(c for _, _, c in validas):
+        melhor = max(validas, key=lambda f: (f[2] / f[1], f[2]))
+        pior = min(validas, key=lambda f: (f[2] / f[1], -f[1]))
+        resumo = f"Melhor horário: {melhor[0]}"
+        if pior is not melhor:
+            resumo += f" · pior: {pior[0]}"
+        linhas.append(resumo)
+    return linhas
+
 def alerta_cliques_zerados(cliques_links_dia, posts_dia, minimo_posts=10):
     """Dia com posts e nenhum clique nos links curtos é contagem quebrada.
 
@@ -369,7 +397,7 @@ def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
            alertas=None, sem_conversao=None, cliques=None, tendencias=None,
            testes_ab=None, eventos=None, diario_ali=None, diario_shopee=None,
            cliques_dia=None, saude=None, posts_7d=None, funcionamento=None,
-           placar=None):
+           placar=None, horarios=None):
     """Relatório curto, em blocos estáveis, para leitura rápida no Telegram."""
     sucessos = sum(qtd for _, ok, _, qtd in linhas if ok)
     falhas = sum(qtd for _, ok, _, qtd in linhas if not ok)
@@ -456,9 +484,13 @@ def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
         blocos.extend(["", "⚙️ FUNCIONAMENTO · ONTEM"])
         blocos.extend(funcionamento)
 
-    if placar:
+    if placar or horarios:
         blocos.extend(["", "🏁 PLACAR DAS REDES · 7 DIAS"])
-        blocos.extend(f"• {linha}" for linha in placar)
+        blocos.extend(f"• {linha}" for linha in placar or [])
+    if horarios:
+        blocos.append("Por horário do post (links curtos):")
+        blocos.extend(f"• {linha}" for linha in horarios)
+    if placar or horarios:
         blocos.append("(Cliques de pessoas; robôs ficam de fora. Vendas por rede "
                       "não aparecem: a Amazon esconde volumes baixos.)")
 
@@ -657,6 +689,7 @@ def enviar_se_devido(agora=None, forcar=False):
     )
     cliques_resumos, cliques_dia_resumos = [], []
     cliques_links_dia = None
+    links_7d = None
     provedores_cliques = []
     if shortlinks.esta_configurado():
         provedores_cliques.append(("links próprios", shortlinks))
@@ -674,7 +707,10 @@ def enviar_se_devido(agora=None, forcar=False):
             print(f"⚠️ Cliques de ontem ({nome_provedor}) indisponiveis: "
                   f"{seguranca.redigir_segredos(erro)}")
         try:
-            cliques_resumos.append(provedor.resumo_cliques(inicio_7d, agora))
+            resumo_7d = provedor.resumo_cliques(inicio_7d, agora)
+            cliques_resumos.append(resumo_7d)
+            if provedor is shortlinks:
+                links_7d = resumo_7d
         except Exception as erro:
             print(f"⚠️ Cliques ({nome_provedor}) indisponiveis: "
                   f"{seguranca.redigir_segredos(erro)}")
@@ -738,6 +774,8 @@ def enviar_se_devido(agora=None, forcar=False):
     placar = (placar_redes(cliques, store.publicacoes_por_fonte_canal(
         inicio_7d.timestamp(), agora.timestamp()))
         if forcar or agora.weekday() == 0 else None)
+    horarios = (linhas_horario((links_7d or {}).get("por_hora_post"))
+                if placar is not None else None)
     tendencias = store.tendencias_diarias(agora.date())
     testes_ab = store.resumo_experimentos(agora.date())
     url = f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -750,7 +788,7 @@ def enviar_se_devido(agora=None, forcar=False):
                        cliques_dia=cliques_dia, saude=saude,
                        posts_7d=publicacoes,
                        funcionamento=funcionamento,
-                       placar=placar)}, timeout=30)
+                       placar=placar, horarios=horarios)}, timeout=30)
     corpo = resposta.json()
     if not corpo.get("ok"):
         raise RuntimeError(f"Telegram recusou o relatório: {corpo}")
