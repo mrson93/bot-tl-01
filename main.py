@@ -1507,11 +1507,19 @@ def _ofertas_da_reserva(fonte) -> list:
     return ofertas
 
 
-def buscar_candidatos(fonte) -> list:
-    """Busca e filtra uma loja; a publicação acontece só após comparar todas."""
+def buscar_candidatos(fonte, so_reserva=False) -> list:
+    """Busca e filtra uma loja; a publicação acontece só após comparar todas.
+
+    Com so_reserva, filtra só a reserva da loja (a busca já rodou sem aptas).
+    """
     api = fonte.NOME in LOJAS_DE_API
     via_reserva = False
-    if api and monitor.api_em_espera(fonte.NOME):
+    if so_reserva:
+        ofertas = _ofertas_da_reserva(fonte)
+        if not ofertas:
+            return []
+        via_reserva = True
+    elif api and monitor.api_em_espera(fonte.NOME):
         print(f"⏸️  {fonte.NOME}: API fora do ar; próxima tentativa em até 30 min.")
         ofertas = _ofertas_da_reserva(fonte)
         if not ofertas:
@@ -1683,6 +1691,10 @@ def buscar_candidatos(fonte) -> list:
         except Exception as erro_alerta:
             print("   ⚠️  Aviso de estoque indisponível: "
                   f"{seguranca.redigir_segredos(erro_alerta)}")
+    # A busca funcionou mas nada passou nos filtros: tenta a reserva da loja.
+    if not candidatos and not via_reserva and callable(getattr(fonte, "buscar_reserva", None)):
+        print(f"   🛟 {fonte.NOME}: busca sem ofertas aptas; tentando a reserva.")
+        return buscar_candidatos(fonte, so_reserva=True)
     return candidatos
 
 

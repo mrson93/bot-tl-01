@@ -61,6 +61,20 @@ class ReservaShopeeTest(unittest.TestCase):
         ok.assert_not_called()
         self.assertEqual(["shopee_9_9"], [c["oferta_id"] for c in candidatos])
 
+    def test_reserva_entra_quando_a_busca_nao_traz_aptas(self):
+        class Fonte:
+            NOME = "Shopee"
+            def buscar_ofertas(self):
+                return [dict(produto("shopee_8_8", 40), priceDiscountRate=2)]  # desconto baixo
+            def buscar_reserva(self):
+                return [produto("shopee_9_9", 40)]
+        with patch.object(main.monitor, "api_em_espera", return_value=False), \
+             patch.object(main.monitor, "registrar_api_ok") as ok, \
+             patch.object(main, "_ordenar_candidatos", side_effect=lambda x: x):
+            candidatos = main.buscar_candidatos(Fonte())
+        ok.assert_called_once()
+        self.assertEqual(["shopee_9_9"], [c["oferta_id"] for c in candidatos])
+
     def test_sem_reserva_segue_como_antes(self):
         class Fonte:
             NOME = "AliExpress"
