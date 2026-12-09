@@ -14,8 +14,8 @@ import time
 NOME = "X"
 TRACKING_ID = "x"
 _CHANNEL_ID = re.compile(r"^[0-9a-f]{24}$", re.IGNORECASE)
-# Hashtag no fim de todo post do X (só no X). Vazio desliga.
-HASHTAG = os.getenv("X_HASHTAG", "#SDV").strip()
+# Hashtags no fim de todo post do X (só no X), separadas por espaço. Vazio desliga.
+HASHTAG = " ".join(os.getenv("X_HASHTAG", "#SDV #ofertas").split())
 _SUFIXO = f"\n\n{HASHTAG}" if HASHTAG else ""
 # O texto montado deixa espaço para a hashtag (ASCII: 1 caractere cada).
 _LIMITE_TEXTO = 280 - len(_SUFIXO)

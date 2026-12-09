@@ -6,8 +6,8 @@ import buffer_x
 
 class HashtagXTest(unittest.TestCase):
     def test_hashtag_no_fim_e_texto_dentro_de_280(self):
-        self.assertEqual("oferta\n\n#SDV", buffer_x._com_hashtag("oferta\n"))
-        self.assertEqual("já tem\n\n#SDV", buffer_x._com_hashtag("já tem\n\n#SDV"))
+        self.assertEqual("oferta\n\n#SDV #ofertas", buffer_x._com_hashtag("oferta\n"))
+        self.assertEqual("já tem\n\n#SDV #ofertas", buffer_x._com_hashtag("já tem\n\n#SDV #ofertas"))
         oferta = {"oferta_id": "o1", "productName": "Produto com nome enorme " * 20, "price": 99.9,
                   "priceDiscountRate": 40, "fonte": "Amazon"}
         with patch.object(buffer_x, "esta_configurada", return_value=True), \
@@ -19,7 +19,7 @@ class HashtagXTest(unittest.TestCase):
             buffer_x.postar_post_do_dia("🏆 OFERTA DO DIA\nX", "https://t.me/CanalTaBarato", "o1")
         for chamada in no_canal.call_args_list:
             texto = chamada.args[0]
-            self.assertTrue(texto.endswith("\n\n#SDV"))
+            self.assertTrue(texto.endswith("\n\n#SDV #ofertas"))
             self.assertLessEqual(buffer_x._comprimento_x(texto), 280)
 
     def test_vazio_desliga(self):
