@@ -91,7 +91,7 @@ jobs:
       BUFFER_NOTA_PERCENTIL: ${{ vars.BUFFER_NOTA_PERCENTIL || '60' }}
       REPOST_CLICADAS_ATIVO: ${{ vars.REPOST_CLICADAS_ATIVO || 'true' }}
       REPOST_CLICADAS_MIN_CLIQUES: ${{ vars.REPOST_CLICADAS_MIN_CLIQUES || '3' }}
-      X_HASHTAG: ${{ vars.X_HASHTAG || '#SDV #ofertas' }}
+      X_HASHTAG: "${{ vars.X_HASHTAG || '#SDV #ofertas' }}"
       REELS_ATIVO: ${{ vars.REELS_ATIVO || 'true' }}
       REELS_HORAS: ${{ vars.REELS_HORAS || '12,19' }}
       REELS_FACEBOOK_ATIVO: ${{ vars.REELS_FACEBOOK_ATIVO || 'true' }}

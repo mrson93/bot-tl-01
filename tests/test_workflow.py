@@ -35,6 +35,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("AMAZON_LIST_URL: ${{ vars.AMAZON_LIST_URL }}", workflow)
         self.assertIn("BLOG_RASCUNHO_AUTOMATICO: 'false'", workflow)
 
+    def test_valor_sem_aspas_nao_tem_comentario_no_meio_da_expressao(self):
+        # Em YAML, " #" num valor sem aspas vira comentário: a expressão
+        # ${{ ... }} fica aberta e o GitHub recusa o workflow inteiro (422).
+        for arquivo in Path(".github/workflows").glob("*.yml"):
+            for numero, linha in enumerate(arquivo.read_text(encoding="utf-8").splitlines(), 1):
+                valor = linha.split(":", 1)[1].strip() if ":" in linha else ""
+                if valor.startswith("${{") and " #" in valor:
+                    self.fail(f"{arquivo}:{numero} precisa de aspas: {linha.strip()}")
+
     def test_testes_rodam_em_ci_separado(self):
         workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("pull_request:", workflow)
