@@ -220,6 +220,14 @@ REELS_HASHTAGS = " ".join((_get("REELS_HASHTAGS")
                            or "#achadinhos #achadinhosdacasa #ofertas #promoção #casa").split()[:5])
 REELS_ESPERA_TENTATIVAS = max(1, min(60, _int("REELS_ESPERA_TENTATIVAS", 30)))
 REELS_ESPERA_SEGUNDOS = max(1, min(10, _int("REELS_ESPERA_SEGUNDOS", 4)))
+# Carrossel: 5 achados num tema, 1 por dia; links na página /achados (bio).
+CAROSSEL_ATIVO = _bool("CAROSSEL_ATIVO", True)
+CAROSSEL_HORAS = _horas("CAROSSEL_HORAS", "20")
+CAROSSEL_FACEBOOK_ATIVO = _bool("CAROSSEL_FACEBOOK_ATIVO", True)
+CAROSSEL_DESCONTO_MINIMO = max(5, min(80, _int("CAROSSEL_DESCONTO_MINIMO", 15)))
+CAROSSEL_DIAS_SEM_REPETIR = max(1, min(90, _int("CAROSSEL_DIAS_SEM_REPETIR", 14)))
+CAROSSEL_HASHTAGS = " ".join((_get("CAROSSEL_HASHTAGS")
+                              or "#achadinhos #achadinhosdacasa #ofertas #promoção #comprinhas").split()[:5])
 
 # --- AliExpress (API de afiliado) ---
 ALIEXPRESS_APP_KEY = _get("ALIEXPRESS_APP_KEY")

@@ -826,3 +826,10 @@ footer{grid-template-columns:1fr;gap:20px}
 .lp-consent p{margin:0;flex:1 1 220px;font-size:13px}
 .lp-consent button{border:0;border-radius:99px;padding:8px 14px;font-weight:700;cursor:pointer}
 .lp-consent [data-lp-aceitar]{background:#229ed9;color:#fff}
+/* Página /achados (links dos carrosséis do Instagram) */
+.achados-tema{margin:28px 0 14px;font-size:1.35rem}
+.achados-tema small{font-weight:400;color:var(--muted,#666);font-size:.9rem}
+.achados-antes{display:block;color:var(--muted,#666);margin:4px 0 8px}
+.achados-anteriores{margin:12px 0;border:1px solid var(--line);background:white;padding:10px 14px}
+.achados-anteriores summary{cursor:pointer;font-weight:700}
+.achados-anteriores .story-offer-grid{margin-top:12px}

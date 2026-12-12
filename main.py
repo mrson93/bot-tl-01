@@ -43,6 +43,8 @@ import botize
 import buffer_x
 import turnos
 import instagram_stories
+import carrossel
+import carrossel_card
 import reels
 import video_reel
 import relatorio
@@ -283,7 +285,8 @@ def publicar_assinaturas_se_preciso(agora=None, alertas_cupom=0):
     return (sum(int(publicar_assinatura_se_preciso(chave, agora, alertas_cupom))
                 for chave in ASSINATURAS)
             + int(publicar_post_do_dia_se_preciso(agora))
-            + int(publicar_reels_se_preciso(agora)))
+            + int(publicar_reels_se_preciso(agora))
+            + int(publicar_carrossel_se_preciso(agora)))
 
 
 def texto_post_do_dia(oferta, limite_titulo=110):
@@ -486,6 +489,149 @@ def publicar_reels_se_preciso(agora=None, forcar=False):
     return bool(publicados)
 
 
+def _conferir_na_loja(oferta, medias):
+    """Preço e foto atuais na loja (até 3% acima do postado); None se não passar."""
+    fonte = next((f for f in FONTES if f.NOME == oferta["fonte"]), None)
+    if fonte is None or not callable(getattr(fonte, "consultar_produtos", None)):
+        return None
+    oid = oferta["oferta_id"]
+    try:
+        atual = fonte.consultar_produtos([oid]).get(oid)
+    except Exception as erro:
+        print(f"   ⚠️  {oid} não conferido na loja: {seguranca.redigir_segredos(erro)}")
+        return None
+    try:
+        preco = float((atual or {}).get("price") or 0)
+    except (TypeError, ValueError):
+        preco = 0
+    if (not atual or preco <= 0 or not atual.get("imageUrl") or not atual.get("productUrl")
+            or preco > float(oferta["price"]) * 1.03):
+        return None
+    atual = dict(atual)
+    atual["oferta_id"] = oid
+    atual["fonte"] = fonte.NOME
+    atual["categoria"] = oferta.get("categoria") or desempenho.categoria_produto(atual)
+    media, dias = medias.get(oid, (0, 0))
+    if dias >= DESCONTO_MEDIDO_DIAS:
+        atual["_media_30d"] = media
+    return atual, fonte
+
+
+def escolher_carrossel(agora):
+    """(tema, [(oferta, fonte)...]) com 5 achados da semana conferidos na loja, ou None."""
+    fim = agora.timestamp()
+    candidatas = []
+    for o in store.candidatas_reel(fim - 7 * 86400, fim, config.CAROSSEL_DESCONTO_MINIMO, limite=200):
+        if (o["fonte"] not in REELS_FONTES or store.carrossel_recente(
+                o["oferta_id"], fim - config.CAROSSEL_DIAS_SEM_REPETIR * 86400)):
+            continue
+        try:
+            o["_historico_preco"] = store.historico_preco(o["fonte"], o["oferta_id"], fim)
+        except Exception:
+            o["_historico_preco"] = None
+        if not telegram_poster.desconto_inflado(o):
+            candidatas.append(o)
+    if len(candidatas) < carrossel.QUANTIDADE:
+        return None
+    medias, cliques, conferidas = {}, {}, {}
+    try:
+        medias = site_publisher.ler_medias_shopee()
+    except Exception as erro:
+        print(f"   ⚠️  Carrossel sem médias do site: {seguranca.redigir_segredos(erro)}")
+    for tema in carrossel.temas_do_dia(agora.date()):
+        if tema[0] == "cliques" and not cliques:
+            try:
+                cliques = site_publisher.resumo_cliques(
+                    agora - timedelta(days=7), agora).get("por_oferta") or {}
+            except Exception:
+                continue
+        escolhidas = []
+        for oferta in carrossel.ordenar(tema, candidatas, cliques)[:15]:
+            if len(escolhidas) == carrossel.QUANTIDADE:
+                break
+            if not carrossel.cabe_na_lista([o for o, _ in escolhidas], oferta, tema):
+                continue
+            oid = oferta["oferta_id"]
+            if oid not in conferidas:
+                conferidas[oid] = _conferir_na_loja(oferta, medias)
+            par = conferidas[oid]
+            if par and tema[2](par[0], cliques):
+                escolhidas.append(par)
+        if len(escolhidas) == carrossel.QUANTIDADE:
+            return tema, escolhidas
+    return None
+
+
+def publicar_carrossel_se_preciso(agora=None, forcar=False):
+    """No horário de CAROSSEL_HORAS, 5 achados num tema no Instagram (e no Facebook)."""
+    agora = agora or datetime.now(FUSO_BRASILIA)
+    agora = (agora.replace(tzinfo=FUSO_BRASILIA) if agora.tzinfo is None
+             else agora.astimezone(FUSO_BRASILIA))
+    if not carrossel.esta_configurado() or not site_publisher.esta_configurado():
+        return False
+    if not forcar and agora.hour not in config.CAROSSEL_HORAS:
+        return False
+    data, campanha = agora.date().isoformat(), f"carrossel_{agora.hour:02d}"
+    destinos = [(carrossel.NOME_INSTAGRAM, carrossel.postar_instagram)]
+    if config.CAROSSEL_FACEBOOK_ATIVO:
+        destinos.append((carrossel.NOME_FACEBOOK, carrossel.postar_facebook))
+    if not forcar:
+        destinos = [(canal, postar) for canal, postar in destinos
+                    if not store.campanha_enviada(data, campanha, canal)]
+    if not destinos:
+        return False
+    escolha = escolher_carrossel(agora)
+    if not escolha:
+        print("🖼 Carrossel: nenhum tema com 5 achados conferidos na loja.")
+        # Não tenta de novo a cada rodada da hora: as candidatas não mudam.
+        for canal, _ in destinos:
+            store.marcar_campanha_enviada(data, campanha, canal)
+        return False
+    tema, pares = escolha
+    ofertas = [o for o, _ in pares]
+    try:
+        itens = []
+        for i, (oferta, fonte) in enumerate(pares, 1):
+            link = fonte.gerar_link(oferta.get("productUrl"), carrossel.TRACKING_ID, etiquetas(oferta))
+            if shortlinks.esta_configurado():
+                try:
+                    link = shortlinks.criar(link, oferta["oferta_id"], "Carrossel", fonte.NOME)
+                except Exception as erro:
+                    print(f"   ⚠️  Carrossel com link oficial: {seguranca.redigir_segredos(erro)}")
+            itens.append(carrossel.item_da_pagina(i, oferta, link))
+        slides = carrossel_card.gerar(tema[1], ofertas)
+        texto = carrossel.legenda(tema[1], ofertas)
+        # A página dos links vai antes do post: quem abrir a bio já encontra a lista.
+        carrossel.publicar_na_pagina(tema[0], tema[1], itens, agora)
+        urls = carrossel._hospedar(slides)
+    except Exception as erro:
+        print(f"   ⚠️  Carrossel não montado: {seguranca.redigir_segredos(erro)}")
+        observabilidade.evento("campanha_falha", canal="Carrossel", fonte="Carrossel", motivo="montagem")
+        return False
+    time.sleep(3)
+    publicados, falhas = 0, []
+    for canal, postar in destinos:
+        try:
+            media_id = postar(urls, texto)
+        except Exception as erro:
+            falhas.append(canal)
+            observabilidade.evento("campanha_falha", canal=canal, fonte="Carrossel",
+                                   motivo="erro_canal_manual" if forcar else "erro_canal_automatico")
+            print(f"   ⚠️  Carrossel no {canal} não publicado: {seguranca.redigir_segredos(erro)}")
+            continue
+        publicados += 1
+        store.registrar_carrossel([o["oferta_id"] for o in ofertas], canal, tema[0],
+                                  media_id, agora.timestamp())
+        store.marcar_campanha_enviada(data, campanha, canal)
+        observabilidade.evento("campanha_publicada", canal=canal, fonte="Carrossel",
+                               motivo="manual" if forcar else "automatica")
+        print(f"🖼 Carrossel no {canal}: {tema[1]} ({len(slides)} imagens)")
+    if publicados:
+        for canal in falhas:
+            store.marcar_campanha_enviada(data, campanha, canal)
+    return bool(publicados)
+
+
 class _MaisVendidosMercadoLivre:
     """Mercado Livre restrito aos mais vendidos da API (sem a lista manual)."""
     NOME = mercadolivre.NOME
@@ -530,6 +676,7 @@ def executar_campanha(nome):
         "alerta_bot": lambda: publicar_assinatura_se_preciso("alerta_bot", forcar=True),
         "post_do_dia": lambda: publicar_post_do_dia_se_preciso(forcar=True),
         "reels": lambda: publicar_reels_se_preciso(forcar=True),
+        "carrossel": lambda: publicar_carrossel_se_preciso(forcar=True),
         "post_fixado_alerta": lambda: post_fixado.executar(),
         "post_fixado_facebook": lambda: post_fixado.trocar_facebook(),
         "post_fixado_canal": lambda: post_fixado.atualizar_canal(),

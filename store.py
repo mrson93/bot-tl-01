@@ -26,6 +26,7 @@ def _criar_esquema(con):
             con.execute(f"ALTER TABLE postadas ADD COLUMN {nome} {tipo}")
     con.execute("CREATE TABLE IF NOT EXISTS entregas (id TEXT NOT NULL, canal TEXT NOT NULL, sucesso INTEGER NOT NULL, preco REAL, fonte TEXT, tentativas INTEGER NOT NULL DEFAULT 1, erro TEXT, entregue_em INTEGER NOT NULL, PRIMARY KEY(id,canal))")
     con.execute("CREATE TABLE IF NOT EXISTS entregas_log (id TEXT, canal TEXT, sucesso INTEGER, preco REAL, fonte TEXT, erro TEXT, entregue_em INTEGER)")
+    con.execute("CREATE TABLE IF NOT EXISTS carrosseis (oferta_id TEXT NOT NULL, canal TEXT NOT NULL, tema TEXT, media_id TEXT, publicado_em INTEGER NOT NULL, PRIMARY KEY(oferta_id,canal,publicado_em))")
     con.execute("CREATE TABLE IF NOT EXISTS reels (oferta_id TEXT NOT NULL, canal TEXT NOT NULL, media_id TEXT, publicado_em INTEGER NOT NULL, PRIMARY KEY(oferta_id,canal,publicado_em))")
     con.execute("CREATE TABLE IF NOT EXISTS buffer_posts (id TEXT NOT NULL, canal TEXT NOT NULL, post_id TEXT NOT NULL, criado_em INTEGER NOT NULL, PRIMARY KEY(id,canal))")
     colunas_buffer = {r[1] for r in con.execute("PRAGMA table_info(buffer_posts)")}
@@ -720,6 +721,27 @@ def reels_publicados(inicio, fim):
     with _conn() as con:
         linha = con.execute("SELECT COUNT(*) FROM reels WHERE publicado_em>=? AND publicado_em<?",
                             (int(inicio), int(fim))).fetchone()
+    return int(linha[0] or 0)
+
+
+def carrossel_recente(oferta_id, desde):
+    with _conn() as con:
+        return con.execute("SELECT 1 FROM carrosseis WHERE oferta_id=? AND publicado_em>=? LIMIT 1",
+                           (str(oferta_id), int(desde))).fetchone() is not None
+
+
+def registrar_carrossel(oferta_ids, canal, tema, media_id=None, agora=None):
+    with _conn() as con:
+        con.executemany(
+            "INSERT OR IGNORE INTO carrosseis(oferta_id,canal,tema,media_id,publicado_em) VALUES(?,?,?,?,?)",
+            [(str(i), str(canal), str(tema), str(media_id or "") or None, int(agora or time.time()))
+             for i in oferta_ids])
+
+
+def carrosseis_publicados(inicio, fim):
+    with _conn() as con:
+        linha = con.execute("SELECT COUNT(DISTINCT canal || publicado_em) FROM carrosseis "
+                            "WHERE publicado_em>=? AND publicado_em<?", (int(inicio), int(fim))).fetchone()
     return int(linha[0] or 0)
 
 

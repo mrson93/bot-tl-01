@@ -133,6 +133,17 @@ def ler_reserva_shopee(limite=20):
     return [i for i in (resposta.json() or {}).get("itens") or [] if isinstance(i, dict)]
 
 
+def publicar_achados(lista: dict) -> None:
+    """Grava a lista do último carrossel na página /achados (link da bio)."""
+    resposta = requests.post(
+        _api_path("/api/achados"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        json=lista, timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou a lista de achados ({resposta.status_code})")
+
+
 def ler_medias_shopee():
     """{oferta_id: (média de 30 dias, dias com preço)} dos produtos da Shopee no site."""
     resposta = requests.get(
