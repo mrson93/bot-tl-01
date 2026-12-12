@@ -15,8 +15,11 @@ function d1() {
       return {
         bind(...a) { args = a; return this; },
         async all() { return { results: banco.prepare(sql).all(...args) }; },
+        async first() { return banco.prepare(sql).get(...args) ?? null; },
+        async run() { banco.prepare(sql).run(...args); return {}; },
       };
     },
+    async batch(lista) { for (const s of lista) await s.run(); return []; },
   };
 }
 

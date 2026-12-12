@@ -1,4 +1,5 @@
 import {authorized,json} from '../_lib.js';
+import {garantirMedias} from '../_shopee_medias.js';
 
 // Média de 30 dias do preço de cada produto da Shopee no site (menor preço de
 // cada dia). O bot usa como "desconto medido": a Shopee costuma informar
@@ -6,18 +7,13 @@ import {authorized,json} from '../_lib.js';
 export const DIAS_MINIMOS=5;
 
 export function consultaMedias(){
-  return `WITH h AS (
-      SELECT p.offer_id, p.observed_on, MIN(p.price) AS preco
-      FROM offer_prices p JOIN offers o ON o.id=p.offer_id
-      WHERE o.source='Shopee' AND p.observed_on>=date(?1,'unixepoch','-3 hours','-30 days')
-      GROUP BY p.offer_id, p.observed_on)
-    SELECT offer_id, AVG(preco) AS media, COUNT(*) AS dias FROM h
-    GROUP BY offer_id HAVING COUNT(*)>=?2`;
+  return 'SELECT offer_id, media, dias FROM shopee_medias WHERE dias>=?1';
 }
 
 export async function onRequestGet({request,env}){
   if(!await authorized(request,env.PUBLISH_TOKEN)) return json({error:'unauthorized'},401);
-  const {results}=await env.DB.prepare(consultaMedias()).bind(Math.floor(Date.now()/1000),DIAS_MINIMOS).all();
+  await garantirMedias(env.DB);
+  const {results}=await env.DB.prepare(consultaMedias()).bind(DIAS_MINIMOS).all();
   const medias={};
   for(const r of results||[]){
     const media=Number(r.media);

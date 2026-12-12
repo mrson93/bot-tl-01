@@ -1,4 +1,5 @@
 import {authorized,json} from '../_lib.js';
+import {garantirMedias} from '../_shopee_medias.js';
 
 // Reserva da Shopee para o bot (Python): quando a busca geral da API falha,
 // o bot usa produtos que já estão no site, com preço lido todo dia pela
@@ -9,12 +10,7 @@ export const DIAS_MINIMOS=5;
 export const LIMITE_PADRAO=20;
 
 export function consultaReserva(){
-  return `WITH h AS (
-      SELECT p.offer_id, p.observed_on, MIN(p.price) AS preco
-      FROM offer_prices p JOIN offers o ON o.id=p.offer_id
-      WHERE o.source='Shopee' AND p.observed_on>=date(?1,'unixepoch','-3 hours','-30 days')
-      GROUP BY p.offer_id, p.observed_on),
-    m AS (SELECT offer_id, COUNT(*) AS dias, AVG(preco) AS media FROM h GROUP BY offer_id)
+  return `WITH m AS (SELECT offer_id, media, dias FROM shopee_medias)
     SELECT o.id, o.title, o.price, o.discount, o.rating, o.sales, m.media, m.dias
     FROM offers o JOIN m ON m.offer_id=o.id
     WHERE o.source='Shopee' AND o.availability='active' AND o.price>0
@@ -40,6 +36,7 @@ export async function onRequestGet({request,env}){
   const pedido=Number(new URL(request.url).searchParams.get('limite'));
   const limite=Number.isInteger(pedido)&&pedido>0&&pedido<=50?pedido:LIMITE_PADRAO;
   const agora=Math.floor(Date.now()/1000);
+  await garantirMedias(env.DB,agora);
   const {results}=await env.DB.prepare(consultaReserva()).bind(agora,DIAS_MINIMOS,QUEDA_MINIMA,limite).all();
   return json({itens:(results||[]).map(itemDaReserva).filter(Boolean)});
 }
