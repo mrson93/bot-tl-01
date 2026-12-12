@@ -85,8 +85,11 @@ test("radar: publica sozinho os códigos novos de Shopee, Amazon e Mercado Livre
   const leituras = telegram.length;
   assert.deepEqual(await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:01:00Z") }, env, impl), { publicados: 0, encerrados: 0 });
   assert.equal(telegram.length, leituras);
-  const [post, aviso] = telegram;
+  const [post, copia, aviso] = telegram;
   assert.equal(post[0], "sendPhoto");
+  // Cópia no canal principal (onde está o público), com os mesmos botões.
+  assert.equal(copia[1].chat_id, "@CanalTaBarato");
+  assert.equal(copia[1].caption, post[1].caption);
   assert.equal(post[1].photo, "https://canaltabarato.com.br/img/cupom-shopee.jpg");
   assert.equal(post[1].chat_id, "@CanalTaBaratoCupons");
   assert.match(post[1].caption, /<code>BLACK20<\/code>/);
@@ -97,7 +100,7 @@ test("radar: publica sozinho os códigos novos de Shopee, Amazon e Mercado Livre
   assert.equal(post[1].reply_markup.inline_keyboard[1][0].url, "https://canaltabarato.com.br/loja/cupons-shopee?c=telegram");
 });
 
-test("radar: quando o canal diz que esgotou, o post vira encerrado; o botão Apagar tira tudo", async () => {
+test("radar: quando o canal diz que esgotou, o post é apagado do canal; o botão Apagar tira tudo", async () => {
   const db = fakeDb();
   const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "999", RADAR_CUPONS_CANAIS: "sddescontos" };
   const p1 = msg("CUPOM SHOPEE 🎟️ BLACK20 R$20 OFF", "2026-11-27T15:58:00+00:00");
@@ -106,15 +109,42 @@ test("radar: quando o canal diz que esgotou, o post vira encerrado; o botão Apa
   await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:00:00Z") }, env, impl);
   const r = await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:04:00Z") }, env, impl);
   assert.equal(r.encerrados, 1);
-  const edicao = telegram.find(([m]) => m === "editMessageCaption");
-  assert.match(edicao[1].caption, /CUPOM ENCERRADO · SHOPEE/);
-  assert.deepEqual(edicao[1].reply_markup.inline_keyboard, []);
+  // Post com menos de 48 h: some do canal, sem virar "❌ CUPOM ENCERRADO".
+  assert.ok(telegram.some(([m]) => m === "deleteMessage"));
+  assert.ok(!telegram.some(([m, c]) => /CUPOM ENCERRADO/.test(c?.caption || c?.text || "")));
   assert.equal(db.radar.get("shopee:BLACK20").status, "encerrado");
   assert.ok(db.coupons.get("radar_shopee_BLACK20").expires_at <= Date.parse("2026-11-27T16:04:00Z") / 1000);
   assert.equal(await apagarCupomDoRadar(env, "shopee:BLACK20", impl), true);
   assert.ok(telegram.some(([m]) => m === "deleteMessage"));
   assert.equal(db.coupons.has("radar_shopee_BLACK20"), false);
   assert.equal(await apagarCupomDoRadar(env, "x:y", impl), false);
+});
+
+test("radar: cópia no canal principal respeita o teto do dia e some junto quando o cupom acaba", async () => {
+  const db = fakeDb();
+  let copiadosHoje = 0;
+  const prepare = db.prepare;
+  db.prepare = (sql) => {
+    const p = prepare(sql);
+    if (sql.includes("COUNT(*) AS n FROM radar_cupons WHERE principal_em")) p.first = async () => ({ n: copiadosHoje });
+    if (sql.startsWith("UPDATE radar_cupons SET mensagem_principal")) {
+      p.run = async function () { Object.assign(db.radar.get(this.args[2]), { mensagem_principal: this.args[0], principal_em: this.args[1] }); copiadosHoje += 1; return {}; };
+    }
+    return p;
+  };
+  const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "999", RADAR_CUPONS_CANAIS: "sddescontos", RADAR_PRINCIPAL_POR_DIA: "1" };
+  const p1 = msg("CUPOM SHOPEE 🎟️ BLACK20 R$20 OFF", "2026-11-27T15:58:00+00:00")
+    + msg("CUPOM AMAZON 🎟️ PRIME30 R$30 OFF", "2026-11-27T15:58:30+00:00");
+  const p2 = p1 + msg("BLACK20 ESGOTOU 😭", "2026-11-27T16:03:00+00:00");
+  const { impl, telegram } = fakeFetch([p1, p2]);
+  await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:00:00Z") }, env, impl);
+  const noPrincipal = telegram.filter(([m, c]) => m === "sendPhoto" && c.chat_id === "@CanalTaBarato");
+  assert.equal(noPrincipal.length, 1);   // teto de 1 por dia
+  await runRadarCupons({ scheduledTime: Date.parse("2026-11-27T16:04:00Z") }, env, impl);
+  const apagados = telegram.filter(([m]) => m === "deleteMessage").map(([, c]) => c.chat_id);
+  assert.ok(db.radar.get("shopee:BLACK20").mensagem_principal);
+  assert.ok(apagados.includes("@CanalTaBarato"));
+  assert.ok(apagados.includes("@CanalTaBaratoCupons"));
 });
 
 test("radar: R$ codificado na página vira R$ no post (sem quebrar o HTML)", () => {
@@ -164,10 +194,10 @@ test("radar: formato do @baixouprecofcupons (regra antes do código) e aviso do 
   assert.equal(db.radar.has("mercadolivre:SOLTO10"), false);
 });
 
-test("radar: cupom que some do canal de origem por 12 h vira encerrado", async () => {
+test("radar: cupom que some do canal de origem por 12 h vira encerrado (post de mais de 47 h é editado)", async () => {
   const db = fakeDb();
   db.radar.set("shopee:VELHO20", { chave: "shopee:VELHO20", loja: "Shopee", codigo: "VELHO20", status: "publicado", mensagem_canal: 9,
-    visto_em: Date.parse("2026-11-28T01:00:00Z") / 1000, ultimo_visto: Date.parse("2026-11-28T02:00:00Z") / 1000, link_slug: "cupons-shopee", regra_v: 3 });
+    visto_em: Date.parse("2026-11-26T01:00:00Z") / 1000, ultimo_visto: Date.parse("2026-11-28T02:00:00Z") / 1000, link_slug: "cupons-shopee", regra_v: 3 });
   const { impl, telegram } = fakeFetch([""]);
   const r = await runRadarCupons({ scheduledTime: Date.parse("2026-11-28T16:00:00Z") }, { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "1" }, impl);
   assert.equal(r.encerrados, 1);

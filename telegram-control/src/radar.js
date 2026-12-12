@@ -16,6 +16,18 @@ const SITE = "https://canaltabarato.com.br";
 const FUSO_MS = 3 * 3600 * 1000;
 const JANELA_S = 3 * 3600;          // só mensagens das últimas 3 h
 const VALIDADE_S = 12 * 3600;       // sem data informada: 12 h no site
+const APAGAR_ATE_S = 47 * 3600;     // o Telegram só apaga posts com menos de 48 h
+// Os melhores cupons também vão ao canal principal (onde está o público),
+// até este teto por dia; o canal de cupons continua recebendo todos.
+const PRINCIPAL_POR_DIA = 12;
+const PRINCIPAL_PADRAO = "@CanalTaBarato";
+const principalDe = (env) => env.TELEGRAM_CANAL_PRINCIPAL || PRINCIPAL_PADRAO;
+const tetoPrincipal = (env) => {
+  const n = Number.parseInt(env.RADAR_PRINCIPAL_POR_DIA ?? "", 10);
+  return Number.isInteger(n) && n >= 0 ? Math.min(n, 40) : PRINCIPAL_POR_DIA;
+};
+// Começo do dia em Brasília (UTC-3), em segundos.
+const inicioDoDiaBrt = (agora) => agora - ((agora - 3 * 3600) % 86400 + 86400) % 86400;
 const LOJAS = [
   ["Shopee", "shopee", /shopee|shope\.ee/i],
   ["Amazon", "amazon", /amazon|amzn/i],
@@ -148,8 +160,8 @@ async function telegram(env, metodo, corpo, fetchImpl) {
 
 // Post com foto (logo da loja): a edição vai na legenda; post antigo, só
 // texto, edita o texto.
-async function editarPost(env, mensagem, texto, marcacao, fetchImpl) {
-  const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
+async function editarPost(env, mensagem, texto, marcacao, fetchImpl, chat = null) {
+  const canal = chat || env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
   try {
     return await telegram(env, "editMessageCaption", { chat_id: canal, message_id: mensagem, caption: texto.slice(0, 1024),
       parse_mode: "HTML", reply_markup: marcacao }, fetchImpl);
@@ -180,6 +192,9 @@ async function garantirTabela(db, agoraMs = Date.now()) {
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN ultimo_visto INTEGER").run().catch(() => {});
   // 1 = regra tirada de uma mensagem com um código só (mais confiável).
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN regra_unica INTEGER").run().catch(() => {});
+  // Cópia no canal principal (12/12/2026): mensagem e quando saiu.
+  await db.prepare("ALTER TABLE radar_cupons ADD COLUMN mensagem_principal INTEGER").run().catch(() => {});
+  await db.prepare("ALTER TABLE radar_cupons ADD COLUMN principal_em INTEGER").run().catch(() => {});
   // Publicados antes da verificação (28/11/2026): 12 h de prazo a partir de agora.
   await db.prepare("UPDATE radar_cupons SET ultimo_visto=? WHERE ultimo_visto IS NULL AND status='publicado'")
     .bind(Math.floor(Date.now() / 1000)).run().catch(() => {});
@@ -302,6 +317,27 @@ async function linkDaLoja(db, slug) {
   return { linkSlug: slug, destino: null };
 }
 
+// Cópia no canal principal, até o teto do dia (conta os já copiados hoje).
+async function copiarNoPrincipal(env, cupom, agora, fetchImpl) {
+  const teto = tetoPrincipal(env);
+  if (!teto) return false;
+  const linha = await env.MONITOR_DB.prepare("SELECT COUNT(*) AS n FROM radar_cupons WHERE principal_em>=?")
+    .bind(inicioDoDiaBrt(agora)).first();
+  if (Number(linha?.n || 0) >= teto) return false;
+  const chat = principalDe(env);
+  const post = await telegram(env, "sendPhoto", {
+    chat_id: chat, photo: imagemDaLoja(cupom.slug), caption: textoDoPost(cupom), parse_mode: "HTML",
+    reply_markup: botoesDoPost(cupom),
+  }, fetchImpl).catch(() => telegram(env, "sendMessage", {
+    chat_id: chat, text: textoDoPost(cupom), parse_mode: "HTML", disable_web_page_preview: true,
+    reply_markup: botoesDoPost(cupom),
+  }, fetchImpl));
+  if (!post?.message_id) return false;
+  await env.MONITOR_DB.prepare("UPDATE radar_cupons SET mensagem_principal=?,principal_em=? WHERE chave=?")
+    .bind(post.message_id, agora, cupom.chave).run();
+  return true;
+}
+
 async function publicar(env, cupom, agora, fetchImpl) {
   const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
   const { linkSlug, destino } = await linkDaLoja(env.MONITOR_DB, cupom.slug);
@@ -325,6 +361,7 @@ async function publicar(env, cupom, agora, fetchImpl) {
   }
   await env.MONITOR_DB.prepare("UPDATE radar_cupons SET status='publicado',mensagem_canal=?,cupom_id=?,link_slug=?,regra_v=3,nota=?,ultimo_visto=?,regra_unica=? WHERE chave=?")
     .bind(post?.message_id || null, destino ? cupomId : null, linkSlug, cupom.nota || null, agora, cupom.unico ? 1 : 0, cupom.chave).run();
+  await copiarNoPrincipal(env, cupom, agora, fetchImpl).catch(() => {});
   await telegram(env, "sendMessage", {
     chat_id: env.TELEGRAM_ADMIN_ID, disable_web_page_preview: true,
     text: `🎟 Publicado no canal de cupons: ${cupom.loja} · ${cupom.codigo}${cupom.regra ? ` (${cupom.regra})` : ""} — de @${cupom.canal}`,
@@ -333,11 +370,17 @@ async function publicar(env, cupom, agora, fetchImpl) {
 }
 
 async function encerrar(env, linha, agora, fetchImpl) {
-  const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
-  if (linha.mensagem_canal) {
-    await editarPost(env, linha.mensagem_canal,
-      `❌ <b>CUPOM ENCERRADO · ${escaparHtml(linha.loja.toUpperCase())}</b>\n\n🔑 <s>${escaparHtml(linha.codigo)}</s>\n\nEste cupom acabou. Ative as notificações para pegar o próximo.`,
-      { inline_keyboard: [] }, fetchImpl);
+  const textoEncerrado = `❌ <b>CUPOM ENCERRADO · ${escaparHtml(linha.loja.toUpperCase())}</b>\n\n🔑 <s>${escaparHtml(linha.codigo)}</s>\n\nEste cupom acabou. Ative as notificações para pegar o próximo.`;
+  const posts = [[env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, linha.mensagem_canal, linha.visto_em],
+    [principalDe(env), linha.mensagem_principal, linha.principal_em]];
+  for (const [chat, mensagem, publicadoEm] of posts) {
+    if (!mensagem) continue;
+    // Apagar deixa o canal só com cupons válidos (antes virava uma parede de ❌).
+    // O Telegram só deixa apagar até 48 h; depois disso, ou se falhar, edita.
+    const apagado = publicadoEm && agora - publicadoEm < APAGAR_ATE_S
+      ? await telegram(env, "deleteMessage", { chat_id: chat, message_id: mensagem }, fetchImpl).then(() => true).catch(() => false)
+      : false;
+    if (!apagado) await editarPost(env, mensagem, textoEncerrado, { inline_keyboard: [] }, fetchImpl, chat);
   }
   if (linha.cupom_id) {
     await env.MONITOR_DB.prepare("UPDATE coupons SET expires_at=MIN(COALESCE(expires_at,?),?) WHERE id=?")
@@ -360,6 +403,9 @@ async function corrigirRegra(env, linha, cupom, fetchImpl) {
     const [slug] = linha.chave.split(":");
     const post = { loja: linha.loja, slug, codigo: linha.codigo, regra: cupom.regra, nota: cupom.nota, linkSlug: linha.link_slug };
     await editarPost(env, linha.mensagem_canal, textoDoPost(post), botoesDoPost(post), fetchImpl);
+    if (linha.mensagem_principal) {
+      await editarPost(env, linha.mensagem_principal, textoDoPost(post), botoesDoPost(post), fetchImpl, principalDe(env));
+    }
   }
 }
 
@@ -471,7 +517,7 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
     const existentes = new Set();
     for (let i = 0; i < chaves.length; i += 50) {
       const lote = chaves.slice(i, i + 50);
-      const { results = [] } = await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,status,regra,regra_unica,mensagem_canal,cupom_id,link_slug
+      const { results = [] } = await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,status,regra,regra_unica,mensagem_canal,cupom_id,link_slug,mensagem_principal
         FROM radar_cupons WHERE chave IN (${lote.map(() => "?").join(",")})`).bind(...lote).all();
       for (const linha of results) {
         existentes.add(linha.chave);
@@ -495,7 +541,7 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
     // Esgotou? Os publicados que o canal de origem disse que acabaram.
     const avisos = recentes.filter((m) => ESGOTOU.test(m.texto));
     if (avisos.length) {
-      const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,loja,codigo,mensagem_canal,cupom_id FROM radar_cupons WHERE status='publicado' AND canal=? AND visto_em>=?")
+      const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,loja,codigo,mensagem_canal,cupom_id,visto_em,mensagem_principal,principal_em FROM radar_cupons WHERE status='publicado' AND canal=? AND visto_em>=?")
         .bind(canal, agora - 2 * 86400).all();
       for (const linha of results) {
         const citado = avisos.some((m) => new RegExp(`(?<![A-Z0-9])${linha.codigo.replace(/[-_]/g, "\\$&")}(?![A-Z0-9])`).test(m.texto));
@@ -508,7 +554,7 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   await liberarHorarios(env, agora, fetchImpl).catch(() => {});
   // Sumiu do canal de origem há 12 h: encerra (não dá para saber se ainda vale).
   // Lê a tabela inteira: só a cada 10 min.
-  const { results: sumidos = [] } = dezEmDez ? await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,mensagem_canal,cupom_id FROM radar_cupons
+  const { results: sumidos = [] } = dezEmDez ? await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,mensagem_canal,cupom_id,visto_em,mensagem_principal,principal_em FROM radar_cupons
     WHERE status='publicado' AND COALESCE(ultimo_visto,visto_em)<? LIMIT 20`).bind(agora - VALIDADE_S).all() : { results: [] };
   for (const linha of sumidos) {
     await encerrar(env, linha, agora, fetchImpl);
@@ -520,10 +566,13 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
 
 // Botão "🗑 Apagar" do aviso no admin: tira do canal de cupons e do site.
 export async function apagarCupomDoRadar(env, chave, fetchImpl = fetch) {
-  const linha = await env.MONITOR_DB.prepare("SELECT chave,mensagem_canal,cupom_id FROM radar_cupons WHERE chave=?").bind(chave).first();
+  const linha = await env.MONITOR_DB.prepare("SELECT chave,mensagem_canal,cupom_id,mensagem_principal FROM radar_cupons WHERE chave=?").bind(chave).first();
   if (!linha) return false;
   if (linha.mensagem_canal) {
     await telegram(env, "deleteMessage", { chat_id: env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, message_id: linha.mensagem_canal }, fetchImpl).catch(() => {});
+  }
+  if (linha.mensagem_principal) {
+    await telegram(env, "deleteMessage", { chat_id: principalDe(env), message_id: linha.mensagem_principal }, fetchImpl).catch(() => {});
   }
   if (linha.cupom_id) await env.MONITOR_DB.prepare("DELETE FROM coupons WHERE id=?").bind(linha.cupom_id).run();
   await env.MONITOR_DB.prepare("UPDATE radar_cupons SET status='apagado' WHERE chave=?").bind(chave).run();
