@@ -275,6 +275,12 @@ def linha_reserva(quantidade):
     return (f"🛟 Shopee pela reserva: {quantidade} oferta(s) com queda real, "
             "postadas com a busca da API fora")
 
+def linha_reels(quantidade):
+    if not quantidade:
+        return None
+    return f"🎬 Reels publicados: {quantidade} (Instagram e Facebook contam separados)"
+
+
 def linha_selos(eventos):
     selos = (eventos or {}).get("selos") or {}
     if not selos:
@@ -301,7 +307,8 @@ def linhas_landing(resumo):
 
 _REDES = {"telegram": "Telegram", "bluesky": "Bluesky", "bsky": "Bluesky", "x": "X",
           "twitter": "X", "facebook": "Facebook", "instagram": "Instagram",
-          "instagram stories": "Instagram", "site": "Site"}
+          "instagram stories": "Instagram", "site": "Site", "reels": "Reels",
+          "instagram reels": "Reels", "facebook reels": "Reels"}
 
 
 def _rede(nome):
@@ -769,6 +776,7 @@ def enviar_se_devido(agora=None, forcar=False):
     funcionamento = [linha_descartes(cliques_links_dia), linha_extensao(extensao),
                      linha_selos(eventos),
                      linha_reserva(store.posts_da_reserva(inicio, fim)),
+                     linha_reels(store.reels_publicados(inicio, fim)),
                      linha_sem_cota(store._estado(f"buffer_sem_cota:{chave}"))] + linhas_landing(landing)
     # Placar das redes: uma vez por semana, no relatório de segunda-feira.
     placar = (placar_redes(cliques, store.publicacoes_por_fonte_canal(

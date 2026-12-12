@@ -206,6 +206,20 @@ CONVITE_TELEGRAM_HORAS = _horas("CONVITE_TELEGRAM_HORAS", "18,19")
 POST_DO_DIA_ATIVO = _bool("POST_DO_DIA_ATIVO", True)
 POST_DO_DIA_DIAS = _dias("POST_DO_DIA_DIAS", "0,1,2,3,4,5,6")
 POST_DO_DIA_HORAS = _horas("POST_DO_DIA_HORAS", "21,22")
+# Reels: vídeo curto de uma oferta com queda real (Instagram e Facebook).
+REELS_ATIVO = _bool("REELS_ATIVO", True)
+REELS_HORAS = _horas("REELS_HORAS", "12,19")
+REELS_FACEBOOK_ATIVO = _bool("REELS_FACEBOOK_ATIVO", True)
+REELS_DESCONTO_MINIMO = max(5, min(80, _int("REELS_DESCONTO_MINIMO", 20)))
+REELS_DIAS_SEM_REPETIR = max(1, min(90, _int("REELS_DIAS_SEM_REPETIR", 14)))
+REELS_CATEGORIAS_PRIORIDADE = {
+    item.strip().lower() for item in
+    (_get("REELS_CATEGORIAS_PRIORIDADE") or "casa,cozinha").split(",") if item.strip()
+}
+REELS_HASHTAGS = " ".join((_get("REELS_HASHTAGS")
+                           or "#achadinhos #achadinhosdacasa #ofertas #promoção #casa").split()[:5])
+REELS_ESPERA_TENTATIVAS = max(1, min(60, _int("REELS_ESPERA_TENTATIVAS", 30)))
+REELS_ESPERA_SEGUNDOS = max(1, min(10, _int("REELS_ESPERA_SEGUNDOS", 4)))
 
 # --- AliExpress (API de afiliado) ---
 ALIEXPRESS_APP_KEY = _get("ALIEXPRESS_APP_KEY")

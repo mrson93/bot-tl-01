@@ -43,6 +43,8 @@ import botize
 import buffer_x
 import turnos
 import instagram_stories
+import reels
+import video_reel
 import relatorio
 import seguranca
 import shortlinks
@@ -280,7 +282,8 @@ def publicar_assinaturas_se_preciso(agora=None, alertas_cupom=0):
     """Campanhas automáticas de todas as assinaturas; devolve quantas saíram."""
     return (sum(int(publicar_assinatura_se_preciso(chave, agora, alertas_cupom))
                 for chave in ASSINATURAS)
-            + int(publicar_post_do_dia_se_preciso(agora)))
+            + int(publicar_post_do_dia_se_preciso(agora))
+            + int(publicar_reels_se_preciso(agora)))
 
 
 def texto_post_do_dia(oferta, limite_titulo=110):
@@ -357,6 +360,132 @@ def publicar_post_do_dia_se_preciso(agora=None, forcar=False):
     return bool(publicadas)
 
 
+REELS_FONTES = ("Shopee", "Amazon")  # Mercado Livre: API bloqueada e sem encurtador
+
+
+def escolher_reel(agora):
+    """Oferta das últimas 24 h com queda real, de preferência de casa, que não
+    apareceu em Reel nos últimos dias; o preço e a foto são conferidos na loja."""
+    fim = agora.timestamp()
+    candidatas = [
+        o for o in store.candidatas_reel(fim - 86400, fim, config.REELS_DESCONTO_MINIMO)
+        if o["fonte"] in REELS_FONTES
+        and not store.reel_recente(o["oferta_id"], fim - config.REELS_DIAS_SEM_REPETIR * 86400)
+    ]
+    aprovadas = []
+    for oferta in candidatas:
+        try:
+            oferta["_historico_preco"] = store.historico_preco(
+                oferta["fonte"], oferta["oferta_id"], fim)
+        except Exception:
+            oferta["_historico_preco"] = None
+        if not telegram_poster.desconto_inflado(oferta):
+            aprovadas.append(oferta)
+    prioridade = config.REELS_CATEGORIAS_PRIORIDADE
+    aprovadas.sort(key=lambda o: (str(o.get("categoria") or "").lower() in prioridade,
+                                  float(o.get("priceDiscountRate") or 0)), reverse=True)
+    medias = {}
+    if any(o["fonte"] == "Shopee" for o in aprovadas[:6]):
+        try:
+            medias = site_publisher.ler_medias_shopee()
+        except Exception as erro:
+            print(f"   ⚠️  Reel sem médias do site: {seguranca.redigir_segredos(erro)}")
+    for oferta in aprovadas[:6]:
+        fonte = next((f for f in FONTES if f.NOME == oferta["fonte"]), None)
+        if fonte is None or not callable(getattr(fonte, "consultar_produtos", None)):
+            continue
+        oid = oferta["oferta_id"]
+        try:
+            atual = fonte.consultar_produtos([oid]).get(oid)
+        except Exception as erro:
+            print(f"   ⚠️  Reel: {oid} não conferido na loja: {seguranca.redigir_segredos(erro)}")
+            continue
+        try:
+            preco = float((atual or {}).get("price") or 0)
+        except (TypeError, ValueError):
+            preco = 0
+        if (not atual or preco <= 0 or not atual.get("imageUrl") or not atual.get("productUrl")
+                or preco > float(oferta["price"]) * 1.03):
+            continue
+        atual = dict(atual)
+        atual["categoria"] = oferta.get("categoria") or desempenho.categoria_produto(atual)
+        media, dias = medias.get(oid, (0, 0))
+        if dias >= DESCONTO_MEDIDO_DIAS:
+            atual["_media_30d"] = media
+        return atual, fonte
+    return None
+
+
+def _link_do_reel(fonte, oferta):
+    link = fonte.gerar_link(oferta.get("productUrl"), reels.TRACKING_ID, etiquetas(oferta))
+    if shortlinks.esta_configurado():
+        try:
+            link = shortlinks.criar(link, oferta["oferta_id"], "Reels", fonte.NOME)
+        except Exception as erro:
+            print("   ⚠️  Reel com o link oficial do afiliado: "
+                  f"{seguranca.redigir_segredos(erro)}")
+    return link
+
+
+def publicar_reels_se_preciso(agora=None, forcar=False):
+    """Nos horários de REELS_HORAS, um vídeo curto da melhor oferta recente no
+    Instagram e no Facebook. Devolve True se algum Reel saiu."""
+    agora = agora or datetime.now(FUSO_BRASILIA)
+    agora = (agora.replace(tzinfo=FUSO_BRASILIA) if agora.tzinfo is None
+             else agora.astimezone(FUSO_BRASILIA))
+    if not reels.esta_configurado():
+        return False
+    if not forcar and agora.hour not in config.REELS_HORAS:
+        return False
+    data, campanha = agora.date().isoformat(), f"reels_{agora.hour:02d}"
+    destinos = [(reels.NOME_INSTAGRAM, reels.postar_instagram)]
+    if config.REELS_FACEBOOK_ATIVO:
+        destinos.append((reels.NOME_FACEBOOK, reels.postar_facebook))
+    if not forcar:
+        destinos = [(canal, postar) for canal, postar in destinos
+                    if not store.campanha_enviada(data, campanha, canal)]
+    if not destinos:
+        return False
+    escolha = escolher_reel(agora)
+    if not escolha:
+        print("🎬 Reel: nenhuma oferta recente com queda real conferida na loja.")
+        return False
+    oferta, fonte = escolha
+    try:
+        link = _link_do_reel(fonte, oferta)
+        video = video_reel.gerar(oferta, link)
+        texto = reels.legenda(oferta, link, video_reel.gancho(oferta),
+                              video_reel.precos(oferta))
+    except Exception as erro:
+        print(f"   ⚠️  Reel não montado: {seguranca.redigir_segredos(erro)}")
+        observabilidade.evento("campanha_falha", canal="Reels", fonte="Reels",
+                               motivo="video")
+        return False
+    publicados, falhas = 0, []
+    for canal, postar in destinos:
+        try:
+            media_id = postar(video, texto)
+        except Exception as erro:
+            falhas.append(canal)
+            observabilidade.evento("campanha_falha", canal=canal, fonte="Reels",
+                                   motivo="erro_canal_manual" if forcar else "erro_canal_automatico")
+            print(f"   ⚠️  Reel no {canal} não publicado: {seguranca.redigir_segredos(erro)}")
+            continue
+        publicados += 1
+        store.registrar_reel(oferta["oferta_id"], canal, media_id, agora.timestamp())
+        store.marcar_campanha_enviada(data, campanha, canal)
+        observabilidade.evento("campanha_publicada", canal=canal, fonte="Reels",
+                               motivo="manual" if forcar else "automatica")
+        print(f"🎬 Reel no {canal}: {str(oferta.get('productName'))[:60]} "
+              f"({len(video) // 1024} KB)")
+    # Se uma rede publicou, a outra não tenta de novo neste horário: outra
+    # rodada escolheria outra oferta (a desta já virou Reel).
+    if publicados:
+        for canal in falhas:
+            store.marcar_campanha_enviada(data, campanha, canal)
+    return bool(publicados)
+
+
 class _MaisVendidosMercadoLivre:
     """Mercado Livre restrito aos mais vendidos da API (sem a lista manual)."""
     NOME = mercadolivre.NOME
@@ -400,6 +529,7 @@ def executar_campanha(nome):
         "claude_pro": lambda: publicar_assinatura_se_preciso("claude_pro", forcar=True),
         "alerta_bot": lambda: publicar_assinatura_se_preciso("alerta_bot", forcar=True),
         "post_do_dia": lambda: publicar_post_do_dia_se_preciso(forcar=True),
+        "reels": lambda: publicar_reels_se_preciso(forcar=True),
         "post_fixado_alerta": lambda: post_fixado.executar(),
         "post_fixado_facebook": lambda: post_fixado.trocar_facebook(),
         "post_fixado_canal": lambda: post_fixado.atualizar_canal(),

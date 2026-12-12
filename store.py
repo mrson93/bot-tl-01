@@ -26,6 +26,7 @@ def _criar_esquema(con):
             con.execute(f"ALTER TABLE postadas ADD COLUMN {nome} {tipo}")
     con.execute("CREATE TABLE IF NOT EXISTS entregas (id TEXT NOT NULL, canal TEXT NOT NULL, sucesso INTEGER NOT NULL, preco REAL, fonte TEXT, tentativas INTEGER NOT NULL DEFAULT 1, erro TEXT, entregue_em INTEGER NOT NULL, PRIMARY KEY(id,canal))")
     con.execute("CREATE TABLE IF NOT EXISTS entregas_log (id TEXT, canal TEXT, sucesso INTEGER, preco REAL, fonte TEXT, erro TEXT, entregue_em INTEGER)")
+    con.execute("CREATE TABLE IF NOT EXISTS reels (oferta_id TEXT NOT NULL, canal TEXT NOT NULL, media_id TEXT, publicado_em INTEGER NOT NULL, PRIMARY KEY(oferta_id,canal,publicado_em))")
     con.execute("CREATE TABLE IF NOT EXISTS buffer_posts (id TEXT NOT NULL, canal TEXT NOT NULL, post_id TEXT NOT NULL, criado_em INTEGER NOT NULL, PRIMARY KEY(id,canal))")
     colunas_buffer = {r[1] for r in con.execute("PRAGMA table_info(buffer_posts)")}
     if "ultimo_retry_em" not in colunas_buffer:
@@ -685,6 +686,41 @@ def ofertas_do_dia(inicio, fim, limite=15):
         ).fetchall()
     return [{"oferta_id": i, "productName": t, "price": p, "priceDiscountRate": d,
              "fonte": f} for i, t, p, d, f in linhas]
+
+
+def candidatas_reel(inicio, fim, desconto_minimo=20, limite=40):
+    """Ofertas postadas na janela com foto e desconto, das de maior desconto."""
+    with _conn() as con:
+        linhas = con.execute(
+            "SELECT id,titulo,preco,desconto,fonte,categoria,imagem FROM postadas "
+            "WHERE postada_em>=? AND postada_em<? AND titulo IS NOT NULL AND preco>0 "
+            "AND desconto>=? AND desconto<=80 AND fonte IS NOT NULL "
+            "ORDER BY desconto DESC LIMIT ?",
+            (int(inicio), int(fim), float(desconto_minimo), int(limite)),
+        ).fetchall()
+    return [{"oferta_id": i, "productName": t, "price": p, "priceDiscountRate": d,
+             "fonte": f, "categoria": c, "imageUrl": img}
+            for i, t, p, d, f, c, img in linhas]
+
+
+def reel_recente(oferta_id, desde):
+    with _conn() as con:
+        return con.execute("SELECT 1 FROM reels WHERE oferta_id=? AND publicado_em>=? LIMIT 1",
+                           (str(oferta_id), int(desde))).fetchone() is not None
+
+
+def registrar_reel(oferta_id, canal, media_id=None, agora=None):
+    with _conn() as con:
+        con.execute("INSERT OR IGNORE INTO reels(oferta_id,canal,media_id,publicado_em) VALUES(?,?,?,?)",
+                    (str(oferta_id), str(canal), str(media_id or "") or None,
+                     int(agora or time.time())))
+
+
+def reels_publicados(inicio, fim):
+    with _conn() as con:
+        linha = con.execute("SELECT COUNT(*) FROM reels WHERE publicado_em>=? AND publicado_em<?",
+                            (int(inicio), int(fim))).fetchone()
+    return int(linha[0] or 0)
 
 
 def posts_da_reserva(inicio, fim):
