@@ -39,7 +39,7 @@ test('extensão única: todo alarme tem rotina, e os botões da janela chamam ro
   const tipos=[...janela.matchAll(/^\s*\["([a-z-]+)",/gm)].map(m=>m[1]);
   assert.equal(tipos.length,6);
   for(const tipo of tipos)assert.ok(ROTINAS[tipo],tipo);
-  assert.match(janela,/sendMessage\(\{ tipo: "enviar-cupons" \}\)/);
+  assert.match(janela,/sendMessage\(\{ tipo: "conferir-token" \}\)/);
 });
 
 test('extensão única: cada rotina guarda o resultado numa chave própria (sem colisão entre lojas)',()=>{
@@ -96,4 +96,17 @@ test('status da Amazon: guardado por tipo, fora da conta de horas do Mercado Liv
   const agora=Math.floor(Date.now()/1000);
   const r=await statusGet({request:new Request(`https://s/api/ml-status?start=${agora-3600}&end=${agora+60}`,{headers:{Authorization:'Bearer bot'}}),env});
   assert.equal((await r.json()).ultimo_ok,null);
+});
+
+test('conferir o token fala só com o site: aceito, recusado ou sem token',async()=>{
+  const {conferirToken}=await import('../../extensao/comum.js');
+  const local={};
+  globalThis.chrome={storage:{local:{async get(){return {...local};}}}};
+  assert.deepEqual(await conferirToken(async()=>assert.fail('sem token não chama o site')),{ok:false,erro:'Falta salvar o token do site.'});
+  local.tokenSite='token-0123456789abcdef';
+  let pedido;
+  assert.deepEqual(await conferirToken(async(url,init)=>{pedido={url,init};return new Response('{}',{status:200});}),{ok:true});
+  assert.equal(pedido.url,'https://canaltabarato.com.br/api/ml-monitor');
+  assert.equal(pedido.init.headers.Authorization,'Bearer token-0123456789abcdef');
+  assert.equal((await conferirToken(async()=>new Response('',{status:401}))).erro,'O site recusou o token.');
 });

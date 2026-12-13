@@ -3,6 +3,7 @@
 // agenda, despacha e recupera o que ficou atrasado.
 import * as ml from "./mercadolivre/rotinas.js";
 import * as amazon from "./amazon/rotinas.js";
+import { conferirToken } from "./comum.js";
 
 export const LOJAS = [ml, amazon];
 export const ALARMES = Object.assign({}, ...LOJAS.map((loja) => loja.ALARMES));
@@ -37,6 +38,10 @@ if (globalThis.chrome?.runtime?.onInstalled) {
   });
   // Botões da janela: { tipo: <nome do alarme> } roda a rotina na hora.
   chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
+    if (mensagem?.tipo === "conferir-token") {
+      conferirToken().then(responder);
+      return true;
+    }
     const rotina = ROTINAS[mensagem?.tipo];
     if (!rotina) return false;
     Promise.resolve(rotina(true)).then(responder, (erro) => responder({ ok: false, erro: String(erro?.message || erro) }));

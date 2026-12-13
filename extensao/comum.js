@@ -23,6 +23,20 @@ export async function enviarAoSite(caminho, corpo, token, fetchImpl = fetch) {
   return resposta;
 }
 
+// Confere o token direto com o site (sem ler nenhuma loja): a lista do
+// monitor de preços só responde a quem tem o token da extensão.
+export async function conferirToken(fetchImpl = fetch) {
+  try {
+    const token = await tokenDoSite();
+    const resposta = await fetchImpl(`${SITE}/api/ml-monitor`, { headers: { Authorization: `Bearer ${token}` } });
+    if (resposta.status === 401) return { ok: false, erro: "O site recusou o token." };
+    if (!resposta.ok) return { ok: false, erro: `O site respondeu ${resposta.status}. Tente de novo em alguns minutos.` };
+    return { ok: true };
+  } catch (erro) {
+    return { ok: false, erro: String(erro?.message || erro) };
+  }
+}
+
 // Só o tipo da leitura e uma frase curta do erro: o bot avisa o dono quando
 // uma leitura para. Falhar aqui não atrapalha a leitura.
 export async function reportarStatus(tipo, resultado, fetchImpl = fetch) {

@@ -71,9 +71,9 @@ $("salvar-token").addEventListener("click", async () => {
   $("token").value = "";
   $("token").placeholder = "token salvo (cole outro para trocar)";
   $("token-estado").textContent = "Salvo. Conferindo com o site…";
-  // Confere o token na hora com a leitura mais rápida.
-  const r = await chrome.runtime.sendMessage({ tipo: "enviar-cupons" });
-  $("token-estado").textContent = r?.ok ? "Token aceito pelo site." : `Atenção: ${r?.erro || "sem resposta"}`;
+  // Confere o token direto com o site, sem depender de ler uma loja.
+  const r = await chrome.runtime.sendMessage({ tipo: "conferir-token" });
+  $("token-estado").textContent = r?.ok ? "✓ Token aceito pelo site." : `✗ ${r?.erro || "sem resposta"}`;
 });
 
 // --- Mercado Livre ------------------------------------------------------------
