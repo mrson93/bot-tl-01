@@ -164,13 +164,11 @@ class InstagramStoriesTest(unittest.TestCase):
                   "utensílios para cozinha cabo removível conjunto premium")
         imagem = Image.new("RGB", (1080, 1920), "white")
         draw = story_card.ImageDraw.Draw(imagem)
-        linhas, fonte, entrelinha = story_card._ajustar_titulo(draw, titulo)
-        self.assertGreaterEqual(len(linhas), 4)
-        layout = story_card._layout_inferior(
-            draw, linhas, fonte, entrelinha, "R$ 1.234,56", 45
-        )
-        self.assertGreaterEqual(layout["preco_topo"] - layout["titulo_fim"], 30)
-        self.assertGreaterEqual(layout["painel_topo"] - layout["desconto_fim"], 22)
+        layout = story_card._layout(draw, {"price": 1234.56, "priceDiscountRate": 45}, titulo)
+        self.assertEqual(titulo, " ".join(layout["linhas"]))
+        fim = layout["titulo_topo"] + story_card.design.altura_bloco(
+            layout["linhas"], layout["titulo_fonte"])
+        self.assertGreaterEqual(layout["preco_topo"] - fim, 28)
         self.assertLess(layout["painel_topo"], layout["painel_fim"])
 
     def test_cartao_nao_baixa_imagem_fora_da_allowlist(self):

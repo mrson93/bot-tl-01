@@ -1,144 +1,92 @@
 """Slides do carrossel do Instagram (1080×1350, 4:5): capa, 1 por produto e fechamento.
 
-Usa as fontes, a logo e o download de fotos dos Stories. Cada slide sai em
-JPEG de até 850 KB, o limite da hospedagem temporária do site.
+Usa os blocos de design.py (logo, cartão da foto, bloco de preço) e o
+download de fotos dos Stories. Cada slide sai em JPEG de até 850 KB, o limite
+da hospedagem temporária do site.
 """
-from io import BytesIO
-
 from PIL import Image, ImageDraw, ImageOps
 
+import design
 import story_card as card
-import video_reel
 
 LARGURA, ALTURA = 1080, 1350
-AMARELO, PRETO, VERDE, CINZA, VERMELHO = "#FFC400", "#111111", "#0A7D32", "#666666", "#DD1111"
 LIMITE_BYTES = 850_000
 ENDERECO_ACHADOS = "canaltabarato.com.br/achados"
+RODAPE = 1300
 
 
-def _base(fundo="white"):
+def _base(fundo=design.AMARELO):
     canvas = Image.new("RGB", (LARGURA, ALTURA), fundo)
-    draw = ImageDraw.Draw(canvas)
-    card._desenhar_logo(canvas, draw)
-    return canvas, draw
-
-
-def _centro(draw, y, texto, fonte, cor=PRETO, largura=980):
-    for linha in card._quebrar_completo(draw, texto, fonte, largura):
-        x0, _, x1, _ = draw.textbbox((0, 0), linha, font=fonte)
-        draw.text(((LARGURA - (x1 - x0)) // 2, y), linha, font=fonte, fill=cor)
-        y += fonte.size + 14
-    return y
-
-
-def _colar(canvas, foto, caixa, fundo=None):
-    x0, y0, x1, y1 = caixa
-    if fundo:
-        ImageDraw.Draw(canvas).rounded_rectangle(caixa, radius=28, fill=fundo)
-    if foto is None:
-        return
-    margem = 14 if fundo else 0
-    ajustada = ImageOps.contain(foto, (x1 - x0 - 2 * margem, y1 - y0 - 2 * margem),
-                                Image.Resampling.LANCZOS)
-    canvas.paste(ajustada, (x0 + (x1 - x0 - ajustada.width) // 2,
-                            y0 + (y1 - y0 - ajustada.height) // 2))
-
-
-def _titulo(draw, texto, y, largura=960, max_linhas=2, tamanho=50):
-    fonte = card._fonte(tamanho, True)
-    linhas = card._quebrar_completo(draw, texto, fonte, largura)
-    if len(linhas) > max_linhas:
-        linhas = linhas[:max_linhas]
-        linhas[-1] = linhas[-1].rstrip(" ,.-:") + "…"
-    for linha in linhas:
-        x0, _, x1, _ = draw.textbbox((0, 0), linha, font=fonte)
-        draw.text(((LARGURA - (x1 - x0)) // 2, y), linha, font=fonte, fill=PRETO)
-        y += tamanho + 12
-    return y
+    design.logo(canvas, 50, altura=96, fundo=fundo)
+    return canvas, ImageDraw.Draw(canvas)
 
 
 def capa(titulo_tema, fotos):
-    canvas, draw = _base(AMARELO)
-    fonte = card._fonte(96, True)
-    linhas = card._quebrar_completo(draw, titulo_tema, fonte, 960)
-    if len(linhas) > 3:
-        fonte = card._fonte(78, True)
-    y = _centro(draw, 280, titulo_tema, fonte, largura=960)
-    # Miniaturas: 3 em cima e 2 embaixo, em cartões brancos.
-    topo = max(y + 40, 640)
-    lado = min(300, (ALTURA - 150 - topo - 30) // 2)
+    canvas, draw = _base()
+    linhas, fonte = design.ajustar(draw, titulo_tema, 960, 260, (104, 96, 88, 80, 72),
+                                   peso="forte", max_linhas=3, cortar=True)
+    y = design.texto_centro(draw, 200, linhas, fonte)
+    y = design.texto_centro(draw, y + 20, f"{len(fotos)} achados com preço em queda",
+                            design.fonte(40, "semi"))
+    # Miniaturas: 3 em cima e 2 embaixo, ocupando o espaço até a chamada.
+    topo, base_grade, vao = y + 48, ALTURA - 140, 24
+    lado = min(312, (base_grade - topo - vao) // 2,
+               (LARGURA - 2 * design.MARGEM - 2 * vao) // 3)
+    inicio_x = (LARGURA - (3 * lado + 2 * vao)) // 2
+    topo += (base_grade - topo - (2 * lado + vao)) // 2
     posicoes = [(0, 0), (1, 0), (2, 0), (0.5, 1), (1.5, 1)]
-    inicio_x = (LARGURA - (3 * lado + 2 * 30)) // 2
     for (coluna, linha), foto in zip(posicoes, fotos):
-        x = int(inicio_x + coluna * (lado + 30))
-        y0 = topo + linha * (lado + 30)
-        _colar(canvas, foto, (x, y0, x + lado, y0 + lado), fundo="white")
-    _centro(draw, ALTURA - 110, "arrasta pro lado  →", card._fonte(54, True))
+        x = int(inicio_x + coluna * (lado + vao))
+        y0 = topo + linha * (lado + vao)
+        draw.rounded_rectangle((x, y0, x + lado, y0 + lado), radius=28, fill=design.BRANCO)
+        if foto is not None:
+            ajustada = ImageOps.contain(foto, (lado - 32, lado - 32), Image.Resampling.LANCZOS)
+            canvas.paste(ajustada, (x + (lado - ajustada.width) // 2,
+                                    y0 + (lado - ajustada.height) // 2))
+    design.texto_centro(draw, ALTURA - 104, "arrasta pro lado »", design.fonte(52, "forte"))
     return canvas
 
 
 def slide_produto(numero, oferta, foto):
     canvas, draw = _base()
-    _colar(canvas, foto, (150, 260, 930, 800))
-    draw.ellipse((50, 250, 230, 430), fill=AMARELO)
-    fonte_n = card._fonte(110, True)
-    x0, y0, x1, y1 = draw.textbbox((0, 0), str(numero), font=fonte_n)
-    draw.text((140 - (x1 - x0) // 2 - x0, 340 - (y1 - y0) // 2 - y0), str(numero),
-              font=fonte_n, fill=PRETO)
-    y = _titulo(draw, video_reel._titulo_curto(oferta, 80), 830)
-    valores = video_reel.precos(oferta)
-    y = max(y + 20, 980)
-    if valores:
-        rotulo, antes, hoje, queda = valores
-        legenda = "média de 30 dias" if rotulo.startswith("MÉDIA") else "antes"
-        texto = f"{legenda}: {card._preco(antes)}"
-        fonte = card._fonte(46)
-        x0, ya, x1, yb = draw.textbbox((0, 0), texto, font=fonte)
-        x = (LARGURA - (x1 - x0)) // 2
-        draw.text((x, y), texto, font=fonte, fill=CINZA)
-        meio = y + (yb - ya) // 2 + 8
-        rotulo_w = draw.textbbox((0, 0), f"{legenda}: ", font=fonte)[2]
-        draw.line((x + rotulo_w - 6, meio, x + (x1 - x0) + 6, meio), fill=VERMELHO, width=5)
-        y += 70
-        fonte_preco = card._fonte(108, True)
-        preco = card._preco(hoje)
-        selo = f"-{queda}%"
-        fonte_selo = card._fonte(64, True)
-        largura_preco = draw.textbbox((0, 0), preco, font=fonte_preco)[2]
-        largura_selo = draw.textbbox((0, 0), selo, font=fonte_selo)[2] + 50
-        x = (LARGURA - (largura_preco + 30 + largura_selo)) // 2
-        draw.text((x, y), preco, font=fonte_preco, fill=VERDE)
-        xs = x + largura_preco + 30
-        draw.rounded_rectangle((xs, y + 14, xs + largura_selo, y + 114), radius=30, fill=VERMELHO)
-        draw.text((xs + 25, y + 26), selo, font=fonte_selo, fill="white")
-    else:
-        _centro(draw, y + 60, card._preco(oferta.get("price")), card._fonte(108, True), VERDE)
-    _centro(draw, ALTURA - 80, f"{oferta.get('fonte') or 'Loja'} · preço pode mudar",
-            card._fonte(36), CINZA)
+    titulo = design.titulo_legivel(oferta.get("productName") or "Oferta")
+    preco_topo = RODAPE - 44 - design.altura_preco(oferta, 112)
+    linhas, fonte = design.ajustar(draw, titulo, 960, 120, (46, 42, 38, 34),
+                                   max_linhas=2, cortar=True)
+    titulo_topo = preco_topo - 28 - design.altura_bloco(linhas, fonte)
+    design.cartao_foto(canvas, (design.MARGEM, 176, LARGURA - design.MARGEM, titulo_topo - 32),
+                       foto, numero=numero)
+    design.texto_centro(draw, titulo_topo, linhas, fonte)
+    design.bloco_preco(draw, preco_topo, oferta, tamanho=112)
+    design.texto_centro(draw, RODAPE - 14,
+                        f"{oferta.get('fonte') or 'Loja'} · #ad · preço pode mudar",
+                        design.fonte(design.TEXTO_MINIMO, "semi"))
     return canvas
 
 
 def fechamento():
-    canvas, draw = _base(AMARELO)
-    y = _centro(draw, 300, "SALVA PRA NÃO PERDER", card._fonte(80, True))
-    y = _centro(draw, y + 10, "e manda pra quem precisa", card._fonte(54))
-    y = _centro(draw, y + 90, "LINKS NO PERFIL", card._fonte(88, True))
-    fonte = card._fonte(56, True)
-    draw.rounded_rectangle((60, y + 20, 1020, y + 60 + fonte.size + 40), radius=36, fill="white")
-    y = _centro(draw, y + 60, ENDERECO_ACHADOS, fonte)
-    y = _centro(draw, y + 110, "Mais ofertas todo dia no canal", card._fonte(50, True))
-    _centro(draw, y, "Tá Barato no Telegram", card._fonte(50, True))
-    _centro(draw, ALTURA - 80, "#ad · preços podem mudar", card._fonte(36), "#333333")
+    canvas, draw = _base()
+    y = design.texto_centro(draw, 330, "Salva pra não perder", design.fonte(84, "forte"))
+    y = design.texto_centro(draw, y + 18, "e manda pra quem precisa", design.fonte(46, "semi"))
+    y = design.texto_centro(draw, y + 110, "Links no perfil", design.fonte(72, "forte"))
+    fonte = design.fonte(54, "forte")
+    caixa = (design.MARGEM, y + 28, LARGURA - design.MARGEM, y + 140)
+    draw.rounded_rectangle(caixa, radius=design.RAIO, fill=design.BRANCO)
+    draw.text((LARGURA // 2, (caixa[1] + caixa[3]) // 2), ENDERECO_ACHADOS,
+              font=fonte, fill=design.TINTA, anchor="mm")
+    y = design.texto_centro(draw, caixa[3] + 150, "Mais ofertas todo dia no Telegram:",
+                            design.fonte(42, "semi"))
+    design.texto_centro(draw, y + 12, "canal Tá Barato", design.fonte(48, "forte"))
+    design.texto_centro(draw, RODAPE - 14, "#ad · preços podem mudar",
+                        design.fonte(design.TEXTO_MINIMO, "semi"))
     return canvas
 
 
 def jpeg(imagem) -> bytes:
-    for qualidade in (88, 80, 72, 64):
-        saida = BytesIO()
-        imagem.save(saida, "JPEG", quality=qualidade, optimize=True, progressive=True)
-        if saida.tell() <= LIMITE_BYTES:
-            return saida.getvalue()
-    raise ValueError("Slide do carrossel passou de 850 KB")
+    try:
+        return design.jpeg(imagem, LIMITE_BYTES)
+    except RuntimeError as erro:
+        raise ValueError("Slide do carrossel passou de 850 KB") from erro
 
 
 def gerar(titulo_tema, ofertas, baixar=card._baixar_imagem):

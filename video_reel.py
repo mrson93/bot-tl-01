@@ -1,6 +1,6 @@
 """Monta o vídeo vertical (Reel) de uma oferta: 4 cenas e ffmpeg.
 
-Cenas de 1080×1920 desenhadas com o Pillow, nas fontes e na logo dos Stories:
+Cenas de 1080×1920 desenhadas com o Pillow nos blocos de design.py:
 gancho, foto com zoom lento, preço (média de 30 dias quando medida) e a
 chamada com o link. O ffmpeg junta tudo em MP4 H.264 com trilha muda, o
 formato que Instagram e Facebook aceitam para Reels.
@@ -10,18 +10,15 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 
+import design
 import story_card as card
 
 LARGURA, ALTURA = card.LARGURA, card.ALTURA
 FPS = 30
 SEGUNDOS_CENA = (2.6, 3.6, 3.4, 3.4)
 FADE = 0.3
-AMARELO = "#FFC400"
-PRETO = "#111111"
-VERDE = "#0A7D32"
-CINZA = "#666666"
 CATEGORIAS_CASA = {"casa", "cozinha"}
 GANCHOS_CASA = ("ACHADO DE CASA", "PRA SUA CASA", "OLHA ESSE ACHADO")
 GANCHOS = ("CAIU DE PREÇO", "OLHA ESSE PREÇO", "ACHADO DO DIA")
@@ -42,129 +39,84 @@ def gancho(oferta):
 def precos(oferta):
     """(rótulo, preço de antes, preço de hoje, % de queda) ou None.
 
-    Prefere a média de 30 dias medida pelo site; sem ela, usa o desconto da
-    loja (que já passou pelo filtro de desconto inflado).
+    Mesmo desconto das outras artes (design.queda): média de 30 dias medida
+    pelo site, preço normal medido pelo bot ou o desconto não inflado da loja.
     """
-    try:
-        hoje = float(oferta.get("price") or 0)
-    except (TypeError, ValueError):
+    dados = design.queda(oferta)
+    if not dados:
         return None
-    if hoje <= 0:
-        return None
-    media = oferta.get("_media_30d")
-    try:
-        media = float(media or 0)
-    except (TypeError, ValueError):
-        media = 0
-    if media > hoje * 1.05:
-        return "MÉDIA DE 30 DIAS", media, hoje, round((1 - hoje / media) * 100)
-    try:
-        desconto = float(oferta.get("priceDiscountRate") or 0)
-    except (TypeError, ValueError):
-        desconto = 0
-    if 5 <= desconto < 95:
-        return "ANTES", hoje / (1 - desconto / 100), hoje, round(desconto)
-    return None
+    rotulo = {"média de 30 dias": "MÉDIA DE 30 DIAS", "preço normal": "PREÇO NORMAL"}
+    return (rotulo.get(dados["rotulo"], "ANTES"), dados["antes"], dados["hoje"],
+            dados["pct"])
 
 
-def _texto_centro(draw, y, texto, fonte, cor=PRETO, largura=980):
-    linhas = card._quebrar_completo(draw, texto, fonte, largura)
-    altura = fonte.size + 14
-    for linha in linhas:
-        x0, _, x1, _ = draw.textbbox((0, 0), linha, font=fonte)
-        draw.text(((LARGURA - (x1 - x0)) // 2, y), linha, font=fonte, fill=cor)
-        y += altura
-    return y
+# Zona segura do Reel: o Instagram cobre o topo e, embaixo, a legenda e os
+# botões. Texto importante fica entre estas alturas.
+ZONA_TOPO = 230
+ZONA_FIM = 1600
 
 
-def _base(fundo="white"):
-    canvas = Image.new("RGB", (LARGURA, ALTURA), fundo)
-    draw = ImageDraw.Draw(canvas)
-    card._desenhar_logo(canvas, draw)
-    return canvas, draw
-
-
-def _colar_foto(canvas, foto, caixa):
-    x0, y0, x1, y1 = caixa
-    if foto is None:
-        return
-    ajustada = ImageOps.contain(foto, (x1 - x0, y1 - y0), Image.Resampling.LANCZOS)
-    canvas.paste(ajustada, (x0 + (x1 - x0 - ajustada.width) // 2,
-                            y0 + (y1 - y0 - ajustada.height) // 2))
+def _base():
+    canvas = Image.new("RGB", (LARGURA, ALTURA), design.AMARELO)
+    design.logo(canvas, ZONA_TOPO + 10, altura=110)
+    return canvas, ImageDraw.Draw(canvas)
 
 
 def _titulo_curto(oferta, limite=90):
-    titulo = " ".join(str(oferta.get("productName") or "Oferta").split())
+    titulo = design.titulo_legivel(" ".join(str(oferta.get("productName") or "Oferta").split()))
     if len(titulo) > limite:
         titulo = titulo[:limite - 1].rsplit(" ", 1)[0].rstrip(" ,.-:") + "…"
     return titulo
 
 
 def cena_gancho(oferta, foto):
-    canvas, draw = _base(AMARELO)
-    y = _texto_centro(draw, 300, gancho(oferta), card._fonte(104, True))
-    _colar_foto(canvas, foto, (90, max(y + 60, 560), 990, 1700))
-    _texto_centro(draw, 1760, "confere o preço", card._fonte(64, True))
+    canvas, draw = _base()
+    y = design.texto_centro(draw, 400, gancho(oferta), design.fonte(116, "forte"))
+    design.cartao_foto(canvas, (design.MARGEM, y + 56, LARGURA - design.MARGEM, ZONA_FIM - 130),
+                       foto)
+    design.texto_centro(draw, ZONA_FIM - 80, "confere o preço »", design.fonte(64, "forte"))
     return canvas
 
 
 def cena_foto(oferta, foto):
     canvas, draw = _base()
-    _colar_foto(canvas, foto, (60, 280, 1020, 1380))
-    linhas, fonte, entrelinha = card._ajustar_titulo(
-        draw, _titulo_curto(oferta), largura=960, altura=330)
-    y = 1440
-    for linha in linhas:
-        x0, _, x1, _ = draw.textbbox((0, 0), linha, font=fonte)
-        draw.text(((LARGURA - (x1 - x0)) // 2, y), linha, font=fonte, fill=PRETO)
-        y += entrelinha
+    linhas, fonte = design.ajustar(draw, _titulo_curto(oferta), 960, 200,
+                                   (60, 54, 48, 44, 40), max_linhas=3, cortar=True)
+    topo_titulo = ZONA_FIM - design.altura_bloco(linhas, fonte)
+    design.cartao_foto(canvas, (design.MARGEM, 380, LARGURA - design.MARGEM, topo_titulo - 40),
+                       foto, loja=str(oferta.get("fonte") or "").upper() or None)
+    design.texto_centro(draw, topo_titulo, linhas, fonte)
     return canvas
 
 
 def cena_preco(oferta, foto):
     canvas, draw = _base()
-    _colar_foto(canvas, foto, (240, 280, 840, 820))
-    valores = precos(oferta)
-    y = 900
-    if valores:
-        rotulo, antes, hoje, queda = valores
-        y = _texto_centro(draw, y, rotulo, card._fonte(54, True), CINZA)
-        texto_antes = card._preco(antes)
-        fonte_antes = card._fonte(78, True)
-        x0, y0, x1, y1 = draw.textbbox((0, 0), texto_antes, font=fonte_antes)
-        x = (LARGURA - (x1 - x0)) // 2
-        draw.text((x, y), texto_antes, font=fonte_antes, fill=CINZA)
-        meio = y + (y1 - y0) // 2 + 10
-        draw.line((x - 10, meio, x + (x1 - x0) + 10, meio), fill="#D11", width=8)
-        y += 130
-        y = _texto_centro(draw, y, "HOJE", card._fonte(58, True))
-        y = _texto_centro(draw, y, card._preco(hoje), card._fonte(150, True), VERDE)
-        draw.rounded_rectangle((330, y + 20, 750, y + 160), radius=40, fill="#D11")
-        _texto_centro(draw, y + 40, f"-{queda}%", card._fonte(88, True), "white")
-    else:
-        y = _texto_centro(draw, y + 80, "HOJE", card._fonte(58, True))
-        _texto_centro(draw, y, card._preco(oferta.get("price")),
-                      card._fonte(150, True), VERDE)
+    preco_topo = ZONA_FIM - 40 - design.altura_preco(oferta, 150)
+    design.cartao_foto(canvas, (design.MARGEM, 380, LARGURA - design.MARGEM, preco_topo - 56),
+                       foto)
+    design.bloco_preco(draw, preco_topo, oferta, tamanho=150)
     return canvas
 
 
 def cena_chamada(oferta, link):
-    canvas, draw = _base(AMARELO)
-    y = _texto_centro(draw, 420, "LINK NO PERFIL", card._fonte(100, True))
-    y = _texto_centro(draw, y + 40, "ou digite:", card._fonte(50))
+    canvas, draw = _base()
+    y = design.texto_centro(draw, 480, "Link no perfil", design.fonte(104, "forte"))
+    y = design.texto_centro(draw, y + 36, "ou digite:", design.fonte(48, "semi"))
     texto_link = card._link_exibivel(link) if link else ""
     for tamanho in (72, 64, 56, 48, 42, 36):
-        fonte_link = card._fonte(tamanho, True)
-        if draw.textbbox((0, 0), texto_link, font=fonte_link)[2] <= 920:
+        fonte_link = design.fonte(tamanho, "forte")
+        if design.largura_texto(draw, texto_link, fonte_link) <= 900:
             break
-    draw.rounded_rectangle((50, y + 30, 1030, y + 70 + fonte_link.size + 40),
-                           radius=36, fill="white")
-    y = _texto_centro(draw, y + 70, texto_link, fonte_link, largura=940)
-    y = _texto_centro(draw, y + 140, "Mais ofertas todo dia no canal",
-                      card._fonte(54, True))
-    y = _texto_centro(draw, y, "Tá Barato no Telegram", card._fonte(54, True))
-    _texto_centro(draw, 1780, f"{oferta.get('fonte') or 'Loja'} · preço pode mudar",
-                  card._fonte(38), "#333333")
+    caixa = (design.MARGEM, y + 32, LARGURA - design.MARGEM, y + 32 + fonte_link.size + 80)
+    draw.rounded_rectangle(caixa, radius=design.RAIO, fill=design.BRANCO)
+    draw.text((LARGURA // 2, (caixa[1] + caixa[3]) // 2), texto_link, font=fonte_link,
+              fill=design.TINTA, anchor="mm")
+    y = design.texto_centro(draw, caixa[3] + 120, "Mais ofertas todo dia no Telegram:",
+                            design.fonte(46, "semi"))
+    design.texto_centro(draw, y + 14, "canal Tá Barato", design.fonte(54, "forte"))
+    design.texto_centro(draw, ZONA_FIM - 40,
+                        f"{oferta.get('fonte') or 'Loja'} · #ad · preço pode mudar",
+                        design.fonte(34, "semi"))
     return canvas
 
 

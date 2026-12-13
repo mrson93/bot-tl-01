@@ -1,0 +1,148 @@
+"""Regras duras das artes: tamanho mínimo, margens, zona segura, fonte e desconto único."""
+import contextlib
+import io
+import unittest
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw
+
+import carrossel_card
+import design
+import feed_card
+import story_card
+import video_reel
+
+LINK = "https://go.canaltabarato.com.br/abc123"
+NORMAL = {"productName": "Jogo de Panelas Antiaderente Tramontina Turim 10 Peças",
+          "price": 189.9, "priceDiscountRate": 37, "fonte": "Shopee", "_media_30d": 259.9}
+PIOR = {"productName": ("🔥 KIT 3 PEÇAS CONJUNTO ORGANIZADOR MULTIUSO DOBRÁVEL PARA "
+                        "GUARDA-ROUPA CLOSET GAVETA COM DIVISÓRIAS TECIDO NÃO TECIDO "
+                        "PREMIUM ENVIO IMEDIATO PROMOÇÃO BLACK FRIDAY"),
+        "price": 12345.67, "priceDiscountRate": 38, "fonte": "Mercado Livre",
+        "_media_30d": 15999.0}
+
+
+@contextlib.contextmanager
+def registrar_textos():
+    """Guarda (texto, tamanho da fonte, caixa na tela) de cada draw.text."""
+    original = ImageDraw.ImageDraw.text
+    textos = []
+
+    def escrever(self, xy, texto, *args, **kwargs):
+        fonte = kwargs.get("font")
+        caixa = self.textbbox(xy, texto, font=fonte, anchor=kwargs.get("anchor"))
+        textos.append((texto, getattr(fonte, "size", 0), caixa, self.im.size))
+        return original(self, xy, texto, *args, **kwargs)
+
+    with patch.object(ImageDraw.ImageDraw, "text", escrever):
+        yield textos
+
+
+def foto():
+    return Image.new("RGB", (700, 500), "red")
+
+
+def gerar_tudo(oferta, imagem):
+    """[(nome, textos)] de cada arte, gerada de verdade."""
+    resultado = []
+    with patch.object(story_card, "_baixar_imagem", return_value=imagem):
+        for nome, gerar in (
+            ("story", lambda: story_card.gerar(oferta, LINK)),
+            ("feed", lambda: feed_card.gerar(oferta)),
+            ("capa", lambda: carrossel_card.capa("Casa até R$ 50", [imagem] * 5)),
+            ("slide", lambda: carrossel_card.slide_produto(5, oferta, imagem)),
+            ("fechamento", carrossel_card.fechamento),
+        ):
+            with registrar_textos() as textos:
+                gerar()
+            resultado.append((nome, textos))
+    if imagem is not None:
+        for indice, cena in enumerate(("gancho", "foto", "preco", "chamada")):
+            with registrar_textos() as textos:
+                video_reel.cenas(oferta, LINK, imagem)[indice]
+            resultado.append((f"reel_{cena}", textos))
+    return resultado
+
+
+class RegrasDasArtesTest(unittest.TestCase):
+    def casos(self):
+        for oferta in (NORMAL, PIOR):
+            for imagem in (foto(), None):
+                yield from gerar_tudo(oferta, imagem)
+
+    def test_nenhum_texto_menor_que_o_minimo_nem_fora_da_margem(self):
+        for nome, textos in self.casos():
+            for texto, tamanho, (x0, y0, x1, y1), (largura, altura) in textos:
+                with self.subTest(arte=nome, texto=texto[:30]):
+                    self.assertGreaterEqual(tamanho, design.TEXTO_MINIMO)
+                    self.assertGreaterEqual(x0, 40)
+                    self.assertLessEqual(x1, largura - 40)
+                    self.assertGreaterEqual(y0, 40)
+                    self.assertLessEqual(y1, altura - 30)
+
+    def test_story_e_reel_deixam_texto_fora_das_faixas_do_instagram(self):
+        for nome, textos in self.casos():
+            if not (nome == "story" or nome.startswith("reel_")):
+                continue
+            fim = story_card.ZONA_FIM if nome == "story" else video_reel.ZONA_FIM
+            for texto, _, (_, y0, _, y1), _ in textos:
+                with self.subTest(arte=nome, texto=texto[:30]):
+                    self.assertGreaterEqual(y0, story_card.ZONA_TOPO)
+                    self.assertLessEqual(y1, fim)
+
+    def test_textos_nao_tem_caracteres_sem_desenho_na_fonte(self):
+        for nome, textos in self.casos():
+            for texto, *_ in textos:
+                with self.subTest(arte=nome, texto=texto[:30]):
+                    self.assertTrue(all(design.tem_glifo(c) for c in texto), texto)
+
+    def test_mesmo_desconto_em_todas_as_artes(self):
+        for nome, textos in gerar_tudo(NORMAL, foto()):
+            if nome in ("story", "feed", "slide", "reel_preco"):
+                with self.subTest(arte=nome):
+                    selos = [t for t, *_ in textos if t.startswith("-") and t.endswith("%")]
+                    self.assertEqual(["-27%"], selos)
+
+    def test_artes_saem_no_tamanho_e_no_limite_de_bytes(self):
+        with patch.object(story_card, "_baixar_imagem", return_value=foto()):
+            story = story_card.gerar(PIOR, LINK)
+            feed = feed_card.gerar(PIOR)
+        self.assertEqual((1080, 1920), Image.open(io.BytesIO(story)).size)
+        self.assertEqual((1080, 1350), Image.open(io.BytesIO(feed)).size)
+        self.assertLessEqual(len(story), 850_000)
+        self.assertLessEqual(len(feed), feed_card.MAX_JPEG)
+
+
+class DescontoTest(unittest.TestCase):
+    def test_ordem_media_preco_normal_e_loja(self):
+        self.assertEqual("média de 30 dias", design.queda(NORMAL)["rotulo"])
+        normal = {"price": 80, "_historico_preco": {"mediana": 100, "dias_observados": 10}}
+        self.assertEqual(("preço normal", 20), (design.queda(normal)["rotulo"],
+                                                design.queda(normal)["pct"]))
+        self.assertEqual("antes", design.queda({"price": 60, "priceDiscountRate": 40})["rotulo"])
+        self.assertIsNone(design.queda({"price": 60, "priceDiscountRate": 2}))
+        self.assertIsNone(design.queda({"price": 0, "priceDiscountRate": 40}))
+
+    def test_desconto_inflado_da_loja_nao_aparece(self):
+        inflado = {"price": 99, "priceDiscountRate": 60,
+                   "_historico_preco": {"mediana": 100, "dias_observados": 20}}
+        self.assertIsNone(design.queda(inflado))
+        self.assertIsNone(video_reel.precos(inflado))
+
+
+class TituloTest(unittest.TestCase):
+    def test_caixa_alta_vira_frase_mas_siglas_e_medidas_ficam(self):
+        self.assertEqual("Kit 3 peças organizador USB LED 4K não tecido",
+                         design.titulo_legivel("KIT 3 PEÇAS ORGANIZADOR USB LED 4K NÃO TECIDO"))
+
+    def test_titulo_normal_fica_como_veio(self):
+        titulo = "Air Fryer Philco 4L Preta PFR15PG"
+        self.assertEqual(titulo, design.titulo_legivel(titulo))
+
+    def test_emoji_e_reticencias_do_catalogo_saem(self):
+        self.assertEqual("Mini Video Game 400 Jogos",
+                         design.titulo_legivel("🔥 Mini Video Game 400 Jogos..."))
+
+
+if __name__ == "__main__":
+    unittest.main()

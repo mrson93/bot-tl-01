@@ -1,10 +1,9 @@
 """Gera o cartão 4:5 usado nas ofertas do feed do Facebook."""
-from io import BytesIO
-from pathlib import Path
 import re
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 
+import design
 import story_card as base
 import telegram_poster as fmt
 
@@ -12,132 +11,55 @@ import telegram_poster as fmt
 LARGURA = 1080
 ALTURA = 1350
 MAX_JPEG = 1_000_000
+CTA_TOPO = 1196
+RODAPE = 1300
+FOTO_MINIMA = 420
 
 
-def _altura_bloco_texto(draw, linhas, fonte, entrelinha):
-    if not linhas:
-        return 0
-    ultima = draw.textbbox((0, 0), linhas[-1], font=fonte)
-    return (len(linhas) - 1) * entrelinha + ultima[3] - ultima[1]
+def _ajustar_titulo(draw, texto, largura=960, altura=220):
+    """Maior fonte que comporta o título completo (sem reticências)."""
+    linhas, fonte = design.ajustar(
+        draw, texto, largura, altura, (48, 44, 40, 36, 33, 30, 28), max_linhas=5)
+    return linhas, fonte, design.entrelinha(fonte)
 
 
-def _desenhar_logo(canvas):
-    caminho = Path(__file__).with_name("assets") / "canal-ta-barato-logo.jpg"
-    try:
-        with Image.open(caminho) as original:
-            logo = original.convert("RGB").crop((20, 92, 300, 232))
-        pixels = logo.load()
-        for y in range(logo.height):
-            for x in range(logo.width):
-                vermelho, verde, azul = pixels[x, y]
-                if vermelho > 200 and verde > 130 and azul < 90:
-                    pixels[x, y] = (255, 253, 247)
-        logo = ImageOps.contain(logo, (330, 118), Image.Resampling.LANCZOS)
-        canvas.paste(logo, ((LARGURA - logo.width) // 2, 62))
-    except OSError as erro:
-        raise RuntimeError("Logo original do canal não encontrada") from erro
+def _altura_preco(oferta):
+    return design.altura_preco(oferta, 108)
 
 
-def _ajustar_titulo(draw, texto, largura=860, altura=174):
-    for tamanho in (46, 42, 38, 34, 30, 27, 24, 21):
-        fonte = base._fonte(tamanho, True)
-        linhas = base._quebrar_completo(draw, texto, fonte, largura)
-        entrelinha = tamanho + 6
-        bloco = _altura_bloco_texto(draw, linhas, fonte, entrelinha)
-        if len(linhas) <= 5 and bloco <= altura:
-            return linhas, fonte, entrelinha
-    fonte = base._fonte(19, True)
-    return base._quebrar_completo(draw, texto, fonte, largura), fonte, 24
-
-
-def _layout_texto(draw, linhas, fonte, entrelinha, preco, desconto):
-    titulo_topo = 820
-    titulo_fim = titulo_topo + _altura_bloco_texto(
-        draw, linhas, fonte, entrelinha
-    )
-    preco_fonte = base._fonte(82 if len(preco) <= 13 else 70, True)
-    caixa_preco = draw.textbbox((0, 0), preco, font=preco_fonte)
-    preco_topo = titulo_fim + 22
-    preco_fim = preco_topo + caixa_preco[3] - caixa_preco[1]
-    desconto_topo = preco_fim + 10 if desconto else None
-    desconto_fim = desconto_topo + 58 if desconto else preco_fim
+def _layout(draw, oferta, titulo):
+    """Posições de baixo pra cima: botão, preço, título e foto."""
+    preco_topo = CTA_TOPO - 36 - _altura_preco(oferta)
+    foto_topo = 176
+    espaco = preco_topo - 28 - (foto_topo + FOTO_MINIMA + 32)
+    linhas, fonte, _ = _ajustar_titulo(draw, titulo, altura=espaco)
+    titulo_topo = preco_topo - 28 - design.altura_bloco(linhas, fonte)
     return {
-        "titulo_topo": titulo_topo,
-        "titulo_fim": titulo_fim,
-        "preco_fonte": preco_fonte,
-        "preco_topo": preco_topo,
-        "preco_fim": preco_fim,
-        "desconto_topo": desconto_topo,
-        "desconto_fim": desconto_fim,
-        "cta_topo": max(1140, desconto_fim + 24),
+        "foto": (design.MARGEM, foto_topo, LARGURA - design.MARGEM, titulo_topo - 32),
+        "linhas": linhas, "titulo_fonte": fonte, "titulo_topo": titulo_topo,
+        "titulo_fim": titulo_topo + design.altura_bloco(linhas, fonte),
+        "preco_topo": preco_topo, "cta_topo": CTA_TOPO,
     }
 
 
 def gerar(oferta: dict) -> bytes:
     """Devolve um JPEG 4:5 pronto para ser anexado ao post do feed."""
-    canvas = Image.new("RGB", (LARGURA, ALTURA), "#FFC400")
+    canvas = Image.new("RGB", (LARGURA, ALTURA), design.AMARELO)
     draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle((42, 42, 1038, 1308), radius=48, fill="#FFFDF7")
-    _desenhar_logo(canvas)
-    loja = fmt.nome_plataforma(oferta).upper()
-    draw.rounded_rectangle((270, 175, 810, 221), radius=23, fill="#202020")
-    draw.text((540, 198), loja, font=base._fonte(27, True),
-              fill="white", anchor="mm")
-
-    draw.rounded_rectangle((113, 253, 977, 793), radius=36, fill="#E9DFCE")
-    draw.rounded_rectangle((103, 243, 967, 783), radius=36, fill="white",
-                           outline="#EFE4D1", width=4)
-    produto = base._baixar_imagem(oferta.get("imageUrl"))
-    if produto:
-        ajustada = ImageOps.contain(produto, (790, 490), Image.Resampling.LANCZOS)
-        canvas.paste(ajustada, ((LARGURA - ajustada.width) // 2,
-                               268 + (465 - ajustada.height) // 2))
-    else:
-        draw.text((540, 510), "OFERTA DE VERDADE", font=base._fonte(51, True),
-                  fill="#ED1C24", anchor="mm")
+    design.logo(canvas, 50, altura=96)
 
     titulo = fmt.limpar_titulo(oferta.get("productName") or "Oferta", 0)
     # Alguns catálogos já devolvem o nome visualmente truncado. Não repetimos
     # as reticências no criativo, onde parecem um corte feito pelo nosso bot.
     titulo = re.sub(r"(?:\.{3,}|…)+$", "", titulo).rstrip() or "Oferta"
-    linhas, titulo_fonte, entrelinha = _ajustar_titulo(draw, titulo)
-    preco = base._preco(oferta.get("price") or oferta.get("priceMin"))
-    desconto = fmt.desconto_exibido(oferta)
-    layout = _layout_texto(
-        draw, linhas, titulo_fonte, entrelinha, preco, desconto
-    )
-    y = layout["titulo_topo"]
-    for linha in linhas:
-        draw.text((540, y), linha, font=titulo_fonte, fill="#252525", anchor="mt")
-        y += entrelinha
-
-    draw.text((540, layout["preco_topo"]), preco, font=layout["preco_fonte"],
-              fill="#ED1C24", anchor="mt")
-    if desconto:
-        texto_desconto = f"{int(round(desconto))}% OFF"
-        fonte_desconto = base._fonte(31, True)
-        largura = draw.textbbox((0, 0), texto_desconto, font=fonte_desconto)[2] + 64
-        x1 = (LARGURA - largura) / 2
-        draw.rounded_rectangle((x1, layout["desconto_topo"], x1 + largura,
-                                layout["desconto_fim"]), radius=29, fill="#252525")
-        draw.text((540, layout["desconto_topo"] + 29), texto_desconto,
-                  font=fonte_desconto, fill="white", anchor="mm")
-
-    cta_topo = layout["cta_topo"]
-    draw.rounded_rectangle((145, cta_topo, 935, cta_topo + 72),
-                           radius=36, fill="#ED1C24")
-    draw.text((540, cta_topo + 36), "CONFIRA O LINK NA LEGENDA",
-              font=base._fonte(29, True), fill="white", anchor="mm")
-    draw.text((540, 1281), "#ad • preço pode mudar",
-              font=base._fonte(21), fill="#666666", anchor="mm")
-
-    saida = BytesIO()
-    canvas.save(saida, format="JPEG", quality=88, optimize=True, progressive=True)
-    conteudo = saida.getvalue()
-    if len(conteudo) > MAX_JPEG:
-        saida = BytesIO()
-        canvas.save(saida, format="JPEG", quality=78, optimize=True)
-        conteudo = saida.getvalue()
-    if len(conteudo) > MAX_JPEG:
-        raise RuntimeError("Não foi possível compactar o cartão do feed")
-    return conteudo
+    titulo = design.titulo_legivel(titulo)
+    layout = _layout(draw, oferta, titulo)
+    design.cartao_foto(canvas, layout["foto"], base._baixar_imagem(oferta.get("imageUrl")),
+                       loja=fmt.nome_plataforma(oferta).upper())
+    design.texto_centro(draw, layout["titulo_topo"], layout["linhas"], layout["titulo_fonte"])
+    design.bloco_preco(draw, layout["preco_topo"], oferta, tamanho=108)
+    design.pilula(draw, (LARGURA // 2, CTA_TOPO + 36), "CONFIRA O LINK NA LEGENDA",
+                  design.fonte(34, "forte"), altura=72, folga=56)
+    design.texto_centro(draw, RODAPE - 14, "#ad · preço pode mudar",
+                        design.fonte(design.TEXTO_MINIMO, "semi"), design.TINTA)
+    return design.jpeg(canvas, MAX_JPEG, qualidades=(88, 78, 68))

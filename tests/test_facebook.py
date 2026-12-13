@@ -85,13 +85,12 @@ class FacebookTest(unittest.TestCase):
         self.assertLessEqual(len(conteudo), feed_card.MAX_JPEG)
 
         draw = feed_card.ImageDraw.Draw(imagem)
-        linhas, fonte, entrelinha = feed_card._ajustar_titulo(draw, titulo)
-        layout = feed_card._layout_texto(
-            draw, linhas, fonte, entrelinha, "R$ 1.234,56", 45
-        )
-        self.assertGreaterEqual(len(linhas), 4)
+        layout = feed_card._layout(draw, {"price": 1234.56, "priceDiscountRate": 45}, titulo)
+        self.assertGreaterEqual(len(layout["linhas"]), 3)
+        self.assertEqual(titulo, " ".join(layout["linhas"]))
         self.assertGreaterEqual(layout["preco_topo"] - layout["titulo_fim"], 22)
-        self.assertGreaterEqual(layout["cta_topo"] - layout["desconto_fim"], 17)
+        self.assertGreater(layout["cta_topo"], layout["preco_topo"])
+        self.assertGreaterEqual(layout["foto"][3] - layout["foto"][1], feed_card.FOTO_MINIMA)
 
     def test_facebook_nao_corta_titulo_com_reticencias(self):
         titulo = "Conjunto completo para cozinha com vários acessórios úteis"
@@ -125,9 +124,9 @@ class FacebookTest(unittest.TestCase):
             feed_card.gerar({"fonte": "Amazon", "productName": "Produto", "price": 50})
         etiqueta = next(call for call in escrever.call_args_list
                         if call.args[1] == "AMAZON")
-        self.assertEqual((540, 198), etiqueta.args[0])
         self.assertEqual("mm", etiqueta.kwargs["anchor"])
-        self.assertEqual("white", etiqueta.kwargs["fill"])
+        self.assertEqual("#FFFFFF", etiqueta.kwargs["fill"])
+        self.assertLess(etiqueta.args[0][1], 300)
 
     def test_foto_recusada_cai_para_post_de_link(self):
         oferta = {"fonte": "Shopee", "productName": "Produto", "price": 50,
