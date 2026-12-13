@@ -28,16 +28,50 @@ function cacheable(request,url) {
   return !/(^|;\s*)CF_Authorization=/.test(request.headers.get('Cookie')||'');
 }
 
-async function withEdgeCache(context,url) {
+// Cópia de reserva: se o D1 passar da cota (ou cair), a página falha com 500
+// ou com exceção. Aí entregamos a última versão boa, de até 1 dia.
+export const RESERVA_S=86400;
+function chaveReserva(key) {
+  const url=new URL(key.url);
+  url.searchParams.set('__reserva','1');
+  return new Request(url.toString(),{method:'GET'});
+}
+
+async function reserva(cache,key) {
+  try{
+    const copia=await cache.match(chaveReserva(key));
+    if(!copia) return null;
+    const headers=new Headers(copia.headers);
+    headers.set('Cache-Control','no-store');
+    headers.set('X-Copia-Reserva','1');
+    return new Response(copia.body,{status:200,headers});
+  }catch{return null;}
+}
+
+export async function withEdgeCache(context,url) {
   const cache=globalThis.caches?.default;
   if(!cache||!cacheable(context.request,url)) return context.next();
   const key=cacheKey(context.request);
   const hit=await cache.match(key);
   if(hit) return hit;
-  const response=await context.next();
+  let response;
+  try{response=await context.next();}
+  catch(erro){
+    const copia=await reserva(cache,key);
+    if(copia) return copia;
+    throw erro;
+  }
+  if(response.status>=500){
+    const copia=await reserva(cache,key);
+    if(copia) return copia;
+    return response;
+  }
   const control=response.headers.get('Cache-Control')||'';
   if(response.status===200&&/\bpublic\b/.test(control)&&/max-age=[1-9]/.test(control)&&!response.headers.has('Set-Cookie')){
-    context.waitUntil(cache.put(key,response.clone()));
+    const headers=new Headers(response.headers);
+    headers.set('Cache-Control',`public, max-age=${RESERVA_S}`);
+    const copia=new Response(response.clone().body,{status:200,headers});
+    context.waitUntil(Promise.all([cache.put(key,response.clone()),cache.put(chaveReserva(key),copia)]));
   }
   return response;
 }

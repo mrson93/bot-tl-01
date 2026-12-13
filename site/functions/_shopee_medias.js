@@ -1,3 +1,5 @@
+import {reservarRecalculo} from './_offer_stats.js';
+
 // Média de 30 dias do preço de cada produto da Shopee (menor preço de cada
 // dia), guardada numa tabela pequena. A conta lê o histórico inteiro (~50 mil
 // linhas) e o bot pedia isso ~90 vezes por dia: passava do limite diário de
@@ -21,13 +23,17 @@ export async function garantirMedias(db,agora=Math.floor(Date.now()/1000)){
     db.prepare('CREATE TABLE IF NOT EXISTS shopee_medias(offer_id TEXT PRIMARY KEY,media REAL NOT NULL,dias INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS shopee_medias_meta(id INTEGER PRIMARY KEY CHECK(id=1),calculado_em INTEGER NOT NULL)'),
   ]);
-  const meta=await db.prepare('SELECT calculado_em FROM shopee_medias_meta WHERE id=1').first();
-  if(meta&&agora-Number(meta.calculado_em)<VALIDADE_S) return false;
-  // batch é uma transação: quem lê nunca vê a tabela vazia no meio da troca.
-  await db.batch([
-    db.prepare('DELETE FROM shopee_medias'),
-    db.prepare(consultaRecalculo()).bind(agora),
-    db.prepare('INSERT INTO shopee_medias_meta(id,calculado_em) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET calculado_em=excluded.calculado_em').bind(agora),
-  ]);
+  // Só um pedido por vez recalcula; os que chegam juntos usam a cópia anterior.
+  if(!await reservarRecalculo(db,'shopee_medias_meta',agora,VALIDADE_S)) return false;
+  try{
+    // batch é uma transação: quem lê nunca vê a tabela vazia no meio da troca.
+    await db.batch([
+      db.prepare('DELETE FROM shopee_medias'),
+      db.prepare(consultaRecalculo()).bind(agora),
+    ]);
+  }catch(erro){
+    await db.prepare('UPDATE shopee_medias_meta SET calculado_em=0 WHERE id=1').run().catch(()=>{});
+    throw erro;
+  }
   return true;
 }

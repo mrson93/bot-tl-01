@@ -1,6 +1,7 @@
 import {SITE,footer,head,header,html,offerCard,offerPath,responseHtml,shorten} from './_site.js';
 import {descontoAnunciado,priceLevel} from './api/offers.js';
 import {cachedJson} from './_cache_json.js';
+import {JOIN_STATS,statsProntos} from './_offer_stats.js';
 
 const OFFER_COLUMNS=`o.id,o.title,o.price,o.original_price,o.discount,o.rating,o.sales,
   o.shop,o.image_url,o.source,o.category,o.published_at,o.cataloged_at,o.last_checked_at,o.last_seen_at,
@@ -22,14 +23,13 @@ const PAGES={
 };
 
 function baseQuery() {
-  return `SELECT ${OFFER_COLUMNS},COALESCE(p.observations,0) observations,p.min_price,p.avg_price,
+  return `SELECT ${OFFER_COLUMNS},COALESCE(s.dias,0) observations,s.minimo min_price,s.media avg_price,
     COALESCE(c.clicks_7d,0) clicks_7d,
     (SELECT previous.price FROM offer_prices previous WHERE previous.offer_id=o.id
       AND previous.observed_at<COALESCE(o.price_changed_at,0)
       ORDER BY previous.observed_at DESC LIMIT 1) previous_price
     FROM offers o
-    LEFT JOIN (SELECT offer_id,COUNT(*) observations,MIN(price) min_price,AVG(price) avg_price
-      FROM offer_prices WHERE observed_at>=? GROUP BY offer_id) p ON p.offer_id=o.id
+    ${JOIN_STATS}
     LEFT JOIN (SELECT offer_id,COUNT(*) clicks_7d FROM clicks WHERE clicked_at>=? GROUP BY offer_id) c ON c.offer_id=o.id
     WHERE o.availability!='unavailable'`;
 }
@@ -47,7 +47,7 @@ function decorate(row,kind) {
 }
 
 // Linhas de cada lista (também usadas no bloco "Caiu agora" da página inicial).
-// Cada lista custa ~25 mil linhas lidas (histórico de 30 dias por oferta):
+// O histórico de 30 dias vem de offer_stats (ver _offer_stats.js):
 // guardada por 30 min, as páginas que a usam deixam de repetir a consulta.
 export const DISCOVERY_CACHE_SECONDS=1800;
 export async function discoveryRows(env,kind,limit=100,now=Math.floor(Date.now()/1000),cache) {
@@ -55,8 +55,9 @@ export async function discoveryRows(env,kind,limit=100,now=Math.floor(Date.now()
 }
 
 async function queryDiscovery(env,kind,limit,now) {
-  const since30d=now-30*86400,since7d=now-7*86400;
-  let sql=`SELECT * FROM (${baseQuery()}) ranked`,bindings=[since30d,since7d];
+  const since7d=now-7*86400;
+  await statsProntos(env);
+  let sql=`SELECT * FROM (${baseQuery()}) ranked`,bindings=[since7d];
   if(kind==='drops') {sql+=' WHERE previous_price IS NOT NULL AND previous_price>price AND price_changed_at>=? ORDER BY ((previous_price-price)/previous_price) DESC,price_changed_at DESC';bindings.push(since7d);}
   if(kind==='lows') sql+=' WHERE observations>=2 AND price<=min_price+0.005 ORDER BY observations DESC,discount DESC';
   if(kind==='popular') sql+=' WHERE clicks_7d>0 ORDER BY clicks_7d DESC,discount DESC';
@@ -92,8 +93,9 @@ export async function priceRangePage(env,slug) {
   const now=Math.floor(Date.now()/1000);
   // Mesma consulta pesada das listas (histórico de 30 dias): 30 min no cache.
   const rows=await cachedJson(`faixa:${slug}`,DISCOVERY_CACHE_SECONDS,async()=>{
+    await statsProntos(env);
     const result=await env.DB.prepare(`SELECT * FROM (${baseQuery()}) ranked WHERE ${range.where} ORDER BY discount DESC,COALESCE(last_checked_at,published_at) DESC LIMIT 100`)
-      .bind(now-30*86400,now-7*86400,...range.values).all();
+      .bind(now-7*86400,...range.values).all();
     return result.results||[];
   });
   const canonical=`${SITE}/faixas-de-preco/${slug}`;

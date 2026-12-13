@@ -1,16 +1,17 @@
 import {SITE,offerPath,slugify,xml} from './_site.js';
 import {MIN_COLLECTION_OFFERS,MIN_PRICE_HISTORY_DAYS} from './_indexing.js';
+import {JOIN_STATS,statsProntos} from './_offer_stats.js';
 
 function entry(location,lastmod='',changefreq='daily',priority='0.8') {
   return `  <url><loc>${xml(`${SITE}${location}`)}</loc>${lastmod?`<lastmod>${lastmod}</lastmod>`:''}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
 }
 
 export async function onRequestGet({env}) {
-  const since30d=Math.floor(Date.now()/1000)-30*86400;
+  await statsProntos(env);
   const [offers,categories,shops]=await Promise.all([
     env.DB.prepare(`SELECT o.id,o.title,COALESCE(o.last_checked_at,o.published_at) updated_at FROM offers o
-      WHERE o.availability='active' AND (SELECT COUNT(*) FROM offer_prices p WHERE p.offer_id=o.id AND p.observed_at>=?)>=?
-      ORDER BY updated_at DESC LIMIT 5000`).bind(since30d,MIN_PRICE_HISTORY_DAYS).all(),
+      ${JOIN_STATS} WHERE o.availability='active' AND COALESCE(s.dias,0)>=?
+      ORDER BY updated_at DESC LIMIT 5000`).bind(MIN_PRICE_HISTORY_DAYS).all(),
     env.DB.prepare("SELECT category value FROM offers WHERE availability!='unavailable' AND category IS NOT NULL AND TRIM(category)!='' GROUP BY category HAVING COUNT(*)>=?").bind(MIN_COLLECTION_OFFERS).all(),
     env.DB.prepare("SELECT shop value FROM offers WHERE availability!='unavailable' AND shop IS NOT NULL AND TRIM(shop)!='' GROUP BY shop HAVING COUNT(*)>=?").bind(MIN_COLLECTION_OFFERS).all()
   ]);
@@ -28,5 +29,5 @@ export async function onRequestGet({env}) {
   ];
   const body=`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
   return new Response(body,{headers:{'Content-Type':'application/xml; charset=utf-8',
-    'Cache-Control':'public, max-age=900, stale-while-revalidate=3600','X-Content-Type-Options':'nosniff'}});
+    'Cache-Control':'public, max-age=21600, stale-while-revalidate=86400','X-Content-Type-Options':'nosniff'}});
 }

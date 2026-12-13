@@ -1,5 +1,6 @@
 import {SITE,html,money} from './_site.js';
 import {buscarShopee} from './_product_search.js';
+import {cachedJson} from './_cache_json.js';
 
 // Comparar lojas: procura o mesmo produto pelo nome nas outras lojas (catálogo
 // do site e Shopee ao vivo) e mostra a opção mais barata como SUGESTÃO, porque
@@ -115,7 +116,9 @@ export async function outrasLojasNoCatalogo(env,offer) {
   const idProduto=String(offer?.id||'').replace(/^[a-z]+_/,'');
   const palavras=palavrasChave(offer?.title);
   if(!loja||!(preco>0)||palavras.length<3) return [];
-  const candidatos=await candidatosDoCatalogo(env,{loja,id_produto:idProduto,nome:offer.title,categoria:offer.category},palavras).catch(()=>[]);
+  // Mesmo produto, mesma resposta: 6 h no cache (a busca por texto percorre o catálogo).
+  const candidatos=await cachedJson(`outras-lojas:${offer.id}`,6*3600,()=>
+    candidatosDoCatalogo(env,{loja,id_produto:idProduto,nome:offer.title,categoria:offer.category},palavras)).catch(()=>[]);
   const porLoja=new Map();
   for(const c of candidatos){
     if(!(c.preco>=preco*0.5&&c.preco<=preco*1.5)||semelhanca(offer.title,c.nome)<SEMELHANCA_MINIMA) continue;

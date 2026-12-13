@@ -1,3 +1,4 @@
+import {COLUNAS_STATS,JOIN_STATS,statsProntos} from './_offer_stats.js';
 import {SITE,footer,head,header,html,label,notFound,offerCard,offerPath,
   responseHtml,shorten,slugify} from './_site.js';
 import {indexableCollection} from './_indexing.js';
@@ -38,14 +39,16 @@ export async function collectionPage(env,kind,requestedSlug,pagina=1) {
   if(!selected) return notFound(kind==='category'?'Categoria não encontrada':'Loja não encontrada');
 
   const clickSince=Math.floor(Date.now()/1000)-86400;
+  await statsProntos(env);
   const offers=await env.DB.prepare(`SELECT o.id,o.title,o.price,o.original_price,
     o.discount,o.rating,o.sales,o.shop,o.image_url,o.source,o.category,
     o.published_at,o.cataloged_at,o.last_checked_at,o.last_seen_at,o.availability,o.coupon_code,o.coupon_condition,o.coupon_expires_at,
     o.payment_label,COALESCE(c.quantity,0) clicks_24h,
-    (SELECT COUNT(*) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?) history_days,(SELECT MIN(price) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?) history_min,(SELECT AVG(price) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?) history_avg FROM offers o
+    ${COLUNAS_STATS} FROM offers o
     LEFT JOIN (SELECT offer_id,COUNT(*) quantity FROM clicks WHERE clicked_at>=? GROUP BY offer_id) c ON c.offer_id=o.id
+    ${JOIN_STATS}
     WHERE o.${config.column}=? AND o.availability!='unavailable' ORDER BY COALESCE(o.last_checked_at,o.published_at) DESC LIMIT ${POR_PAGINA+1} OFFSET ${(pagina-1)*POR_PAGINA}`
-  ).bind(clickSince-29*86400,clickSince-29*86400,clickSince-29*86400,clickSince,selected.value).all();
+  ).bind(clickSince,selected.value).all();
   // Um a mais que a página: diz se existe a próxima.
   const temProxima=(offers.results||[]).length>POR_PAGINA;
   if(temProxima) offers.results=offers.results.slice(0,POR_PAGINA);

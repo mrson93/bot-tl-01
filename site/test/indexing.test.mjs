@@ -60,15 +60,15 @@ test('sitemap exige o mesmo histórico mínimo das páginas de oferta',async()=>
   const env={DB:{prepare(sql){if(sql.includes('FROM offers o'))offerQuery=sql;
     if(sql.includes('GROUP BY category')||sql.includes('GROUP BY shop'))collectionQueries.push(sql);
     return {
-    bind(...values){if(sql.includes('FROM offers o'))assert.equal(values[1],MIN_PRICE_HISTORY_DAYS);
+    bind(...values){if(sql.includes('FROM offers o'))assert.equal(values[0],MIN_PRICE_HISTORY_DAYS);
       else assert.equal(values[0],MIN_COLLECTION_OFFERS);return this;},
     async all(){return {results:[]};},
-  };}}};
+  };},async batch(){throw new Error('sem tabela');}}};
   const result=await sitemap({env});
   assert.equal(result.status,200);
   assert.match(offerQuery,/o\.availability='active'/);
-  assert.match(offerQuery,/offer_prices p/);
-  assert.match(offerQuery,/COUNT\(\*\)/);
+  assert.match(offerQuery,/LEFT JOIN offer_stats s/);
+  assert.match(offerQuery,/COALESCE\(s\.dias,0\)>=\?/);
   assert.equal(collectionQueries.length,2);
   for(const query of collectionQueries)assert.match(query,/HAVING COUNT\(\*\)>=\?/);
 });

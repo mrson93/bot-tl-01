@@ -16,6 +16,7 @@ import { githubFetch } from "./github-retry.js";
 import { apagarCupomDoRadar, runRadarCupons } from "./radar.js";
 import { comandoConvites, registrarMembro } from "./canal.js";
 import { PREFIXO as PREFIXO_VOTO, registrarVoto } from "./votos.js";
+import { checarUsoD1 } from "./uso-d1.js";
 import { MINUTO_SAUDE, coletaAtrasada, handleMonitorCommand, intervaloDoMonitor, isMonitorCommand, monitorDue, textoColetaAtrasada } from "./monitor.js";
 
 const MODES = Object.freeze({
@@ -398,6 +399,9 @@ export async function runScheduledMonitor(controller, env, fetchImpl = fetch) {
   const now = brasiliaTime(quando);
   const intervalo = intervaloDoMonitor(env, quando);
   if (Number(now.minute) === MINUTO_SAUDE) {
+    await checkD1Usage(env, quando, fetchImpl).catch((error) => {
+      console.error(JSON.stringify({ event: "uso_d1_failed", reason: String(error?.message || error).slice(0, 80) }));
+    });
     await checkMonitorHealth(env, quando, intervalo, fetchImpl);
     return false;
   }
@@ -406,6 +410,14 @@ export async function runScheduledMonitor(controller, env, fetchImpl = fetch) {
   if (String(variables.BOT_MODE || "").toLowerCase() === "pausado") return false;
   await dispatchMonitor(env, "monitor_precos", fetchImpl);
   return true;
+}
+
+// Cota diária de leituras do D1 chegando no limite: avisa o admin (70%, 90%, 100%).
+export async function checkD1Usage(env, quando, fetchImpl = fetch) {
+  const chatId = adminId(env);
+  if (!chatId) return null;
+  return checarUsoD1(env, quando.getTime(),
+    (texto) => sendMessage(env, chatId, texto, fetchImpl, null), fetchImpl);
 }
 
 // Coleta parada (job do GitHub falhando, site recusando): avisa o admin.

@@ -1,4 +1,10 @@
 import {json} from '../_lib.js';
+import {cachedJson} from '../_cache_json.js';
+import {COLUNAS_STATS,JOIN_STATS,statsProntos} from '../_offer_stats.js';
+
+// Filtros e lojas mudam pouco e percorriam a tabela toda a cada visita.
+export const FACETAS_CACHE_S=1800;
+export const TOTAL_CACHE_S=600;
 const SORTS={recent:'o.published_at DESC',discount:'o.discount DESC,COALESCE(o.last_checked_at,o.published_at) DESC','price-asc':'o.price ASC,COALESCE(o.last_checked_at,o.published_at) DESC','price-desc':'o.price DESC,COALESCE(o.last_checked_at,o.published_at) DESC',rating:'o.rating DESC,COALESCE(o.last_checked_at,o.published_at) DESC',sales:'o.sales DESC,COALESCE(o.last_checked_at,o.published_at) DESC',trending:'(COALESCE(c.quantity,0)*20+o.discount*.7+COALESCE(o.rating,0)*5+MIN(COALESCE(o.sales,0),100000)/5000.0) DESC,COALESCE(o.last_checked_at,o.published_at) DESC'};
 export function titleSearchTerms(value){return String(value||'').trim().slice(0,80).split(/\s+/).filter(Boolean).slice(0,8).map(term=>`%${term.replace(/[\\%_]/g,'\\$&')}%`);}
 // Selo de preço do cartão: compara com os últimos 30 dias da própria oferta
@@ -37,12 +43,18 @@ export async function onRequestGet({request,env}) {
   add('o.source=?',String(p.get('source')||'').slice(0,30));add('o.category=?',String(p.get('category')||'').slice(0,40));add('o.shop=?',String(p.get('shop')||'').slice(0,100));
   add('o.price>=?',p.has('min_price')&&Number.isFinite(Number(p.get('min_price')))?Math.max(0,Number(p.get('min_price'))):null);add('o.price<=?',p.has('max_price')&&Number.isFinite(Number(p.get('max_price')))?Math.max(0,Number(p.get('max_price'))):null);add('o.rating>=?',p.has('min_rating')&&Number.isFinite(Number(p.get('min_rating')))?Math.max(0,Number(p.get('min_rating'))):null);
   if(p.get('coupon')==='1')conditions.push("o.coupon_code IS NOT NULL AND TRIM(o.coupon_code)!='' AND (o.coupon_expires_at IS NULL OR o.coupon_expires_at>strftime('%s','now'))");
-  const where=conditions.join(' AND '),historySince=Math.floor(Date.now()/1000)-30*86400,clickSince=Math.floor(Date.now()/1000)-86400,join=` FROM offers o LEFT JOIN (SELECT offer_id,COUNT(*) quantity FROM clicks WHERE clicked_at>=? GROUP BY offer_id)c ON c.offer_id=o.id `,sort=SORTS[p.get('sort')]||SORTS.trending;
-  const [rows,count,facets,shops]=await env.DB.batch([
-    env.DB.prepare(`SELECT o.id,o.title,o.price,o.original_price,o.discount,o.rating,o.sales,o.shop,o.image_url,o.source,o.category,o.published_at,o.cataloged_at,o.last_checked_at,o.last_seen_at,o.availability,o.price_changed_at,o.coupon_code,o.coupon_condition,o.coupon_expires_at,o.payment_label,COALESCE(c.quantity,0)clicks_24h,(SELECT COUNT(*) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?)history_days,(SELECT MIN(price) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?)history_min,(SELECT AVG(price) FROM offer_prices h WHERE h.offer_id=o.id AND h.observed_at>=?)history_avg${join}WHERE ${where} ORDER BY ${sort} LIMIT ? OFFSET ?`).bind(historySince,historySince,historySince,clickSince,...values,limit,offset),
-    env.DB.prepare(`SELECT COUNT(*)total,MAX(COALESCE(last_checked_at,published_at))latest,MAX(discount)best_discount FROM offers o WHERE ${where}`).bind(...values),
-    env.DB.prepare(`SELECT group_concat(DISTINCT source)sources,group_concat(DISTINCT category)categories FROM offers WHERE availability!='unavailable'`),
-    env.DB.prepare(`SELECT shop FROM offers WHERE availability!='unavailable' AND shop IS NOT NULL AND TRIM(shop)!='' GROUP BY shop ORDER BY shop LIMIT 300`)]);
-  const meta=(count.results||[])[0]||{},facet=(facets.results||[])[0]||{};
-  return json({offers:(rows.results||[]).map(withPriceLevel),total:Number(meta.total)||0,best_discount:Number(meta.best_discount)||0,latest_checked_at:Number(meta.latest)||null,facets:{sources:String(facet.sources||'').split(',').filter(Boolean),categories:String(facet.categories||'').split(',').filter(Boolean),shops:(shops.results||[]).map(x=>x.shop)},limit,offset,has_more:offset+(rows.results||[]).length<(Number(meta.total)||0)},200,'public, max-age=60, stale-while-revalidate=300');
+  const where=conditions.join(' AND '),clickSince=Math.floor(Date.now()/1000)-86400,join=` FROM offers o LEFT JOIN (SELECT offer_id,COUNT(*) quantity FROM clicks WHERE clicked_at>=? GROUP BY offer_id)c ON c.offer_id=o.id `,sort=SORTS[p.get('sort')]||SORTS.trending;
+  await statsProntos(env);
+  const [rows,meta,facetas]=await Promise.all([
+    env.DB.prepare(`SELECT o.id,o.title,o.price,o.original_price,o.discount,o.rating,o.sales,o.shop,o.image_url,o.source,o.category,o.published_at,o.cataloged_at,o.last_checked_at,o.last_seen_at,o.availability,o.price_changed_at,o.coupon_code,o.coupon_condition,o.coupon_expires_at,o.payment_label,COALESCE(c.quantity,0)clicks_24h,${COLUNAS_STATS}${join}${JOIN_STATS} WHERE ${where} ORDER BY ${sort} LIMIT ? OFFSET ?`).bind(clickSince,...values,limit,offset).all(),
+    cachedJson(`offers-total:${where}:${JSON.stringify(values)}`,TOTAL_CACHE_S,async()=>
+      await env.DB.prepare(`SELECT COUNT(*)total,MAX(COALESCE(last_checked_at,published_at))latest,MAX(discount)best_discount FROM offers o WHERE ${where}`).bind(...values).first()||{}),
+    cachedJson('offers-facetas',FACETAS_CACHE_S,async()=>{
+      const [facets,shops]=await env.DB.batch([
+        env.DB.prepare(`SELECT group_concat(DISTINCT source)sources,group_concat(DISTINCT category)categories FROM offers WHERE availability!='unavailable'`),
+        env.DB.prepare(`SELECT shop FROM offers WHERE availability!='unavailable' AND shop IS NOT NULL AND TRIM(shop)!='' GROUP BY shop ORDER BY shop LIMIT 300`)]);
+      return {facet:(facets.results||[])[0]||{},shops:(shops.results||[]).map(x=>x.shop)};
+    })]);
+  const facet=facetas.facet||{};
+  return json({offers:(rows.results||[]).map(withPriceLevel),total:Number(meta.total)||0,best_discount:Number(meta.best_discount)||0,latest_checked_at:Number(meta.latest)||null,facets:{sources:String(facet.sources||'').split(',').filter(Boolean),categories:String(facet.categories||'').split(',').filter(Boolean),shops:facetas.shops||[]},limit,offset,has_more:offset+(rows.results||[]).length<(Number(meta.total)||0)},200,'public, max-age=600, stale-while-revalidate=1800');
 }
