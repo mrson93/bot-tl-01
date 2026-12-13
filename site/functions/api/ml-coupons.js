@@ -1,4 +1,4 @@
-import {authorized,json,readJsonLimited} from '../_lib.js';
+import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
 
 // Cupons públicos de campanha da página de cupons do Mercado Livre, lidos
 // pela extensão "Tá Barato · Mercado Livre" no navegador do dono do canal.
@@ -44,7 +44,7 @@ async function ensureTable(env){
 }
 
 export async function onRequestPost({request,env}){
-  if(!await authorized(request,env.ML_LIST_TOKEN)) return json({error:'unauthorized'},401);
+  if(!await extensaoAutorizada(request,env)) return json({error:'unauthorized'},401);
   if(Number(request.headers.get('Content-Length')||0)>MAX_REQUEST_BYTES) return json({error:'too_large'},413);
   let body;try{body=await readJsonLimited(request,MAX_REQUEST_BYTES);}catch(error){
     const tooLarge=error instanceof Error&&error.message==='too_large';

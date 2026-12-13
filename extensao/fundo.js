@@ -1,0 +1,45 @@
+// Tá Barato · Ofertas: um processo de fundo para as duas lojas. Cada loja
+// declara seus alarmes (ALARMES) e o que cada um faz (ROTINAS); aqui só se
+// agenda, despacha e recupera o que ficou atrasado.
+import * as ml from "./mercadolivre/rotinas.js";
+import * as amazon from "./amazon/rotinas.js";
+
+export const LOJAS = [ml, amazon];
+export const ALARMES = Object.assign({}, ...LOJAS.map((loja) => loja.ALARMES));
+export const ROTINAS = Object.assign({}, ...LOJAS.map((loja) => loja.ROTINAS));
+
+// Cria o alarme que falta (o Chrome às vezes perde algum). Os que já
+// existem ficam como estão, para não empurrar o horário a cada acordar.
+export async function garantirAgendamento(agora = Date.now()) {
+  for (const [nome, { periodo, atraso, ate }] of Object.entries(ALARMES)) {
+    if (ate && agora >= ate) continue;
+    if (!(await chrome.alarms.get(nome))) {
+      chrome.alarms.create(nome, { delayInMinutes: atraso, periodInMinutes: periodo });
+    }
+  }
+}
+
+if (globalThis.chrome?.runtime?.onInstalled) {
+  const iniciar = () => { garantirAgendamento(); amazon.mostrarEstadoDaBusca(); };
+  chrome.runtime.onInstalled.addListener(iniciar);
+  chrome.runtime.onStartup.addListener(iniciar);
+  chrome.alarms.onAlarm.addListener((alarme) => { ROTINAS[alarme.name]?.(false); });
+  // Toda vez que a extensão acorda (alarme, mensagem, aba): os alarmes existem?
+  garantirAgendamento();
+  // Página da loja carregada com o envio atrasado: envia agora.
+  chrome.tabs.onUpdated.addListener((_id, mudanca, aba) => {
+    if (mudanca.status !== "complete") return;
+    if (ml.eDoMercadoLivre(aba?.url)) ml.enviarSeAtrasado();
+    if (amazon.eDaAmazon(aba?.url)) amazon.enviarListaSeAtrasada();
+  });
+  chrome.storage.onChanged.addListener((mudancas, area) => {
+    if (area === "sync" && "buscaAuto" in mudancas) amazon.mostrarEstadoDaBusca();
+  });
+  // Botões da janela: { tipo: <nome do alarme> } roda a rotina na hora.
+  chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
+    const rotina = ROTINAS[mensagem?.tipo];
+    if (!rotina) return false;
+    Promise.resolve(rotina(true)).then(responder, (erro) => responder({ ok: false, erro: String(erro?.message || erro) }));
+    return true;
+  });
+}

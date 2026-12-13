@@ -8,6 +8,11 @@ export async function authorized(request, secret) {
   for(let i=0;i<Math.max(x.length,y.length);i++) diff|=(x[i%x.length]^y[i%y.length]);
   return diff===0;
 }
+// A extensão (uma só para Mercado Livre e Amazon desde 13/12/2026) usa um
+// token só: vale qualquer um dos dois segredos que existiam antes.
+export async function extensaoAutorizada(request, env) {
+  return await authorized(request, env.ML_LIST_TOKEN) || await authorized(request, env.AMAZON_LIST_TOKEN);
+}
 export async function readBytesLimited(request,maxBytes) {
   if(!request.body) return new Uint8Array();
   const reader=request.body.getReader(),chunks=[];let total=0;

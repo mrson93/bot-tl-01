@@ -1,0 +1,158 @@
+// Amazon: a lista de ideias (curadoria) e a busca automática das Ofertas do
+// Dia, lidas deste navegador (IP de casa, que a Amazon não recusa como faz
+// com o GitHub). O checkbox "Adicionar às Ofertas" e a limpeza da lista
+// rodam nas próprias páginas da Amazon (listagem.js e limpeza.js).
+import { escolherOfertas, paginaDaVez } from "./escolha.js";
+import {
+  comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar, registrar, tokenDoSite,
+} from "../comum.js";
+
+// A vitrine (nome da loja de afiliado na Amazon) vem só da janela da extensão.
+export const PADRAO = { listaId: "2ZUSMM2BR8LVZ", vitrine: "" };
+const AMAZON = "https://www.amazon.com.br/";
+// A lista aceita até 400 produtos: lê ela inteira (cerca de 13 por página).
+const MAX_PAGINAS = 30;
+const ESTADO_ROLAGEM = /data-a-state="\{&quot;key&quot;:&quot;listScrollState&quot;\}">(\{.*?\})<\/script>/s;
+const TOKEN_PAGINA = /name="pageToken" value="([^"]+)"/;
+const MAIS_PAGINAS = /name="shouldListLoadMoreFlag" value="(\w+)"/;
+
+export const ALARMES = {
+  "enviar-lista": { periodo: 30, atraso: 1 },
+  "buscar-ofertas": { periodo: 60, atraso: 3 },
+};
+// O bot aceita a cópia da lista até 90 min: passou de 40 sem envio, manda já.
+export const LISTA_ATRASO_MINUTOS = 40;
+
+function desescapar(texto) {
+  return texto.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+
+// Scripts e estilos são a maior parte da página e o bot não usa nada deles.
+export function enxugar(html) {
+  return html.replace(/<script(?![^>]*listScrollState)[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<svg[\s\S]*?<\/svg>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "");
+}
+
+async function baixar(url) {
+  // Sem cookies: a cópia deve ser a vitrine pública, igual à que o bot leria.
+  const resposta = await fetch(url, { credentials: "omit", cache: "no-store" });
+  if (!resposta.ok) throw new Error(`A Amazon respondeu ${resposta.status}`);
+  return resposta.text();
+}
+
+async function lerLista(listaId, vitrine) {
+  const primeira = await baixar(`${AMAZON}shop/${vitrine}/list/${listaId}`);
+  const paginas = [primeira];
+  const achado = primeira.match(ESTADO_ROLAGEM);
+  let estado = {};
+  try { estado = achado ? JSON.parse(achado[1]) : {}; } catch { estado = {}; }
+  let token = estado.pageToken, continuar = estado.shouldListLoadMoreFlag;
+  while (token && continuar && paginas.length < MAX_PAGINAS) {
+    await esperar(1500);
+    let pagina;
+    const endereco = `${AMAZON}shop/${vitrine}/api/listItems?` + new URLSearchParams({ listId: listaId, pageToken: token });
+    // A Amazon às vezes responde 503 no meio da lista: espera e tenta de novo
+    // (5 s, depois 12 s) antes de ficar com as páginas que vieram.
+    for (const espera of [0, 5000, 12000]) {
+      if (espera) await esperar(espera);
+      try { pagina = await baixar(endereco); break; } catch { /* tenta de novo */ }
+    }
+    if (!pagina) break;
+    paginas.push(pagina);
+    const proximo = pagina.match(TOKEN_PAGINA);
+    token = proximo ? desescapar(proximo[1]) : null;
+    const mais = pagina.match(MAIS_PAGINAS);
+    continuar = Boolean(mais && mais[1].toLowerCase() === "true");
+  }
+  return paginas.map(enxugar);
+}
+
+// --- Lista de curadoria, a cada 30 min -------------------------------------
+export function enviarLista() {
+  return comTrava("listaAmazonDesde", async () => {
+    const opcoes = { ...PADRAO, ...(await chrome.storage.sync.get(["listaId", "vitrine"])) };
+    let resultado;
+    try {
+      const token = await tokenDoSite();
+      if (!opcoes.vitrine) throw new Error("Falta preencher a Vitrine da Amazon e clicar em Salvar.");
+      const paginas = await lerLista(opcoes.listaId, opcoes.vitrine);
+      const produtos = paginas.reduce((n, p) => n + (p.match(/single-product-item-link/g) || []).length, 0);
+      if (!produtos) throw new Error("A página da lista veio sem produtos.");
+      await enviarAoSite("/api/amazon-list", { list_id: opcoes.listaId, pages: paginas }, token);
+      resultado = { ok: true, produtos, paginas: paginas.length };
+    } catch (erro) {
+      resultado = { ok: false, erro: String(erro?.message || erro) };
+    }
+    return registrar("ultimoEnvioAmazon", "amazon-lista", resultado,
+      resultado.ok ? { listaAmazonOkEm: Date.now() } : {});
+  });
+}
+
+export async function enviarListaSeAtrasada() {
+  const { listaAmazonOkEm, listaAmazonDesde } = await chrome.storage.local.get(["listaAmazonOkEm", "listaAmazonDesde"]);
+  const { vitrine } = await chrome.storage.sync.get("vitrine");
+  if (vitrine && deveEnviarAtrasado(listaAmazonOkEm, Date.now(), listaAmazonDesde, LISTA_ATRASO_MINUTOS)) await enviarLista();
+}
+
+// --- Busca automática nas Ofertas do Dia, a cada 60 min (se ligada) --------
+async function lerNaAba(abaId) {
+  for (let tentativa = 0; tentativa < 4; tentativa++) {
+    try {
+      const itens = await chrome.tabs.sendMessage(abaId, { tipo: "ler-ofertas" });
+      if (Array.isArray(itens)) return itens;
+    } catch { /* a página ainda não terminou de montar */ }
+    await esperar(2500);
+  }
+  throw new Error("Não consegui ler a página de ofertas.");
+}
+
+export async function buscarOfertas(forcar = false) {
+  const opcoes = { buscaAuto: false, descontoAuto: 30, maxAuto: 20,
+    ...(await chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto"])) };
+  if (!opcoes.buscaAuto && !forcar) return null;
+  return comTrava("buscaAmazonDesde", async () => {
+    let resultado;
+    let aba;
+    try {
+      const token = await tokenDoSite();
+      const { rodizioOfertas = 0 } = await chrome.storage.local.get("rodizioOfertas");
+      await chrome.storage.local.set({ rodizioOfertas: rodizioOfertas + 1 });
+      aba = await chrome.tabs.create({ url: paginaDaVez(rodizioOfertas), active: false });
+      await esperarCarregar(aba.id, 45000, "A página de ofertas não carregou.");
+      await esperar(4000);
+      const lidas = await lerNaAba(aba.id);
+      if (!lidas.length) throw new Error("A página de ofertas veio sem produtos.");
+      const ofertas = escolherOfertas(lidas, {
+        descontoMin: Number(opcoes.descontoAuto) || 30,
+        // Os cartões da Ofertas do Dia não mostram "compras no mês": esse
+        // filtro descartaria tudo, então a busca usa só o desconto.
+        vendasMin: 0,
+        max: Number(opcoes.maxAuto) || 20,
+      });
+      await enviarAoSite("/api/amazon-deals", { deals: ofertas }, token);
+      resultado = { ok: true, lidas: lidas.length, enviadas: ofertas.length };
+    } catch (erro) {
+      resultado = { ok: false, erro: String(erro?.message || erro) };
+    } finally {
+      if (aba?.id) chrome.tabs.remove(aba.id).catch(() => {});
+    }
+    return registrar("ultimaBusca", "amazon-busca", resultado);
+  });
+}
+
+// Ícone com "OFF" enquanto a busca automática estiver desligada.
+export async function mostrarEstadoDaBusca() {
+  const { buscaAuto } = await chrome.storage.sync.get("buscaAuto");
+  await chrome.action.setBadgeText({ text: buscaAuto ? "" : "OFF" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#c62828" });
+}
+
+export const ROTINAS = {
+  "enviar-lista": () => enviarLista(),
+  "buscar-ofertas": (botao) => buscarOfertas(botao),
+};
+
+export const eDaAmazon = (url) => String(url || "").startsWith(AMAZON);

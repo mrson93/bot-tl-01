@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
-import {horaDeLer,lerCampanha} from '../../extensao-mercadolivre/campanha.js';
+import {horaDeLer,lerCampanha} from '../../extensao/mercadolivre/campanha.js';
 import {cleanCampaignCoupon,onRequestPost} from '../functions/api/ml-campanha.js';
 
 // Formato da página /natal (bloco "lightning-scheduled-coupons", 05/12/2026).

@@ -20,10 +20,17 @@ async function telegram(env, corpo, fetchImpl) {
   if (!dados.ok) throw new Error(`telegram_${dados.error_code || resposta.status}`);
 }
 
-// Último ok e último erro de qualquer leitura. null = extensão antiga (sem
-// status) ou sem uso na última semana.
-export async function estadoDaExtensao(db, agora) {
-  const { results = [] } = await db.prepare("SELECT tipo,ultimo_ok,ultimo_erro_em,ultimo_erro FROM ml_status")
+// A mesma extensão lê o Mercado Livre e a Amazon (13/12/2026); as leituras
+// da Amazon têm tipo "amazon-...". Cada loja tem o seu aviso.
+export const LOJAS = {
+  ml: { nome: "Mercado Livre", filtro: "tipo NOT LIKE 'amazon-%'", chave: "aviso" },
+  amazon: { nome: "Amazon", filtro: "tipo LIKE 'amazon-%'", chave: "aviso-amazon" },
+};
+
+// Último ok e último erro de qualquer leitura da loja. null = sem status ou
+// sem uso na última semana (extensão desligada de propósito).
+export async function estadoDaExtensao(db, agora, loja = "ml") {
+  const { results = [] } = await db.prepare(`SELECT tipo,ultimo_ok,ultimo_erro_em,ultimo_erro FROM ml_status WHERE ${LOJAS[loja].filtro}`)
     .all().catch(() => ({ results: [] }));
   const ultimoOk = Math.max(0, ...results.map((r) => Number(r.ultimo_ok || 0)));
   if (!ultimoOk || agora - ultimoOk > EM_USO_S) return null;
@@ -33,18 +40,19 @@ export async function estadoDaExtensao(db, agora) {
 }
 
 // O que dizer agora (ou null se está tudo bem).
-export function diagnostico(estado, agora) {
+export function diagnostico(estado, agora, loja = "ml") {
   if (!estado) return null;
-  if (estado.erroEm && verificacao(estado.erro)) {
+  const nome = LOJAS[loja].nome;
+  if (loja === "ml" && estado.erroEm && verificacao(estado.erro)) {
     return { tipo: "verificacao", texto: `⚠️ Extensão do Mercado Livre: o ML pediu verificação de segurança às ${hora(estado.erroEm)}. `
       + "Abra mercadolivre.com.br no Chrome, faça a verificação e clique em \"Enviar agora\" na extensão." };
   }
   if (agora - estado.ultimoOk < PARADA_S) return null;
   if (estado.erroEm) {
-    return { tipo: "erro", texto: `⚠️ Extensão do Mercado Livre sem ler desde ${hora(estado.ultimoOk)}. `
+    return { tipo: "erro", texto: `⚠️ Extensão (${nome}) sem ler desde ${hora(estado.ultimoOk)}. `
       + `Último erro (${hora(estado.erroEm)}): ${String(estado.erro).slice(0, 160)}` };
   }
-  return { tipo: "silencio", texto: `⚠️ Extensão do Mercado Livre sem ler desde ${hora(estado.ultimoOk)} e sem dar notícia: `
+  return { tipo: "silencio", texto: `⚠️ Extensão (${nome}) sem ler desde ${hora(estado.ultimoOk)} e sem dar notícia: `
     + "o Mac pode ter dormido ou o Chrome está fechado. Deixe o Mac acordado com o Chrome aberto." };
 }
 
@@ -60,22 +68,29 @@ export async function avisarExtensao(env, agora, fetchImpl = fetch) {
   const db = env.MONITOR_DB;
   if (!db || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_ADMIN_ID) return null;
   if (new Date(agora * 1000).getUTCMinutes() % 5) return null;
-  const estado = await estadoDaExtensao(db, agora);
+  const ml = await avisarLoja(env, db, agora, "ml", fetchImpl);
+  const amazon = await avisarLoja(env, db, agora, "amazon", fetchImpl);
+  return ml ?? amazon;
+}
+
+async function avisarLoja(env, db, agora, loja, fetchImpl) {
+  const estado = await estadoDaExtensao(db, agora, loja);
   if (!estado) return null;
+  const { chave, nome } = LOJAS[loja];
   await db.prepare("CREATE TABLE IF NOT EXISTS ml_status_meta(chave TEXT PRIMARY KEY,valor TEXT)").run();
-  const atual = diagnostico(estado, agora);
-  const avisado = await meta(db, "aviso");
+  const atual = diagnostico(estado, agora, loja);
+  const avisado = await meta(db, chave);
   if (!atual) {
     if (!avisado) return null;
-    await gravarMeta(db, "aviso", "");
-    await telegram(env, { text: `✅ Extensão do Mercado Livre voltou a ler às ${hora(estado.ultimoOk)}.` }, fetchImpl);
+    await gravarMeta(db, chave, "");
+    await telegram(env, { text: `✅ Extensão (${nome}) voltou a ler às ${hora(estado.ultimoOk)}.` }, fetchImpl);
     return "voltou";
   }
   const horaBrt = new Date((agora - BRT_S) * 1000).getUTCHours();
   if (horaBrt >= SILENCIO[0] && horaBrt < SILENCIO[1]) return null;
   const [tipoAvisado, avisadoEm] = String(avisado || "").split(":");
   if (tipoAvisado === atual.tipo && agora - Number(avisadoEm || 0) < REPETIR_S) return null;
-  await gravarMeta(db, "aviso", `${atual.tipo}:${agora}`);
+  await gravarMeta(db, chave, `${atual.tipo}:${agora}`);
   await telegram(env, { text: atual.texto }, fetchImpl);
   return atual.tipo;
 }

@@ -64,3 +64,16 @@ test("extensão: não avisa de madrugada, fora do minuto de checagem nem sem uso
   assert.equal(await avisarExtensao(env, s("2026-12-08T17:00:00Z"), fetchImpl), null);
   assert.equal(mensagens.length, 0);
 });
+
+test("Amazon e Mercado Livre têm avisos separados na mesma extensão", async () => {
+  const { db, mensagens, fetchImpl, env } = ambiente();
+  const t0 = s("2026-12-13T18:00:00Z");
+  status(db, "lista", t0 - 300);                 // ML lendo
+  status(db, "amazon-lista", t0 - 3 * 3600);     // Amazon parada há 3 h
+  assert.equal(await avisarExtensao(env, t0, fetchImpl), "silencio");
+  assert.equal(mensagens.length, 1);
+  assert.match(mensagens[0], /Extensão \(Amazon\) sem ler/);
+  status(db, "amazon-lista", t0 + 200);
+  assert.equal(await avisarExtensao(env, t0 + 300, fetchImpl), "voltou");
+  assert.match(mensagens[1], /Extensão \(Amazon\) voltou/);
+});

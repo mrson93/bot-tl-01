@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
-import {lerProduto,paginaDoProduto} from '../../extensao-mercadolivre/monitor.js';
+import {lerProduto,paginaDoProduto} from '../../extensao/mercadolivre/monitor.js';
 import {cleanReading,onRequestGet,onRequestPost} from '../functions/api/ml-monitor.js';
 import {onRequestPost as postMonitor} from '../functions/api/monitor.js';
 

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Tá Barato · Ofertas</title>
+  <style>
+    body { font: 14px/1.4 Arial, sans-serif; margin: 16px; width: 360px; color: #111; }
+    h1 { font-size: 16px; margin: 0 0 8px; }
+    h2 { font-size: 15px; margin: 22px 0 4px; padding-top: 10px; border-top: 1px solid #ddd; }
+    h3 { font-size: 13px; margin: 14px 0 0; }
+    label { display: block; margin: 10px 0 4px; font-weight: 600; }
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 6px; }
+    .opcao { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-weight: normal; }
+    .opcao input { width: auto; }
+    button { margin-top: 8px; padding: 6px 12px; }
+    small { color: #555; display: block; margin-top: 6px; }
+    #resumo { list-style: none; padding: 0; margin: 0; }
+    #resumo li { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #eee; }
+    #resumo .texto { flex: 1; }
+    #resumo .nome { font-weight: 600; }
+    #resumo .estado { display: block; color: #555; font-size: 12px; }
+    #resumo .falhou .estado { color: #c62828; }
+    #resumo button { margin: 0; padding: 3px 8px; font-size: 12px; }
+    #estado-busca { padding: 8px; border-radius: 6px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Tá Barato · Ofertas</h1>
+  <small>Deixe o Chrome aberto e logado no Mercado Livre e na Amazon. Cada linha mostra o último envio; "Agora" roda na hora.</small>
+  <ul id="resumo"></ul>
+
+  <h2>Token do site</h2>
+  <input id="token" type="password" autocomplete="off" placeholder="cole o token (ML_LIST_TOKEN ou AMAZON_LIST_TOKEN)">
+  <small>Um token só para as duas lojas. Fica só neste navegador.</small>
+  <button id="salvar-token">Salvar token</button>
+  <small id="token-estado"></small>
+
+  <h2>Mercado Livre</h2>
+  <label for="categorias">Categorias dos mais vendidos</label>
+  <textarea id="categorias" rows="3"></textarea>
+  <small>Códigos separados por vírgula (ex.: MLB1000). Em branco, usa as mesmas do bot. A cada hora lê 4 delas, em rodízio.</small>
+  <button id="salvar-categorias">Salvar categorias</button>
+  <small id="categorias-estado"></small>
+
+  <h2>Amazon</h2>
+  <p id="estado-busca"></p>
+  <label for="lista">Código da lista</label>
+  <input id="lista" placeholder="2ZUSMM2BR8LVZ">
+  <small>É o código no fim do endereço da lista (amazon.com.br/shop/.../list/<b>CÓDIGO</b>).</small>
+  <label for="nome">Nome da lista</label>
+  <input id="nome" placeholder="Ofertas">
+  <label for="vitrine">Vitrine</label>
+  <input id="vitrine" placeholder="seu-nome-de-loja">
+  <small>É o nome no endereço da lista (amazon.com.br/shop/<b>VITRINE</b>/list/...).</small>
+  <button id="salvar">Salvar</button>
+  <small id="estado"></small>
+
+  <h3>Mostrar só produtos com</h3>
+  <label class="opcao"><input type="checkbox" class="tag" value="oferta"> Tag "Oferta"</label>
+  <label class="opcao"><input type="checkbox" class="tag" value="menorPreco"> Tag "Menor preço em X dias"</label>
+  <label class="opcao"><input type="checkbox" class="tag" value="prazo"> Oferta com prazo ("Termina em", Relâmpago)</label>
+  <label class="opcao"><input type="checkbox" class="tag" value="blackFriday"> Tag "Oferta Black Friday"</label>
+  <label class="opcao"><input type="checkbox" class="tag" value="prime"> Tag "Exclusivo Prime"</label>
+  <label for="desconto-min">Desconto mínimo (%)</label>
+  <input id="desconto-min" type="number" min="0" max="95" step="5" placeholder="0">
+  <label for="vendas-min">Mínimo de compras no mês passado</label>
+  <select id="vendas-min">
+    <option value="0">Qualquer (mostra também sem o selo)</option>
+    <option value="50">50+</option>
+    <option value="100">100+</option>
+    <option value="500">500+</option>
+    <option value="1000">1 mil+</option>
+    <option value="5000">5 mil+</option>
+    <option value="10000">10 mil+</option>
+  </select>
+  <label class="opcao"><input type="checkbox" id="ordenar-vendas"> Ordenar pelos mais comprados</label>
+  <small>Com tags marcadas, aparece o produto que tiver qualquer uma delas. Tudo desmarcado e desconto 0 mostra todos. Vale na hora, sem salvar.</small>
+
+  <h3>Limpeza automática da lista</h3>
+  <small>A Amazon aceita no máximo 400 produtos na lista. A cada intervalo, ao abrir qualquer página da Amazon, a extensão remove os que saíram de promoção e os de desconto baixo que não são populares. Produtos adicionados nas últimas 24 h nunca são removidos.</small>
+  <label class="opcao"><input type="checkbox" id="limpeza-ativa"> Limpar a lista automaticamente</label>
+  <label for="limpeza-dias">A cada quantos dias</label>
+  <input id="limpeza-dias" type="number" min="1" max="30" placeholder="3">
+  <label for="limpeza-desconto">Desconto mínimo para ficar (%)</label>
+  <input id="limpeza-desconto" type="number" min="0" max="90" step="5" placeholder="20">
+  <button id="limpar-agora">Limpar na próxima página da Amazon</button>
+
+  <h3>Busca automática nas Ofertas do Dia</h3>
+  <small>A cada 60 minutos abre uma página das Ofertas do Dia em segundo plano, lê os produtos e envia ao bot os que passam no desconto mínimo. A sua lista continua com prioridade.</small>
+  <label class="opcao"><input type="checkbox" id="busca-auto"> Buscar ofertas sozinha</label>
+  <label for="desconto-auto">Desconto mínimo (%)</label>
+  <input id="desconto-auto" type="number" min="5" max="90" step="5" placeholder="30">
+  <label for="max-auto">Máximo de produtos por busca</label>
+  <input id="max-auto" type="number" min="1" max="60" placeholder="20">
+  <script type="module" src="janela.js"></script>
+</body>
+</html>

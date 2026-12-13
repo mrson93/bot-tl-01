@@ -1,4 +1,4 @@
-import {authorized,json,readJsonLimited} from '../_lib.js';
+import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
 
 // Cupons com hora marcada da campanha do Mercado Livre (página /natal), lidos
 // pela extensão "Tá Barato · Mercado Livre". O radar do Worker lê a tabela a
@@ -48,7 +48,7 @@ export async function ensureCampaignTable(db){
 }
 
 export async function onRequestPost({request,env}){
-  if(!await authorized(request,env.ML_LIST_TOKEN)) return json({error:'unauthorized'},401);
+  if(!await extensaoAutorizada(request,env)) return json({error:'unauthorized'},401);
   if(Number(request.headers.get('Content-Length')||0)>MAX_REQUEST_BYTES) return json({error:'too_large'},413);
   let body;try{body=await readJsonLimited(request,MAX_REQUEST_BYTES);}catch(error){
     const tooLarge=error instanceof Error&&error.message==='too_large';

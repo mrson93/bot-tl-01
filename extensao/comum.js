@@ -1,0 +1,92 @@
+// Peças usadas pelas rotinas das duas lojas: token do site, aviso de status
+// ao site, esperas, trava contra dois envios ao mesmo tempo e envio atrasado.
+export const SITE = "https://canaltabarato.com.br";
+const SITE_STATUS = `${SITE}/api/ml-status`;
+
+export const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function tokenDoSite() {
+  const { tokenSite } = await chrome.storage.local.get("tokenSite");
+  if (!tokenSite) throw new Error("Falta salvar o token do site.");
+  return tokenSite;
+}
+
+// POST em JSON para o site com o token; devolve a resposta já conferida.
+export async function enviarAoSite(caminho, corpo, token, fetchImpl = fetch) {
+  const resposta = await fetchImpl(`${SITE}${caminho}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(corpo),
+  });
+  if (resposta.status === 401) throw new Error("O site recusou o token. Confira na janela da extensão.");
+  if (!resposta.ok) throw new Error(`O site respondeu ${resposta.status}`);
+  return resposta;
+}
+
+// Só o tipo da leitura e uma frase curta do erro: o bot avisa o dono quando
+// uma leitura para. Falhar aqui não atrapalha a leitura.
+export async function reportarStatus(tipo, resultado, fetchImpl = fetch) {
+  try {
+    const { tokenSite } = await chrome.storage.local.get("tokenSite");
+    if (!tokenSite || !resultado) return;
+    await fetchImpl(SITE_STATUS, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenSite}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, ok: Boolean(resultado.ok), erro: resultado.ok ? "" : String(resultado.erro || "").slice(0, 160) }),
+    });
+  } catch { /* sem rede: o próximo envio conta */ }
+}
+
+// Guarda o resultado (com o horário) e avisa o site.
+export async function registrar(chave, tipo, resultado, extra = {}) {
+  await chrome.storage.local.set({ [chave]: { ...resultado, em: Date.now() }, ...extra });
+  await reportarStatus(tipo, resultado);
+  return resultado;
+}
+
+export function comLimite(promessa, ms) {
+  let relogio;
+  const limite = new Promise((_, falha) => { relogio = setTimeout(() => falha(new Error("tempo_esgotado")), ms); });
+  return Promise.race([promessa, limite]).finally(() => clearTimeout(relogio));
+}
+
+// Espera a aba terminar de carregar. Com `falhar`, o tempo esgotado é erro;
+// sem, segue em frente (a leitura descobre se a página veio vazia).
+export function esperarCarregar(abaId, limite = 30000, falhar = "") {
+  return new Promise((pronto, falhou) => {
+    const relogio = setTimeout(() => fim(Boolean(falhar)), limite);
+    function fim(erro) {
+      clearTimeout(relogio);
+      chrome.tabs.onUpdated.removeListener(ouvir);
+      if (erro) falhou(new Error(falhar)); else pronto();
+    }
+    function ouvir(id, mudanca) {
+      if (id === abaId && mudanca.status === "complete") fim(false);
+    }
+    chrome.tabs.onUpdated.addListener(ouvir);
+  });
+}
+
+// O Chrome às vezes perde um alarme (Mac dormindo, extensão suspensa): ao
+// acordar, a rotina que passou do prazo roda de novo.
+export const TRAVA_MS = 5 * 60 * 1000;
+
+export function deveEnviarAtrasado(ultimoSucessoEm, agora, enviandoDesde, minutos) {
+  if (enviandoDesde && agora - enviandoDesde < TRAVA_MS) return false;
+  return !ultimoSucessoEm || agora - ultimoSucessoEm > minutos * 60 * 1000;
+}
+
+// Um envio por vez para cada rotina (alarme, botão e envio atrasado podem
+// chegar juntos). A trava fica no storage porque o service worker reinicia.
+export async function comTrava(chave, rodar) {
+  const { [chave]: desde } = await chrome.storage.local.get(chave);
+  if (desde && Date.now() - desde < TRAVA_MS) {
+    return { ok: false, erro: "Já tem um envio em andamento. Tente de novo em alguns minutos." };
+  }
+  await chrome.storage.local.set({ [chave]: Date.now() });
+  try {
+    return await rodar();
+  } finally {
+    await chrome.storage.local.set({ [chave]: 0 });
+  }
+}

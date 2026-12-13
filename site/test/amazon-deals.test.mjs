@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {cleanDeal,onRequestGet,onRequestPost} from '../functions/api/amazon-deals.js';
-import {escolherOfertas,precoBR} from '../../extensao-amazon/escolha.js';
+import {escolherOfertas,precoBR} from '../../extensao/amazon/escolha.js';
 
 const FOTO='https://m.media-amazon.com/images/I/71abc.jpg';
 const lido=(asin,extra={})=>({asin,title:'Fritadeira Air Fryer Mondial 4L 1500W',price_text:'R$ 196,00',

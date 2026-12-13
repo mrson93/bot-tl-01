@@ -1,4 +1,4 @@
-import {authorized,json,readJsonLimited} from '../_lib.js';
+import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
 
 // Ofertas do Dia da Amazon lidas pela extensão "Lista de Ofertas" no navegador
 // do dono do canal (busca automática, ligada no ícone). O bot lê esta cópia e
@@ -60,7 +60,7 @@ async function ensureTable(env){
 
 // Só a extensão grava, com o mesmo token da cópia da lista.
 export async function onRequestPost({request,env}){
-  if(!await authorized(request,env.AMAZON_LIST_TOKEN)) return json({error:'unauthorized'},401);
+  if(!await extensaoAutorizada(request,env)) return json({error:'unauthorized'},401);
   if(Number(request.headers.get('Content-Length')||0)>MAX_REQUEST_BYTES) return json({error:'too_large'},413);
   let body;try{body=await readJsonLimited(request,MAX_REQUEST_BYTES);}catch(error){
     const tooLarge=error instanceof Error&&error.message==='too_large';

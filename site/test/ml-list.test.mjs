@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {cleanItem,onRequestGet,onRequestPost,refreshPublished} from '../functions/api/ml-list.js';
-import {extrairObjeto,lerPagina,pediuVerificacao} from '../../extensao-mercadolivre/leitura.js';
-import {categoriasDaRodada} from '../../extensao-mercadolivre/fundo.js';
+import {extrairObjeto,lerPagina,pediuVerificacao} from '../../extensao/mercadolivre/leitura.js';
+import {categoriasDaRodada} from '../../extensao/mercadolivre/rotinas.js';
 
 // --- Extensão: leitura da página "Mais vendidos" ---
 
@@ -128,7 +128,7 @@ test('site: a cópia confere o preço das ofertas do Mercado Livre já publicada
   assert.equal(db.state.executados.filter(([sql])=>sql.startsWith('INSERT INTO offer_prices')).length,2);
 });
 
-import {ATRASO_MINUTOS,deveEnviarAtrasado} from '../../extensao-mercadolivre/fundo.js';
+import {ATRASO_MINUTOS,deveEnviarAtrasado} from '../../extensao/mercadolivre/rotinas.js';
 
 test('extensão: envio atrasado só depois de 70 min sem sucesso e sem outro envio em andamento',()=>{
   const agora=Date.UTC(2026,10,25,21,0), min=60*1000;
@@ -141,7 +141,7 @@ test('extensão: envio atrasado só depois de 70 min sem sucesso e sem outro env
 });
 
 
-import {lojaOficial} from '../../extensao-mercadolivre/leitura.js';
+import {lojaOficial} from '../../extensao/mercadolivre/leitura.js';
 
 test('extensão: selo "Loja oficial" só com o ícone da própria página', () => {
   const oficial=[{type:'seller',seller:{text:'{label} por Mageal {icon_cockade}',values:[
@@ -154,7 +154,7 @@ test('extensão: selo "Loja oficial" só com o ícone da própria página', () =
 });
 
 
-import {condicoesDePagamento} from '../../extensao-mercadolivre/leitura.js';
+import {condicoesDePagamento} from '../../extensao/mercadolivre/leitura.js';
 
 test('extensão: parcela sem juros e preço à vista, como o cartão mostra', () => {
   assert.deepEqual(condicoesDePagamento({installments:{text:'12x {price} sem juros',no_interest:true,values:[{key:'price',type:'price',price:{value:55.77}}]}}),

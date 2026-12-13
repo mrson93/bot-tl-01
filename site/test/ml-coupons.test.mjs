@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {lerCupons,valorEmReais} from '../../extensao-mercadolivre/cupons.js';
+import {lerCupons,valorEmReais} from '../../extensao/mercadolivre/cupons.js';
 import {cleanCoupon,onRequestGet,onRequestPost} from '../functions/api/ml-coupons.js';
 
 const cupom=(id,titulo,sub,minimo,limite,fim='2026-12-01T02:59Z',extra={})=>({campaign_id:id,title:{text:titulo},
@@ -76,7 +76,7 @@ test('site: cupom encerrado vence agora e aparece apagado como "Encerrado"',asyn
   assert.doesNotMatch(html,/Ativar cupom/);
 });
 
-import {linkDosProdutos} from '../../extensao-mercadolivre/cupons.js';
+import {linkDosProdutos} from '../../extensao/mercadolivre/cupons.js';
 
 test('extensão: link da lista de produtos do cupom (Conferir ou padrão da campanha)', () => {
   assert.equal(linkDosProdutos('13305789','https://lista.mercadolivre.com.br/_Container_13305789?coupon_campaign_id=13305789'),

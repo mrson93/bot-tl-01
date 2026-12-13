@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {ALARMES,ROTINAS,garantirAgendamento} from '../../extensao/fundo.js';
+import {CAMPANHA_ATE,comAbaDoMl} from '../../extensao/mercadolivre/rotinas.js';
+import {extensaoAutorizada} from '../functions/_lib.js';
+import {onRequestPost as statusPost,onRequestGet as statusGet} from '../functions/api/ml-status.js';
+
+const pasta=new URL('../../extensao/',import.meta.url);
+const ler=nome=>readFileSync(new URL(nome,pasta),'utf8');
+
+function chromeFalso(){
+  const alarmes=new Map(),abas=[],removidas=[],local={};
+  let proximo=1;
+  globalThis.chrome={
+    alarms:{async get(nome){return alarmes.get(nome);},create(nome,info){alarmes.set(nome,info);},async clear(nome){alarmes.delete(nome);}},
+    tabs:{async query(){return [];},async create(info){const aba={id:proximo++,...info};abas.push(aba);setTimeout(()=>ouvintes.forEach(f=>f(aba.id,{status:'complete'})),0);return aba;},
+      async remove(id){removidas.push(id);},onUpdated:{addListener(f){ouvintes.add(f);},removeListener(f){ouvintes.delete(f);}}},
+    storage:{local:{async get(){return {...local};},async set(v){Object.assign(local,v);}},sync:{async get(){return {};}}},
+  };
+  const ouvintes=new Set();
+  return {alarmes,abas,removidas};
+}
+
+test('extensão única: o manifesto aponta para arquivos que existem e cobre as duas lojas',()=>{
+  const manifesto=JSON.parse(ler('manifest.json'));
+  assert.equal(manifesto.manifest_version,3);
+  for(const host of ['https://www.mercadolivre.com.br/*','https://www.amazon.com.br/*','https://canaltabarato.com.br/*'])assert.ok(manifesto.host_permissions.includes(host),host);
+  const arquivos=[manifesto.background.service_worker,manifesto.action.default_popup,manifesto.options_page,
+    ...manifesto.content_scripts.flatMap(c=>[...c.js,...(c.css||[])]),...Object.values(manifesto.icons)];
+  for(const arquivo of arquivos)assert.ok(existsSync(new URL(arquivo,pasta)),arquivo);
+});
+
+test('extensão única: todo alarme tem rotina, e os botões da janela chamam rotinas que existem',()=>{
+  assert.deepEqual(Object.keys(ALARMES).sort(),['buscar-ofertas','enviar-campanha','enviar-cupons','enviar-lista','enviar-mais-vendidos','enviar-monitor']);
+  for(const nome of Object.keys(ALARMES))assert.equal(typeof ROTINAS[nome],'function',nome);
+  const janela=ler('janela.js');
+  const tipos=[...janela.matchAll(/^\s*\["([a-z-]+)",/gm)].map(m=>m[1]);
+  assert.equal(tipos.length,6);
+  for(const tipo of tipos)assert.ok(ROTINAS[tipo],tipo);
+  assert.match(janela,/sendMessage\(\{ tipo: "enviar-cupons" \}\)/);
+});
+
+test('extensão única: cada rotina guarda o resultado numa chave própria (sem colisão entre lojas)',()=>{
+  const chaves=[...ler('mercadolivre/rotinas.js').matchAll(/registrar\("(\w+)"/g),...ler('amazon/rotinas.js').matchAll(/registrar\("(\w+)"/g)].map(m=>m[1]);
+  assert.equal(chaves.length,6);
+  assert.equal(new Set(chaves).size,chaves.length);
+  const travas=[...ler('mercadolivre/rotinas.js').matchAll(/comTrava\("(\w+)"/g),...ler('amazon/rotinas.js').matchAll(/comTrava\("(\w+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(travas).size,travas.length);
+});
+
+test('extensão única: agenda o que falta, não mexe no que existe e para a campanha no fim',async()=>{
+  const {alarmes}=chromeFalso();
+  alarmes.set('enviar-lista',{original:true});
+  await garantirAgendamento(CAMPANHA_ATE-1);
+  assert.equal(alarmes.size,6);
+  assert.deepEqual(alarmes.get('enviar-lista'),{original:true});
+  assert.deepEqual(alarmes.get('enviar-mais-vendidos'),{delayInMinutes:1,periodInMinutes:60});
+  alarmes.clear();
+  await garantirAgendamento(CAMPANHA_ATE);
+  assert.equal(alarmes.has('enviar-campanha'),false);
+  assert.equal(alarmes.size,5);
+});
+
+test('extensão única: rotinas do Mercado Livre ao mesmo tempo dividem uma aba de segundo plano',async()=>{
+  const {abas,removidas}=chromeFalso();
+  const espera=ms=>new Promise(r=>setTimeout(r,ms));
+  const usadas=await Promise.all([comAbaDoMl(async aba=>{await espera(20);return aba.id;}),comAbaDoMl(async aba=>{await espera(5);return aba.id;})]);
+  assert.deepEqual(usadas,[1,1]);
+  assert.equal(abas.length,1);
+  assert.deepEqual(removidas,[1]);
+  await comAbaDoMl(async()=>{});
+  assert.equal(abas.length,2);
+});
+
+test('token único: qualquer um dos dois segredos vale nos endereços da extensão',async()=>{
+  const env={ML_LIST_TOKEN:'token-ml-0123456789',AMAZON_LIST_TOKEN:'token-amz-0123456789'};
+  const pedido=t=>new Request('https://s/',{headers:{Authorization:`Bearer ${t}`}});
+  assert.equal(await extensaoAutorizada(pedido('token-ml-0123456789'),env),true);
+  assert.equal(await extensaoAutorizada(pedido('token-amz-0123456789'),env),true);
+  assert.equal(await extensaoAutorizada(pedido('outro-token-qualquer'),env),false);
+  assert.equal(await extensaoAutorizada(pedido('token-ml-0123456789'),{AMAZON_LIST_TOKEN:'token-amz-0123456789'}),false);
+});
+
+test('status da Amazon: guardado por tipo, fora da conta de horas do Mercado Livre',async()=>{
+  const banco=new DatabaseSync(':memory:');
+  const DB={prepare(sql){let a=[];return {bind(...x){a=x;return this;},async run(){banco.prepare(sql).run(...a);return {};},
+    async first(){return banco.prepare(sql).get(...a)??null;},async all(){return {results:banco.prepare(sql).all(...a)};}};}};
+  const env={DB,AMAZON_LIST_TOKEN:'token-amz-0123456789',PUBLISH_TOKEN:'bot'};
+  const post=corpo=>new Request('https://s/api/ml-status',{method:'POST',headers:{Authorization:'Bearer token-amz-0123456789','Content-Type':'application/json'},body:JSON.stringify(corpo)});
+  assert.equal((await statusPost({request:post({tipo:'amazon-lista',ok:true}),env})).status,200);
+  assert.equal((await statusPost({request:post({tipo:'amazon-busca',ok:false,erro:'A Amazon respondeu 503'}),env})).status,200);
+  assert.equal(banco.prepare('SELECT COUNT(*) n FROM ml_status').get().n,2);
+  assert.equal(banco.prepare('SELECT COUNT(*) n FROM ml_status_hora').get().n,0);
+  const agora=Math.floor(Date.now()/1000);
+  const r=await statusGet({request:new Request(`https://s/api/ml-status?start=${agora-3600}&end=${agora+60}`,{headers:{Authorization:'Bearer bot'}}),env});
+  assert.equal((await r.json()).ultimo_ok,null);
+});

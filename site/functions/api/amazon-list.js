@@ -1,4 +1,4 @@
-import {authorized,json,readJsonLimited} from '../_lib.js';
+import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
 
 // A extensão do navegador lê a lista de ideias da Amazon de um IP doméstico
 // (a Amazon recusa o datacenter do GitHub com 503) e guarda aqui o HTML das
@@ -21,7 +21,7 @@ async function ensureTable(env) {
 
 // Só a extensão grava, com um token que não serve para mais nada no site.
 export async function onRequestPost({request,env}) {
-  if(!await authorized(request,env.AMAZON_LIST_TOKEN)) return json({error:'unauthorized'},401);
+  if(!await extensaoAutorizada(request,env)) return json({error:'unauthorized'},401);
   if(Number(request.headers.get('Content-Length')||0)>MAX_REQUEST_BYTES) return json({error:'too_large'},413);
   let body;try{body=await readJsonLimited(request,MAX_REQUEST_BYTES);}catch(error){
     const tooLarge=error instanceof Error&&error.message==='too_large';

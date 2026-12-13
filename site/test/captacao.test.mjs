@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {juntarItens,JANELA_SEGUNDOS} from '../functions/api/ml-list.js';
 import {juntarOfertas} from '../functions/api/amazon-deals.js';
-import {lerPagina} from '../../extensao-mercadolivre/leitura.js';
-import {paginasDeOfertas} from '../../extensao-mercadolivre/fundo.js';
-import {paginaDaVez,PAGINAS_OFERTAS} from '../../extensao-amazon/escolha.js';
+import {lerPagina} from '../../extensao/mercadolivre/leitura.js';
+import {paginasDeOfertas} from '../../extensao/mercadolivre/rotinas.js';
+import {paginaDaVez,PAGINAS_OFERTAS} from '../../extensao/amazon/escolha.js';
 
 test('ML: junta as categorias das últimas 3 h; o produto relido fica com o preço novo', () => {
   const now=1_800_000_000;

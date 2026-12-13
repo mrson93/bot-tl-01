@@ -42,7 +42,7 @@ test('status da extensão: o bot lê o resumo do período',async()=>{
 });
 
 test('extensão: manda só o tipo e o erro curto, sem token salvo não manda',async()=>{
-  const {reportarStatus}=await import('../../extensao-mercadolivre/fundo.js');
+  const {reportarStatus}=await import('../../extensao/mercadolivre/rotinas.js');
   const enviados=[];
   const fakeFetch=async(url,opcoes)=>{enviados.push([url,opcoes]);return {ok:true};};
   globalThis.chrome={storage:{local:{get:async()=>({tokenSite:'tok'})}}};

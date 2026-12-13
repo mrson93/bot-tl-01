@@ -1,4 +1,4 @@
-import {authorized,json,readJsonLimited} from '../_lib.js';
+import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
 
 // Produtos de catálogo do Mercado Livre no monitor de preços: desde 23/11/2026
 // a API do Mercado Livre responde 403 na lista de vendedores do catálogo. A
@@ -35,7 +35,7 @@ const MONITORADO=`p.loja='mercadolivre' AND p.tipo='catalogo' AND ((p.ativo=1 AN
 
 export async function onRequestGet({request,env}){
   const agora=Math.floor(Date.now()/1000);
-  if(await authorized(request,env.ML_LIST_TOKEN)){
+  if(await extensaoAutorizada(request,env)){
     const {results=[]}=await env.DB.prepare(`SELECT p.id_produto FROM monitor_produtos p WHERE ${MONITORADO} ORDER BY p.id LIMIT ${MAX_PRODUTOS}`)
       .bind(agora).all();
     return json({produtos:results.map(r=>r.id_produto).filter(id=>ID.test(String(id)))});
@@ -47,7 +47,7 @@ export async function onRequestGet({request,env}){
 }
 
 export async function onRequestPost({request,env}){
-  if(!await authorized(request,env.ML_LIST_TOKEN)) return json({error:'unauthorized'},401);
+  if(!await extensaoAutorizada(request,env)) return json({error:'unauthorized'},401);
   if(Number(request.headers.get('Content-Length')||0)>MAX_REQUEST_BYTES) return json({error:'too_large'},413);
   let body;try{body=await readJsonLimited(request,MAX_REQUEST_BYTES);}catch(error){
     const tooLarge=error instanceof Error&&error.message==='too_large';
