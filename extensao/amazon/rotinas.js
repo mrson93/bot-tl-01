@@ -4,7 +4,7 @@
 // rodam nas próprias páginas da Amazon (listagem.js e limpeza.js).
 import { escolherOfertas, paginaDaVez } from "./escolha.js";
 import {
-  comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar, registrar, tokenDoSite,
+  comLimite, comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar, registrar, tokenDoSite,
 } from "../comum.js";
 
 // A vitrine (nome da loja de afiliado na Amazon) vem só da janela da extensão.
@@ -36,11 +36,25 @@ export function enxugar(html) {
     .replace(/<!--[\s\S]*?-->/g, "");
 }
 
-async function baixar(url) {
-  // Sem cookies: a cópia deve ser a vitrine pública, igual à que o bot leria.
-  const resposta = await fetch(url, { credentials: "omit", cache: "no-store" });
-  if (!resposta.ok) throw new Error(`A Amazon respondeu ${resposta.status}`);
-  return resposta.text();
+// Sem tempo-limite, uma página que nunca respondia deixava a rotina parada até
+// o navegador encerrá-la, sem erro registrado (14/12/2026: 2 h sem lista).
+export const LIMITE_PAGINA_MS = 25000;
+export const LIMITE_LISTA_MS = 4 * 60 * 1000;
+
+export async function baixar(url, fetchImpl = fetch, limite = LIMITE_PAGINA_MS) {
+  const controle = new AbortController();
+  const relogio = setTimeout(() => controle.abort(), limite);
+  try {
+    // Sem cookies: a cópia deve ser a vitrine pública, igual à que o bot leria.
+    const resposta = await fetchImpl(url, { credentials: "omit", cache: "no-store", signal: controle.signal });
+    if (!resposta.ok) throw new Error(`A Amazon respondeu ${resposta.status}`);
+    return await resposta.text();
+  } catch (erro) {
+    if (controle.signal.aborted) throw new Error(`A Amazon não respondeu em ${Math.round(limite / 1000)} s.`);
+    throw erro;
+  } finally {
+    clearTimeout(relogio);
+  }
 }
 
 async function lerLista(listaId, vitrine) {
@@ -78,7 +92,8 @@ export function enviarLista() {
     try {
       const token = await tokenDoSite();
       if (!opcoes.vitrine) throw new Error("Falta preencher a Vitrine da Amazon e clicar em Salvar.");
-      const paginas = await lerLista(opcoes.listaId, opcoes.vitrine);
+      const paginas = await comLimite(lerLista(opcoes.listaId, opcoes.vitrine), LIMITE_LISTA_MS)
+        .catch((erro) => { throw erro?.message === "tempo_esgotado" ? new Error("A lista da Amazon demorou mais de 4 min.") : erro; });
       const produtos = paginas.reduce((n, p) => n + (p.match(/single-product-item-link/g) || []).length, 0);
       if (!produtos) throw new Error("A página da lista veio sem produtos.");
       await enviarAoSite("/api/amazon-list", { list_id: opcoes.listaId, pages: paginas }, token);

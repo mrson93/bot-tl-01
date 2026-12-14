@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {ALARMES,ROTINAS,garantirAgendamento} from '../../extensao/fundo.js';
-import {CAMPANHA_ATE,comAbaDoMl} from '../../extensao/mercadolivre/rotinas.js';
+import {CAMPANHA_ATE,comAbaDoMl,baixarNaAba} from '../../extensao/mercadolivre/rotinas.js';
+import {baixar} from '../../extensao/amazon/rotinas.js';
 import {extensaoAutorizada} from '../functions/_lib.js';
 import {onRequestPost as statusPost,onRequestGet as statusGet} from '../functions/api/ml-status.js';
 
@@ -109,4 +110,23 @@ test('conferir o token fala só com o site: aceito, recusado ou sem token',async
   assert.equal(pedido.url,'https://canaltabarato.com.br/api/ml-monitor');
   assert.equal(pedido.init.headers.Authorization,'Bearer token-0123456789abcdef');
   assert.equal((await conferirToken(async()=>new Response('',{status:401}))).erro,'O site recusou o token.');
+});
+
+test('2.0.2: página da Amazon que não responde vira erro em vez de travar a rotina',async()=>{
+  const pendurado=(url,{signal})=>new Promise((_,falha)=>signal.addEventListener('abort',()=>falha(new Error('AbortError'))));
+  await assert.rejects(baixar('https://www.amazon.com.br/x',pendurado,20),/A Amazon não respondeu em 0 s/);
+  const ok=async()=>({ok:true,text:async()=>'<html>'});
+  assert.equal(await baixar('https://www.amazon.com.br/x',ok,20),'<html>');
+  await assert.rejects(baixar('https://www.amazon.com.br/x',async()=>({ok:false,status:503}),20),/A Amazon respondeu 503/);
+});
+
+test('2.0.2: falha de rede no Mercado Livre tenta de novo na mesma aba e mostra o motivo',async()=>{
+  chromeFalso();
+  const respostas=[[{result:{erro:'Failed to fetch'}}],[{result:{html:'ok',url:'https://www.mercadolivre.com.br/',status:200}}]];
+  let chamadas=0;
+  globalThis.chrome.scripting={async executeScript(){chamadas+=1;return respostas.shift()||[{result:{erro:'Failed to fetch'}}];}};
+  const pagina=await baixarNaAba({id:7},'https://www.mercadolivre.com.br/');
+  assert.equal(pagina.html,'ok');
+  assert.equal(chamadas,2);
+  await assert.rejects(baixarNaAba({id:7},'https://www.mercadolivre.com.br/'),/Falha de rede ao ler o Mercado Livre \(Failed to fetch\)/);
 });

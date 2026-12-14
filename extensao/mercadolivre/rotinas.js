@@ -76,21 +76,35 @@ async function lerNaAbaDoMl(abaId, endereco) {
   const [{ result } = {}] = await chrome.scripting.executeScript({
     target: { tabId: abaId },
     func: async (url) => {
-      const r = await fetch(url, { credentials: "include", cache: "no-store" });
-      return { html: await r.text(), url: r.url, status: r.status };
+      // O erro volta como texto: sem isso, uma falha de rede chegava aqui só
+      // como "sem resultado" e não dava para saber o motivo.
+      try {
+        const r = await fetch(url, { credentials: "include", cache: "no-store" });
+        return { html: await r.text(), url: r.url, status: r.status };
+      } catch (erro) {
+        return { erro: String(erro?.message || erro) };
+      }
     },
     args: [endereco],
   });
   if (!result) throw new Error("Não consegui ler a página na aba do Mercado Livre.");
+  if (result.erro) throw new Error(`Falha de rede ao ler o Mercado Livre (${result.erro.slice(0, 80)}).`);
   return result;
 }
 
-// A aba pode ser fechada, adormecer ou travar no meio: troca por uma de
-// segundo plano (a mesma para as outras rotinas) e tenta de novo.
-async function baixarNaAba(aba, endereco) {
+// Rede que oscila (Mac acordando, Wi-Fi trocando): uma nova tentativa na
+// mesma aba depois de alguns segundos, em vez de esperar a próxima hora.
+export const ESPERA_REDE_MS = 5000;
+const FALHA_DE_REDE = /Falha de rede|Failed to fetch|NetworkError|Não consegui ler a página/i;
+
+export async function baixarNaAba(aba, endereco) {
   try {
     return await comLimite(lerNaAbaDoMl(aba.id, endereco), LIMITE_LEITURA_MS);
   } catch (erro) {
+    if (FALHA_DE_REDE.test(String(erro?.message || erro))) {
+      await esperar(ESPERA_REDE_MS);
+      return comLimite(lerNaAbaDoMl(aba.id, endereco), LIMITE_LEITURA_MS);
+    }
     if (!/No tab with id|tab was closed|Frame with ID|No frame|tempo_esgotado|discarded/i.test(String(erro?.message || erro))) throw erro;
     if (aba.temporaria) await chrome.tabs.remove(aba.id).catch(() => {});
     const nova = await chrome.tabs.create({ url: ML, active: false });
