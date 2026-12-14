@@ -134,7 +134,8 @@ def limite_diario(agora=None) -> int:
 # A noite (18h–1h) é o horário de mais cliques: manhã e tarde gastam no
 # máximo esta fração do teto do dia. Antes (08/12/2026) a cota de 24 h
 # corridas acabava no fim da tarde e o X ficava sem postar à noite.
-FRACAO_ATE_18H = 0.55
+# 14/12/2026: pico 18h-22h (cliques 4-10x maiores) -> 55% fica para a noite.
+FRACAO_ATE_18H = 0.45
 
 
 def _inicio_do_dia(agora):

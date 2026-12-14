@@ -28,13 +28,41 @@ def esta_configurada() -> bool:
     return bool(config.FACEBOOK_ATIVO and (buffer_facebook.esta_configurado() or direta))
 
 
+def _direto() -> bool:
+    """Posts do feed direto pela Graph API (como os Reels e o carrossel).
+
+    Desde 14/12/2026 o Buffer fica só para o X: a cota grátis dele (2000
+    chamadas em 30 dias) era dividida com o Facebook e acabava à noite.
+    FACEBOOK_VIA_BUFFER=true volta ao caminho antigo.
+    """
+    return bool(config.FACEBOOK_PAGE_ID and config.FACEBOOK_PAGE_ACCESS_TOKEN
+                and not config.FACEBOOK_VIA_BUFFER)
+
+
+def _com_recurso_ao_buffer(direto, pelo_buffer):
+    """Tenta a Graph API; se a Meta recusar de vez (nada publicado), usa o Buffer."""
+    if _direto():
+        try:
+            direto()
+            return
+        except RespostaFacebookError as erro:
+            if not buffer_facebook.esta_configurado():
+                raise
+            print("   ⚠️  Facebook direto recusou; vai pelo Buffer: "
+                  f"{seguranca.redigir_segredos(erro)}")
+    if buffer_facebook.esta_configurado():
+        pelo_buffer()
+        return
+    direto()
+
+
 def pode_publicar() -> bool:
     limite = config.FACEBOOK_MAX_POSTS_DIA
     turno, inicio, fim = turnos.janela()
     return (esta_configurada()
             and (limite == 0 or store.posts_canal_hoje(NOME) < limite)
             and store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[NOME][turno]
-            and (not buffer_facebook.esta_configurado()
+            and (_direto() or not buffer_facebook.esta_configurado()
                  or (store.posts_canal_desde(NOME, time.time() - 86400) < 30
                      and buffer_facebook.pode_chamar())))
 
@@ -185,7 +213,7 @@ def postar(oferta: dict, link_afiliado: str) -> None:
         print("   ⚠️  Facebook sem card personalizado: "
               f"{seguranca.redigir_segredos(erro)}")
         card = None
-    if buffer_facebook.esta_configurado():
+    def pelo_buffer():
         def criar():
             try:
                 return buffer_facebook.publicar(texto, card, oferta.get("imageUrl"))
@@ -197,48 +225,51 @@ def postar(oferta: dict, link_afiliado: str) -> None:
         buffer_facebook.publicar_confirmado(
             str(oferta.get("oferta_id") or ""), NOME, criar,
         )
-        return
-    if card:
-        try:
-            foto = _publicar("photos", {"published": "false"}, arquivo=card)
-            foto_id = str(foto.get("id") or "")
-            if not foto_id:
-                raise RuntimeError("Facebook respondeu sem confirmar o identificador da foto")
-            _publicar("feed", {
-                "message": texto,
-                "published": "true",
-                "attached_media[0]": json.dumps({"media_fbid": foto_id}),
-            })
-            return
-        except RespostaFacebookError:
-            pass
 
-    imagem = oferta.get("imageUrl")
-    if imagem:
-        try:
-            imagem = seguranca.validar_url_https_publica(imagem, "URL da imagem")
-        except ValueError:
-            imagem = None
-    if imagem:
-        try:
-            # Primeiro cria apenas o ativo de imagem, sem publica-lo como uma
-            # entrada independente da secao Fotos. Depois anexa esse ativo a
-            # um post criado explicitamente no feed da Pagina.
-            foto = _publicar("photos", {"url": imagem, "published": "false"})
-            foto_id = str(foto.get("id") or "")
-            if not foto_id:
-                raise RuntimeError("Facebook respondeu sem confirmar o identificador da foto")
-            _publicar("feed", {
-                "message": texto,
-                "published": "true",
-                "attached_media[0]": json.dumps({"media_fbid": foto_id}),
-            })
-            return
-        except RespostaFacebookError:
-            # Uma recusa definitiva ao upload permite criar o post de link sem
-            # risco de duplicar uma publicacao visivel.
-            pass
-    _publicar("feed", {"message": texto, "link": link_afiliado})
+    def direto():
+        if card:
+            try:
+                foto = _publicar("photos", {"published": "false"}, arquivo=card)
+                foto_id = str(foto.get("id") or "")
+                if not foto_id:
+                    raise RuntimeError("Facebook respondeu sem confirmar o identificador da foto")
+                _publicar("feed", {
+                    "message": texto,
+                    "published": "true",
+                    "attached_media[0]": json.dumps({"media_fbid": foto_id}),
+                })
+                return
+            except RespostaFacebookError:
+                pass
+
+        imagem = oferta.get("imageUrl")
+        if imagem:
+            try:
+                imagem = seguranca.validar_url_https_publica(imagem, "URL da imagem")
+            except ValueError:
+                imagem = None
+        if imagem:
+            try:
+                # Primeiro cria apenas o ativo de imagem, sem publica-lo como uma
+                # entrada independente da secao Fotos. Depois anexa esse ativo a
+                # um post criado explicitamente no feed da Pagina.
+                foto = _publicar("photos", {"url": imagem, "published": "false"})
+                foto_id = str(foto.get("id") or "")
+                if not foto_id:
+                    raise RuntimeError("Facebook respondeu sem confirmar o identificador da foto")
+                _publicar("feed", {
+                    "message": texto,
+                    "published": "true",
+                    "attached_media[0]": json.dumps({"media_fbid": foto_id}),
+                })
+                return
+            except RespostaFacebookError:
+                # Uma recusa definitiva ao upload permite criar o post de link sem
+                # risco de duplicar uma publicacao visivel.
+                pass
+        _publicar("feed", {"message": texto, "link": link_afiliado})
+
+    _com_recurso_ao_buffer(direto, pelo_buffer)
 
 
 def postar_cupom(cupom: dict, link_afiliado: str) -> None:
@@ -246,11 +277,11 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     import telegram_poster as fmt
     link_afiliado = seguranca.validar_url_https_publica(link_afiliado, "Link do cupom")
     texto = fmt.texto_cupom(cupom, html_ok=False) + "\n\n🔗 " + link_afiliado
-    if buffer_facebook.esta_configurado():
-        buffer_facebook.publicar_confirmado(str(cupom.get("id") or ""), NOME,
-                                            lambda: buffer_facebook.publicar(texto, None, fmt.imagem_cupom(cupom.get("fonte"))))
-        return
-    _publicar("feed", {"message": texto, "link": link_afiliado, "published": "true"})
+    _com_recurso_ao_buffer(
+        lambda: _publicar("feed", {"message": texto, "link": link_afiliado, "published": "true"}),
+        lambda: buffer_facebook.publicar_confirmado(
+            str(cupom.get("id") or ""), NOME,
+            lambda: buffer_facebook.publicar(texto, None, fmt.imagem_cupom(cupom.get("fonte")))))
 
 
 def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str) -> None:
@@ -259,8 +290,8 @@ def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str) -> None:
     link = seguranca.validar_url_https_publica(link, "Página de cupons")
     cabeca, linhas, rodape = fmt.texto_resumo_redes(cupons, link)
     texto = "\n".join([cabeca, "", *linhas, "", rodape])
-    if buffer_facebook.esta_configurado():
-        buffer_facebook.publicar_confirmado(f"resumo_cupons_{chave_resumo}", NOME,
-                                            lambda: buffer_facebook.publicar(texto, None, fmt.imagem_resumo_cupons(cupons)))
-        return
-    _publicar("feed", {"message": texto, "link": link, "published": "true"})
+    _com_recurso_ao_buffer(
+        lambda: _publicar("feed", {"message": texto, "link": link, "published": "true"}),
+        lambda: buffer_facebook.publicar_confirmado(
+            f"resumo_cupons_{chave_resumo}", NOME,
+            lambda: buffer_facebook.publicar(texto, None, fmt.imagem_resumo_cupons(cupons))))

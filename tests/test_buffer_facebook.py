@@ -231,14 +231,14 @@ class BufferFacebookTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta, \
              patch.object(store, "_DB", Path(pasta) / "estado.db"), \
              patch.object(buffer_facebook.config, "BUFFER_MAX_CHAMADAS_DIA", 40):
-            # 20 chamadas hoje de manhã: 20 + 3 passa de 55% de 40 (22).
+            # 16 chamadas hoje de manhã: 16 + 3 passa de 45% de 40 (18).
             store._definir_estado("buffer_chamadas_24h", ",".join(
-                str(int(tarde - 3600 * 5 + i * 60)) for i in range(20)))
+                str(int(tarde - 3600 * 5 + i * 60)) for i in range(16)))
             self.assertFalse(buffer_facebook.pode_chamar(3, tarde))
             self.assertTrue(buffer_facebook.pode_chamar(2, tarde))
             # À noite vale o teto inteiro de 24 h.
-            self.assertTrue(buffer_facebook.pode_chamar(20, noite))
-            self.assertFalse(buffer_facebook.pode_chamar(21, noite))
+            self.assertTrue(buffer_facebook.pode_chamar(24, noite))
+            self.assertFalse(buffer_facebook.pode_chamar(25, noite))
             self.assertEqual(f"{noite:.0f}", store._estado("buffer_sem_cota:2026-12-08"))
             # Chamadas de ontem à noite não contam para a reserva de hoje.
             store._definir_estado("buffer_chamadas_24h", ",".join(

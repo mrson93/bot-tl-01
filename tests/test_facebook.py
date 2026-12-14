@@ -180,6 +180,57 @@ class FacebookTest(unittest.TestCase):
                 facebook.postar(oferta, "https://oferta.test/comprar")
         self.assertEqual(1, publicar.call_count)
 
+    OFERTA = {"fonte": "Shopee", "productName": "Produto", "price": 50, "oferta_id": "shopee_1",
+              "imageUrl": "https://imagem.test/produto.jpg"}
+
+    def test_com_buffer_configurado_o_feed_vai_direto_pela_graph_api(self):
+        with self.configuracao(), \
+             patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
+             patch.object(facebook.buffer_facebook, "publicar_confirmado") as buffer, \
+             patch.object(facebook.requests, "post", side_effect=[
+                 Resposta({"id": "foto_1"}), Resposta({"id": "123_1"})]) as graph:
+            facebook.postar(self.OFERTA, "https://oferta.test/comprar")
+        self.assertEqual(2, graph.call_count)
+        buffer.assert_not_called()
+
+    def test_recusa_da_meta_cai_para_o_buffer(self):
+        recusa = Resposta({"error": {"message": "(#200) permissao"}}, 403)
+        with self.configuracao(), \
+             patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
+             patch.object(facebook.buffer_facebook, "publicar_confirmado") as buffer, \
+             patch.object(facebook.requests, "post", return_value=recusa):
+            facebook.postar(self.OFERTA, "https://oferta.test/comprar")
+        buffer.assert_called_once()
+        self.assertEqual("shopee_1", buffer.call_args.args[0])
+
+    def test_falha_incerta_da_meta_nao_vai_ao_buffer(self):
+        with self.configuracao(), \
+             patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
+             patch.object(facebook.buffer_facebook, "publicar_confirmado") as buffer, \
+             patch.object(facebook.requests, "post",
+                          return_value=Resposta({"error": {"message": "fora"}}, 503)):
+            with self.assertRaises(RuntimeError):
+                facebook.postar(self.OFERTA, "https://oferta.test/comprar")
+        buffer.assert_not_called()
+
+    def test_facebook_via_buffer_mantem_o_caminho_antigo(self):
+        with self.configuracao(), patch.object(facebook.config, "FACEBOOK_VIA_BUFFER", True), \
+             patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
+             patch.object(facebook.buffer_facebook, "publicar_confirmado") as buffer, \
+             patch.object(facebook.requests, "post") as graph:
+            facebook.postar_cupom({"id": "c1", "fonte": "Shopee", "codigo": "X"}, "https://oferta.test/c")
+        buffer.assert_called_once()
+        graph.assert_not_called()
+
+    def test_cota_do_buffer_nao_trava_o_facebook_direto(self):
+        with self.configuracao(), \
+             patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
+             patch.object(facebook.buffer_facebook, "pode_chamar", return_value=False), \
+             patch.object(facebook.turnos, "janela", return_value=("noite", 100, 200)), \
+             patch.object(facebook.store, "posts_canal_hoje", return_value=0), \
+             patch.object(facebook.store, "posts_canal_entre", return_value=0):
+            self.assertTrue(facebook.pode_publicar())
+
     def test_limite_diario_desativa_temporariamente_o_canal(self):
         with tempfile.TemporaryDirectory() as pasta, self.configuracao(), \
              patch.object(facebook.store, "_DB", Path(pasta) / "estado.db"):
