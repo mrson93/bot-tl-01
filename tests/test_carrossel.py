@@ -83,6 +83,16 @@ class TemasTest(unittest.TestCase):
         self.assertTrue(texto.startswith("5 achados de casa até R$ 50 👇"))
 
 
+    def test_legenda_facebook_com_o_link_de_cada_achado(self):
+        ofertas = [oferta(1, _media_30d=40.0), oferta(2)]
+        itens = [{"link": "https://go.canaltabarato.com.br/aaa111"}, {"link": "https://go.canaltabarato.com.br/bbb222"}]
+        texto = carrossel.legenda_facebook("5 ACHADOS DE CASA ATÉ R$ 50", ofertas, itens)
+        self.assertIn("1. Produto de casa número 1: R$ 21,00 (-48%)\n👉 https://canaltabarato.com.br/aaa111", texto)
+        self.assertIn("👉 https://canaltabarato.com.br/bbb222", texto)
+        self.assertNotIn("Links no perfil", texto)
+        self.assertIn("#ad", texto)
+
+
 class PublicacaoTest(unittest.TestCase):
     def setUp(self):
         self.cfg = patch.multiple(config, FACEBOOK_PAGE_ID="123", FACEBOOK_PAGE_ACCESS_TOKEN="tok",
@@ -200,6 +210,8 @@ class FluxoTest(unittest.TestCase):
         self.assertRegex(lista["id"], r"^\d{10}-[a-z0-9]+$")
         ig.assert_called_once()
         fb.assert_called_once()
+        self.assertIn("canaltabarato.com.br/achados", ig.call_args.args[1])
+        self.assertEqual(5, fb.call_args.args[1].count("👉 https://"))
         self.assertEqual(2, store.carrosseis_publicados(self.agora.timestamp() - 60, self.agora.timestamp() + 60))
         saiu, gerar, *_ = self._publicar()
         self.assertFalse(saiu)

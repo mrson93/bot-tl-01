@@ -102,6 +102,21 @@ def legenda(titulo_tema, ofertas):
     return "\n".join(linhas).strip()[:2100]
 
 
+def legenda_facebook(titulo_tema, ofertas, itens):
+    """Facebook aceita link clicável na legenda: cada achado com o seu link."""
+    frase = titulo_tema.capitalize().replace("r$", "R$")
+    linhas = [f"{frase} 👇", ""]
+    for i, (oferta, item) in enumerate(zip(ofertas, itens), 1):
+        valores = video_reel.precos(oferta)
+        queda = f" (-{valores[3]}%)" if valores else ""
+        linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{queda}")
+        linhas.append(f"👉 {reels.link_clicavel(item['link'], 'Link do carrossel')}")
+    linhas += ["", "💾 Salva pra não perder e manda pra quem precisa.",
+               "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
+               "#ad · Preços podem mudar.", "", config.CAROSSEL_HASHTAGS]
+    return "\n".join(linhas).strip()[:2100]
+
+
 def _hospedar(slides):
     urls = []
     for slide in slides:

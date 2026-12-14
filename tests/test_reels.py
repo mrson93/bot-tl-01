@@ -165,6 +165,18 @@ class PublicacaoReelsTest(unittest.TestCase):
         self.assertLessEqual(len(config.REELS_HASHTAGS.split()), 5)
 
 
+    def test_legenda_facebook_com_link_clicavel_na_primeira_linha(self):
+        texto = reels.legenda_facebook(oferta(), LINK, "ACHADO DE CASA",
+                                       ("MÉDIA DE 30 DIAS", 41.5, 29.89, 28))
+        self.assertTrue(texto.startswith("🛒 Compre aqui: https://canaltabarato.com.br/a1b2c3\n"))
+        self.assertIn("ACHADO DE CASA\nConjunto Potes", texto)
+        self.assertIn("💰 R$ 29,89 (média de 30 dias: R$ 41,50 · -28%)", texto)
+        self.assertNotIn("digite", texto)
+        self.assertIn("#ad", texto)
+        with self.assertRaises(Exception):
+            reels.legenda_facebook(oferta(), "http://inseguro.com/x", "G")
+
+
 class EscolhaReelTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -224,6 +236,9 @@ class EscolhaReelTest(unittest.TestCase):
         self.assertTrue(saiu)
         ig.assert_called_once()
         fb.assert_called_once()
+        # Cada rede com a sua legenda: só o Facebook tem link clicável.
+        self.assertIn("digite: canaltabarato.com.br/a1b2c3", ig.call_args.args[1])
+        self.assertTrue(fb.call_args.args[1].startswith("🛒 Compre aqui: https://canaltabarato.com.br/a1b2c3"))
         self.assertEqual(2, store.reels_publicados(self.agora.timestamp() - 60, self.agora.timestamp() + 60))
         saiu, gerar, _, _ = self._publicar()
         self.assertFalse(saiu)

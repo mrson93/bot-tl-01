@@ -457,8 +457,9 @@ def publicar_reels_se_preciso(agora=None, forcar=False):
     try:
         link = _link_do_reel(fonte, oferta)
         video = video_reel.gerar(oferta, link)
-        texto = reels.legenda(oferta, link, video_reel.gancho(oferta),
-                              video_reel.precos(oferta))
+        gancho, valores = video_reel.gancho(oferta), video_reel.precos(oferta)
+        textos = {reels.NOME_INSTAGRAM: reels.legenda(oferta, link, gancho, valores),
+                  reels.NOME_FACEBOOK: reels.legenda_facebook(oferta, link, gancho, valores)}
     except Exception as erro:
         print(f"   ⚠️  Reel não montado: {seguranca.redigir_segredos(erro)}")
         observabilidade.evento("campanha_falha", canal="Reels", fonte="Reels",
@@ -467,7 +468,7 @@ def publicar_reels_se_preciso(agora=None, forcar=False):
     publicados, falhas = 0, []
     for canal, postar in destinos:
         try:
-            media_id = postar(video, texto)
+            media_id = postar(video, textos[canal])
         except Exception as erro:
             falhas.append(canal)
             observabilidade.evento("campanha_falha", canal=canal, fonte="Reels",
@@ -600,7 +601,8 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
                     print(f"   ⚠️  Carrossel com link oficial: {seguranca.redigir_segredos(erro)}")
             itens.append(carrossel.item_da_pagina(i, oferta, link))
         slides = carrossel_card.gerar(tema[1], ofertas)
-        texto = carrossel.legenda(tema[1], ofertas)
+        textos = {carrossel.NOME_INSTAGRAM: carrossel.legenda(tema[1], ofertas),
+                  carrossel.NOME_FACEBOOK: carrossel.legenda_facebook(tema[1], ofertas, itens)}
         # A página dos links vai antes do post: quem abrir a bio já encontra a lista.
         carrossel.publicar_na_pagina(tema[0], tema[1], itens, agora)
         urls = carrossel._hospedar(slides)
@@ -612,7 +614,7 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
     publicados, falhas = 0, []
     for canal, postar in destinos:
         try:
-            media_id = postar(urls, texto)
+            media_id = postar(urls, textos[canal])
         except Exception as erro:
             falhas.append(canal)
             observabilidade.evento("campanha_falha", canal=canal, fonte="Carrossel",

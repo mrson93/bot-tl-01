@@ -114,22 +114,38 @@ def postar_facebook(video: bytes, legenda: str) -> str:
     return video_id
 
 
-def legenda(oferta: dict, link: str, gancho: str, valores=None) -> str:
+def link_clicavel(link: str, nome="Link do Reel") -> str:
+    """Link completo (https), no domínio principal: o site encaminha o código."""
+    url = seguranca.validar_url_https_publica(link, nome)
+    return url.replace("https://go.canaltabarato.com.br/", "https://canaltabarato.com.br/", 1)
+
+
+def _linhas_produto(oferta, valores):
     titulo = " ".join(str(oferta.get("productName") or "Oferta").split())[:150]
-    linhas = [gancho, titulo]
     if valores:
         rotulo, antes, hoje, queda = valores
         referencia = "média de 30 dias" if rotulo.startswith("MÉDIA") else "antes"
-        linhas.append(f"💰 {_preco(hoje)} ({referencia}: {_preco(antes)} · -{queda}%)")
-    else:
-        linhas.append(f"💰 {_preco(oferta.get('price'))}")
-    exibivel = seguranca.validar_url_https_publica(link, "Link do Reel")
-    exibivel = exibivel.removeprefix("https://").replace(
-        "go.canaltabarato.com.br/", "canaltabarato.com.br/", 1)
+        return [titulo, f"💰 {_preco(hoje)} ({referencia}: {_preco(antes)} · -{queda}%)"]
+    return [titulo, f"💰 {_preco(oferta.get('price'))}"]
+
+
+def legenda(oferta: dict, link: str, gancho: str, valores=None) -> str:
+    """Instagram: a legenda não tem link clicável, então o link vai para digitar."""
+    linhas = [gancho, *_linhas_produto(oferta, valores)]
+    exibivel = link_clicavel(link).removeprefix("https://")
     linhas += ["", f"🔗 Link no perfil ou digite: {exibivel}",
                "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
                f"#ad · Preço da {oferta.get('fonte') or 'loja'} pode mudar.", "",
                config.REELS_HASHTAGS]
+    return "\n".join(linha for linha in linhas if linha is not None).strip()[:2100]
+
+
+def legenda_facebook(oferta: dict, link: str, gancho: str, valores=None) -> str:
+    """Facebook: o link completo na primeira linha (aparece antes do "ver mais")."""
+    linhas = [f"🛒 Compre aqui: {link_clicavel(link)}", "", gancho, *_linhas_produto(oferta, valores),
+              "", "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
+              f"#ad · Preço da {oferta.get('fonte') or 'loja'} pode mudar.", "",
+              config.REELS_HASHTAGS]
     return "\n".join(linha for linha in linhas if linha is not None).strip()[:2100]
 
 
