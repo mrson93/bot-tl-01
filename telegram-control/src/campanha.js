@@ -104,7 +104,9 @@ export function textoDoUso(c, esgotadoEm = null) {
   return linhas.join("\n");
 }
 
-const vaiNoPrincipal = (c) => /todo o site/i.test(String(c.categoria || ""));
+// Cupons só no canal de cupons (14/12/2026): CAMPANHA_NO_PRINCIPAL=1 religa a
+// cópia dos cupons de todo o site no canal principal.
+const vaiNoPrincipal = (c, env) => env.CAMPANHA_NO_PRINCIPAL === "1" && /todo o site/i.test(String(c.categoria || ""));
 
 async function telegram(env, metodo, corpo, fetchImpl) {
   const resposta = await fetchImpl(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${metodo}`, {
@@ -188,7 +190,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
       const corpo = { text: textoDoLembrete(c), parse_mode: "HTML", disable_web_page_preview: true,
         reply_markup: botao("🎟 Abrir página de cupons") };
       const post = await telegram(env, "sendMessage", { chat_id: canal, ...corpo }, fetchImpl).catch(() => null);
-      const noPrincipal = vaiNoPrincipal(c)
+      const noPrincipal = vaiNoPrincipal(c, env)
         ? await telegram(env, "sendMessage", { chat_id: principal, ...corpo }, fetchImpl).catch(() => null) : null;
       await db.prepare("UPDATE ml_campanha SET lembrete_msg=?,principal_msg=? WHERE id=?")
         .bind(post?.message_id || -1, noPrincipal?.message_id || null, c.id).run();
@@ -209,7 +211,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
         }
         // Cupom de todo o site que não teve lembrete no canal principal (apareceu
         // na página em cima da hora): o LIBEROU vai para lá também.
-        if (vaiNoPrincipal(c) && !(c.principal_msg > 0)) {
+        if (vaiNoPrincipal(c, env) && !(c.principal_msg > 0)) {
           const noPrincipal = await telegram(env, "sendMessage", { chat_id: principal, ...corpo }, fetchImpl).catch(() => null);
           if (noPrincipal?.message_id) {
             await db.prepare("UPDATE ml_campanha SET principal_liberou=? WHERE id=?").bind(noPrincipal.message_id, c.id).run();
@@ -244,7 +246,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
       if (agora - c.inicio <= ATRASO_MAX_S && c.status !== "FINISHED" && c.status !== "EXPIRED") {
         const texto = textoDoUso(c, ESGOTADO.has(c.status) ? c.esgotado_em : null);
         const destinos = [[canal, c.lembrete_msg > 0 ? c.lembrete_msg : c.liberou_msg]];
-        if (vaiNoPrincipal(c)) destinos.push([principal, c.principal_msg > 0 ? c.principal_msg : c.principal_liberou]);
+        if (vaiNoPrincipal(c, env)) destinos.push([principal, c.principal_msg > 0 ? c.principal_msg : c.principal_liberou]);
         for (const [chat, responder] of destinos) {
           await telegram(env, "sendMessage", { chat_id: chat, text: texto, parse_mode: "HTML", disable_web_page_preview: true,
             ...(responder > 0 ? { reply_to_message_id: responder } : {}),

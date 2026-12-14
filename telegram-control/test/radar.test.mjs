@@ -73,7 +73,7 @@ function fakeFetch(paginas) {
 
 test("radar: publica sozinho os códigos novos de Shopee, Amazon e Mercado Livre, sem repetir", async () => {
   const db = fakeDb();
-  const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "999", RADAR_CUPONS_CANAIS: "sddescontos" };
+  const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "999", RADAR_CUPONS_CANAIS: "sddescontos", RADAR_PRINCIPAL_POR_DIA: "12" };
   const pagina = msg("🚨 CUPOM SHOPEE: 🎟️ BLACK20 R$20 OFF acima de R$99", "2026-11-27T15:58:00+00:00")
     + msg("Magalu cupom: MAGA99", "2026-11-27T15:59:00+00:00")
     + msg("Cupom Shopee antigo: VELHO10", "2026-11-27T05:00:00+00:00");
@@ -102,7 +102,7 @@ test("radar: publica sozinho os códigos novos de Shopee, Amazon e Mercado Livre
 
 test("radar: quando o canal diz que esgotou, o post é apagado do canal; o botão Apagar tira tudo", async () => {
   const db = fakeDb();
-  const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "999", RADAR_CUPONS_CANAIS: "sddescontos" };
+  const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "999", RADAR_CUPONS_CANAIS: "sddescontos", RADAR_PRINCIPAL_POR_DIA: "12" };
   const p1 = msg("CUPOM SHOPEE 🎟️ BLACK20 R$20 OFF", "2026-11-27T15:58:00+00:00");
   const p2 = p1 + msg("BLACK20 ESGOTOU 😭", "2026-11-27T16:03:00+00:00");
   const { impl, telegram } = fakeFetch([p1, p2]);

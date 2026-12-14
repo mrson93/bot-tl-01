@@ -17,9 +17,9 @@ const FUSO_MS = 3 * 3600 * 1000;
 const JANELA_S = 3 * 3600;          // só mensagens das últimas 3 h
 const VALIDADE_S = 12 * 3600;       // sem data informada: 12 h no site
 const APAGAR_ATE_S = 47 * 3600;     // o Telegram só apaga posts com menos de 48 h
-// Os melhores cupons também vão ao canal principal (onde está o público),
-// até este teto por dia; o canal de cupons continua recebendo todos.
-const PRINCIPAL_POR_DIA = 12;
+// Cupons só no canal de cupons (14/12/2026): a cópia no canal principal fica
+// desligada; RADAR_PRINCIPAL_POR_DIA=N religa com o teto de N por dia.
+const PRINCIPAL_POR_DIA = 0;
 const PRINCIPAL_PADRAO = "@CanalTaBarato";
 const principalDe = (env) => env.TELEGRAM_CANAL_PRINCIPAL || PRINCIPAL_PADRAO;
 const tetoPrincipal = (env) => {

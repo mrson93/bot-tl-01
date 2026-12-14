@@ -162,7 +162,7 @@ class CanalDeCuponsTest(unittest.TestCase):
         self.assertIn("2️⃣ Na página de cupons, toque em Aplicar neste cupom", corpo["text"])
 
     def test_convite_diario_no_canal_de_ofertas(self):
-        treze = datetime(2026, 11, 27, 13, 5, tzinfo=main.FUSO_BRASILIA)
+        treze = datetime(2026, 11, 27, 20, 5, tzinfo=main.FUSO_BRASILIA)
         resposta = Mock()
         resposta.json.return_value = {"ok": True}
         with tempfile.TemporaryDirectory() as tmp, \
@@ -170,10 +170,15 @@ class CanalDeCuponsTest(unittest.TestCase):
              patch.object(main.telegram_poster, "esta_configurada", return_value=True), \
              patch.object(main.config, "TELEGRAM_CANAL_CUPONS", "@CanalTaBaratoCupons"), \
              patch.object(main.requests, "post", return_value=resposta) as post:
+            self.assertFalse(main.enviar_convite_cupons_se_preciso(treze.replace(hour=13)))  # só à noite
+            for i in range(3):
+                store.salvar_cupom({"id": f"c{i}", "fonte": "Shopee", "codigo": f"A{i}", "titulo": "R$ 10 OFF",
+                                    "tipo": "codigo", "condicao": "", "destino": "https://s.shopee.com.br/x"})
             self.assertTrue(main.enviar_convite_cupons_se_preciso(treze))
             self.assertFalse(main.enviar_convite_cupons_se_preciso(treze))          # uma vez por dia
             self.assertFalse(main.enviar_convite_cupons_se_preciso(treze.replace(hour=15)))
         botao = post.call_args.kwargs["json"]["reply_markup"]["inline_keyboard"][0][0]
+        self.assertIn("<b>3 cupons ativos</b>", post.call_args.kwargs["json"]["text"])
         self.assertEqual("https://t.me/CanalTaBaratoCupons", botao["url"])
 
 

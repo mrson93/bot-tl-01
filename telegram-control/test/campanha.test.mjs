@@ -36,10 +36,11 @@ function telegramFalso() {
   return { chamadas, fetchImpl };
 }
 
-async function preparar(admin = false) {
+async function preparar(admin = false, principal = true) {
   _zerarCampanha();
   const db = d1();
-  const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "x", ...(admin ? { TELEGRAM_ADMIN_ID: "1" } : {}) };
+  const env = { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "x", ...(admin ? { TELEGRAM_ADMIN_ID: "1" } : {}),
+    ...(principal ? { CAMPANHA_NO_PRINCIPAL: "1" } : {}) };
   await runCampanha(env, s("2026-12-08T10:00:00Z"), async () => ({ json: async () => ({ ok: true, result: {} }) }));
   db.banco.exec("CREATE TABLE store_links(slug TEXT PRIMARY KEY,destination TEXT)");
   db.banco.exec("INSERT INTO store_links VALUES('cupons-natal','https://www.mercadolivre.com.br/natal?matt_word=canaltabarato&matt_tool=71195511')");
@@ -121,6 +122,15 @@ test("agenda às 8h, lembrete 5 min antes, liberou na hora e esgotou no lembrete
   assert.deepEqual(lembretes.map((c) => c.chat_id), ["@CanalTaBaratoCupons", "@CanalTaBarato"]);
   assert.match(lembretes[0].text, /Resgate a partir das 19h/);
   assert.match(lembretes[0].text, /Uso das 00h de 09\/12 às 09h/);
+});
+
+test("padrão: cupom de todo o site fica só no canal de cupons", async () => {
+  const { env } = await preparar(false, false);
+  const { chamadas, fetchImpl } = telegramFalso();
+  await runCampanha(env, s("2026-12-08T21:55:00Z"), fetchImpl);           // lembrete 19h
+  await runCampanha(env, s("2026-12-08T22:00:00Z"), fetchImpl);           // liberou 19h
+  assert.ok(chamadas.length >= 2);
+  assert.ok(chamadas.every((c) => c.chat_id === "@CanalTaBaratoCupons"));
 });
 
 test("cupom já esgotado não ganha lembrete nem liberou", async () => {

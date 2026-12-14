@@ -775,7 +775,7 @@ function integerVariable(variables, name, fallback) {
 }
 
 function hoursVariable(variables) {
-  return String(variables.HORAS_PICO || "12,13,18,19,20,21,22")
+  return String(variables.HORAS_PICO || "18,19,20,21,22")
     .split(",")
     .map((value) => Number.parseInt(value.trim(), 10))
     .filter((value) => Number.isInteger(value) && value >= 0 && value <= 23);

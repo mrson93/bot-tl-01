@@ -397,7 +397,7 @@ HORA_INICIO = _int("HORA_INICIO", 6)
 HORA_FIM = _int("HORA_FIM", 23)
 # Horas em que o brasileiro compra mais (almoco e noite). Fora delas o bot
 # espera mais entre um post e outro, guardando as ofertas boas para o pico.
-HORAS_PICO = [int(x) for x in (_get("HORAS_PICO") or "12,13,18,19,20,21,22").split(",")
+HORAS_PICO = [int(x) for x in (_get("HORAS_PICO") or "18,19,20,21,22").split(",")
               if x.strip().isdigit()]
 # Compatibilidade com instalações antigas que definiam apenas um multiplicador.
 ESPERA_FORA_PICO = _float("ESPERA_FORA_PICO", 2.0)
@@ -426,6 +426,14 @@ CATEGORIAS_QUE_VENDEM = tuple(c.strip() for c in (
 CATEGORIA_QUE_VENDE_BONUS = _float("CATEGORIA_QUE_VENDE_BONUS", 10)
 FAIXA_PRECO_QUE_VENDE = (_float("FAIXA_PRECO_QUE_VENDE_MIN", 30), _float("FAIXA_PRECO_QUE_VENDE_MAX", 120))
 FAIXA_PRECO_QUE_VENDE_BONUS = _float("FAIXA_PRECO_QUE_VENDE_BONUS", 6)
+# Cliques reais (30 dias até 14/12/2026): R$ 200-500 teve a maior taxa de
+# clique por link; nota 4,8+ teve o dobro de cliques das notas mais baixas.
+FAIXA_PRECO_CLIQUE = (_float("FAIXA_PRECO_CLIQUE_MIN", 200), _float("FAIXA_PRECO_CLIQUE_MAX", 500))
+FAIXA_PRECO_CLIQUE_BONUS = _float("FAIXA_PRECO_CLIQUE_BONUS", 6)
+NOTA_ALTA = _float("NOTA_ALTA", 4.8)
+NOTA_ALTA_BONUS = _float("NOTA_ALTA_BONUS", 6)
+NOTA_BAIXA = _float("NOTA_BAIXA", 4.5)
+NOTA_BAIXA_PENALIDADE = _float("NOTA_BAIXA_PENALIDADE", 8)
 # Endereço público do site usado em links compartilháveis (ex.: Top 5 do WhatsApp).
 SITE_PUBLICO_URL = _get("SITE_PUBLICO_URL") or "https://canaltabarato.com.br"
 # Hora de Brasília em que o administrador recebe o Top 5 pronto para o WhatsApp.

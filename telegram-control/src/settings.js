@@ -118,7 +118,7 @@ export const SETTINGS = Object.freeze({
     hint: "Use 0 ou uma hora entre 6 e 23. Zero significa até 00h59.",
   },
   HORAS_PICO: {
-    category: "horarios", label: "Horas de pico", type: "hours", default: "12,13,18,19,20,21,22",
+    category: "horarios", label: "Horas de pico", type: "hours", default: "18,19,20,21,22",
     hint: "Informe até 12 horas separadas por vírgula, por exemplo: 12,13,18,19,20,21,22.",
   },
   MAX_POSTS_PER_RUN: {

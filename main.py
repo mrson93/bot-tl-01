@@ -1233,7 +1233,8 @@ def encerrar_cupons(cupons_atuais, agora=None) -> int:
     return encerrados
 
 
-CONVITE_CUPONS_HORA = 13
+# À noite, quando o canal mais clica (14/12/2026: das 19h às 21h).
+CONVITE_CUPONS_HORA = 20
 
 
 def enviar_convite_cupons_se_preciso(agora=None) -> bool:
@@ -1248,10 +1249,17 @@ def enviar_convite_cupons_se_preciso(agora=None) -> bool:
     store._definir_estado(chave, "feito")
     link = "https://t.me/" + config.TELEGRAM_CANAL_CUPONS.lstrip("@")
     try:
+        ativos = len(store.cupons_ativos(99, agora.timestamp()))
+    except Exception:
+        ativos = 0
+    destaque = (f"Agora tem <b>{ativos} cupons ativos</b> por lá" if ativos > 1
+                else "Os cupons agora saem só por lá")
+    try:
         resposta = requests.post(telegram_poster.API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="sendMessage"), json={
             "chat_id": config.TELEGRAM_CHANNEL, "parse_mode": "HTML", "disable_web_page_preview": True,
-            "text": ("🎟 <b>Cupons em tempo real</b>\n\nOs cupons do Mercado Livre, Shopee e Amazon saem "
-                     "no nosso canal só de cupons, com o botão de copiar o código e o aviso de quando acabam."),
+            "text": (f"🎟 <b>Cupons em tempo real</b>\n\n{destaque}: Mercado Livre, Shopee e Amazon, "
+                     "com o botão de copiar o código, o aviso 5 minutos antes dos cupons com hora marcada "
+                     "e o aviso de quando acabam.\n\n👇 Entre e ative as notificações."),
             "reply_markup": {"inline_keyboard": [[{"text": "🎟 Entrar no canal de cupons", "url": link}]]},
         }, timeout=30).json()
         return bool(resposta.get("ok"))
@@ -1650,6 +1658,10 @@ def pontuacao(oferta: dict) -> float:
     vendas = max(0, int(oferta.get("sales") or 0))
     if rating:
         nota += max(0, rating - 4.0) * 8
+        if rating >= config.NOTA_ALTA:
+            nota += config.NOTA_ALTA_BONUS
+        elif rating < config.NOTA_BAIXA:
+            nota -= config.NOTA_BAIXA_PENALIDADE
     if vendas:
         nota += min(18, math.log10(vendas + 1) * 4)
     nota += min(12, ganho_por_venda(oferta) / 4)
@@ -1667,6 +1679,9 @@ def pontuacao(oferta: dict) -> float:
     minimo, maximo = config.FAIXA_PRECO_QUE_VENDE
     if minimo <= preco <= maximo:
         nota += config.FAIXA_PRECO_QUE_VENDE_BONUS
+    minimo, maximo = config.FAIXA_PRECO_CLIQUE
+    if minimo <= preco <= maximo:
+        nota += config.FAIXA_PRECO_CLIQUE_BONUS
     # Cupons retornados oficialmente pelas plataformas são escassos e podem
     # acabar antes da próxima rodada; entram no topo sem ignorar filtros.
     if str(oferta.get("cupom") or "").strip():
