@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {cleanDeal,onRequestGet,onRequestPost} from '../functions/api/amazon-deals.js';
-import {escolherOfertas,precoBR} from '../../extensao/amazon/escolha.js';
+import {escolherOfertas,precoBR,limparTitulo} from '../../extensao/amazon/escolha.js';
 
 const FOTO='https://m.media-amazon.com/images/I/71abc.jpg';
 const lido=(asin,extra={})=>({asin,title:'Fritadeira Air Fryer Mondial 4L 1500W',price_text:'R$ 196,00',
@@ -16,7 +16,7 @@ test('extensão: só ofertas com preço "de" da Amazon, desconto mínimo e mais 
     lido('B000000003',{original_text:''}),                       // sem preço "de"
     lido('B000000004',{price_text:'R$ 290,00'}),                  // 9% de desconto
     lido('B000000005',{image:'https://evil.com/x.jpg'}),          // foto de fora
-    lido('B000000006',{title:'Curto'}),
+    lido('B000000006',{title:'Ab'}),
     lido('B000000002',{vendas:9999}),                             // repetido
     lido('B000000007',{vendas:10}),
   ],{descontoMin:30,vendasMin:20,max:20});
@@ -56,4 +56,13 @@ test('site: extensão grava com o token da lista e o bot lê com o token de publ
   assert.equal(lida.deals[0].prime,true);
   // Busca que rodou e não achou nada também grava (mostra que está viva).
   assert.equal((await onRequestPost({request:req('POST','t'.repeat(32),{deals:[]}),env})).status,201);
+});
+
+test('extensão: título de cartão sem descrição na foto perde selo, prazo e preços colados', () => {
+  assert.equal(limparTitulo('O segredo55% offTermina amanhãR$ 40,40R$4040De:R$ 89,90R$ 89,90'),'O segredo');
+  assert.equal(limparTitulo('Dom Casmurro - Edição de Luxo Almofadada60% offOfertas 12.12R$ 27,41'),'Dom Casmurro - Edição de Luxo Almofadada');
+  assert.equal(limparTitulo('Perfume Hanaan, Eau de Parfum, 100ml48% offTermina em R$ 92,28'),'Perfume Hanaan, Eau de Parfum, 100ml');
+  assert.equal(limparTitulo('Fritadeira Air Fryer Mondial 4L 1500W'),'Fritadeira Air Fryer Mondial 4L 1500W');
+  const [livro]=escolherOfertas([lido('B000000009',{title:'O cortiço48% offOfertas 12.12R$ 36,33R$3633De:R$ 69,90'})]);
+  assert.equal(livro.title,'O cortiço');
 });

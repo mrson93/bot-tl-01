@@ -52,6 +52,16 @@ class OfertasAutomaticasTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 amazon._oferta_automatica(ruim)
 
+    def test_titulo_do_cartao_sem_selo_prazo_e_precos_colados(self):
+        sujos = {
+            "O segredo55% offTermina amanhãR$ 40,40R$4040De:R$ 89,90R$ 89,90": "O segredo",
+            "Bartleby e eu: Pelas ruas de Nova York77% offOfertas 12.12R$ 22,45R$2245Preço de capa sugerido:R$ 99,90": "Bartleby e eu: Pelas ruas de Nova York",
+            "Perfume Hanaan, Eau de Parfum, 100ml48% offTermina em R$ 92,28R$9228De:R$ 179,40": "Perfume Hanaan, Eau de Parfum, 100ml",
+            "Fritadeira Air Fryer Mondial 4L 1500W": "Fritadeira Air Fryer Mondial 4L 1500W",
+        }
+        for sujo, limpo in sujos.items():
+            self.assertEqual(limpo, amazon._oferta_automatica(item(title=sujo))["productName"])
+
     def test_foto_grande_e_titulo_sem_reticencia(self):
         oferta = amazon._oferta_automatica(item(
             title="soundcore P20i da Anker, Fone de Ouvido Bluetooth …",

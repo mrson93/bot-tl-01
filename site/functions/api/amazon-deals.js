@@ -35,7 +35,7 @@ export function cleanDeal(raw){
     low_days:Number.isInteger(raw?.low_days)&&raw.low_days>0&&raw.low_days<=3650?raw.low_days:0,
   };
   // Só oferta de verdade: preço "de" da própria Amazon maior que o preço.
-  if(!ASIN.test(deal.asin)||deal.title.length<10||!deal.price||!deal.image) return null;
+  if(!ASIN.test(deal.asin)||deal.title.length<3||!deal.price||!deal.image) return null;
   if(!deal.original_price||deal.original_price<=deal.price) return null;
   return deal;
 }

@@ -306,7 +306,11 @@
       const antes = cartao.querySelector(".a-text-price .a-offscreen")?.textContent.trim()
         || precos.find((p) => p && p !== atual) || "";
       const foto = cartao.querySelector("img");
-      const titulo = foto?.alt || link.getAttribute("aria-label") || link.textContent || "";
+      // A foto de livro costuma vir sem descrição: aí o nome vem do bloco de
+      // título do cartão, e só por último do texto do link (que traz o cartão todo).
+      const blocoTitulo = cartao.querySelector("[class*='truncate'] , [class*='title'] , h2");
+      const titulo = foto?.alt || link.getAttribute("aria-label") || link.getAttribute("title")
+        || blocoTitulo?.textContent || link.textContent || "";
       const tags = lerTags(cartao);
       const menor = (cartao.innerText || "").match(/Menor preço em (\d+) dias/i);
       itens.set(asin, {

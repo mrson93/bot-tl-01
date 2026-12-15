@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tá Barato · Ofertas",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Lê ofertas e cupons do Mercado Livre e da Amazon neste navegador e envia ao site do canal para o bot. Na Amazon, marca produtos para a lista de ofertas.",
   "permissions": [
     "storage",

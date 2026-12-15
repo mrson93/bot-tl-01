@@ -612,6 +612,19 @@ def _foto_grande(url: str) -> str:
     return re.sub(r"\._[A-Z][A-Za-z0-9_,]*_\.(jpg|jpeg|png|webp)$", r"._AC_SL1000_.\1", url)
 
 
+# Cartão das Ofertas do Dia sem descrição na foto (comum em livros): o texto
+# do link traz o cartão inteiro, "Nome60% offOfertas 12.12R$ 27,41...De:...".
+_RESTO_DO_CARTAO = re.compile(
+    r"\d{1,3}\s?%\s?off|Ofertas\s+\d{1,2}\.\d{1,2}|Termina\s+(?:amanh|em\b|hoje)"
+    r"|\bDe:\s*R\$|Pre[çc]o de capa|R\$\s?\d[\d.,]*R\$", re.IGNORECASE)
+
+
+def limpar_titulo_do_cartao(titulo: str) -> str:
+    """Corta o selo, o prazo e os preços que vieram colados ao nome."""
+    achado = _RESTO_DO_CARTAO.search(titulo or "")
+    return (titulo[:achado.start()] if achado else titulo or "").strip(" -–|·,")
+
+
 def _oferta_automatica(item: dict) -> dict:
     """Oferta do Dia lida pela extensão; mesmos campos de uma oferta da lista."""
     asin = str(item.get("asin") or "")
@@ -619,8 +632,8 @@ def _oferta_automatica(item: dict) -> dict:
         raise ValueError("ASIN inválido")
     preco, original = float(item.get("price") or 0), float(item.get("original_price") or 0)
     # A página de ofertas corta o nome com "…": tira a reticência do fim.
-    titulo = re.sub(r"\s*(?:…|\.{3})\s*$", "", _texto(item.get("title")))
-    if not titulo or preco <= 0 or original <= preco:
+    titulo = re.sub(r"\s*(?:…|\.{3})\s*$", "", limpar_titulo_do_cartao(_texto(item.get("title"))))
+    if len(titulo) < 3 or preco <= 0 or original <= preco:
         raise ValueError("Oferta incompleta")
     oferta = {
         "fonte": NOME,

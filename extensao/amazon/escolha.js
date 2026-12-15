@@ -12,16 +12,26 @@ export function precoBR(texto) {
   return Number.isFinite(valor) && valor > 0 ? valor : null;
 }
 
+// Cartão sem descrição na foto (comum em livros): o texto do link traz o
+// cartão inteiro, "Nome60% offOfertas 12.12R$ 27,41...". Corta o que sobra.
+const RESTO_DO_CARTAO = /\d{1,3}\s?%\s?off|Ofertas\s+\d{1,2}\.\d{1,2}|Termina\s+(?:amanh|em\b|hoje)|\bDe:\s*R\$|Pre[çc]o de capa|R\$\s?\d[\d.,]*R\$/i;
+
+export function limparTitulo(titulo) {
+  const texto = String(titulo || "").replace(/\s+/g, " ").trim();
+  const achado = texto.match(RESTO_DO_CARTAO);
+  return (achado ? texto.slice(0, achado.index) : texto).replace(/^[\s\-–|·,]+|[\s\-–|·,]+$/g, "");
+}
+
 export function escolherOfertas(itens, { descontoMin = 30, vendasMin = 0, max = 20 } = {}) {
   const vistos = new Set();
   const boas = [];
   for (const item of Array.isArray(itens) ? itens : []) {
     const asin = String(item?.asin || "");
-    const titulo = String(item?.title || "").replace(/\s+/g, " ").trim();
+    const titulo = limparTitulo(item?.title);
     const preco = precoBR(item?.price_text);
     const original = precoBR(item?.original_text);
     const foto = String(item?.image || "");
-    if (!ASIN.test(asin) || vistos.has(asin) || titulo.length < 10 || !FOTO.test(foto)) continue;
+    if (!ASIN.test(asin) || vistos.has(asin) || titulo.length < 3 || !FOTO.test(foto)) continue;
     if (!preco || !original || original <= preco) continue;
     const desconto = Math.floor((1 - preco / original) * 100);
     const vendas = Number(item?.vendas) || 0;
