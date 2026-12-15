@@ -6,6 +6,8 @@ da hospedagem temporária do site.
 """
 from PIL import Image, ImageDraw, ImageOps
 
+import amazon
+import desempenho
 import design
 import story_card as card
 
@@ -13,6 +15,62 @@ LARGURA, ALTURA = 1080, 1350
 LIMITE_BYTES = 850_000
 ENDERECO_ACHADOS = "canaltabarato.com.br/achados"
 RODAPE = 1300
+# Regras do carrossel (14/12/2026), para não sair com cara de arte genérica:
+# nenhum texto abaixo de 32 px (legível no celular), "R$" sempre junto do
+# número (design.quebrar), título sem resto de selo/preço da loja.
+FONTE_MINIMA = 32
+
+
+def titulo_do_slide(oferta):
+    """Nome limpo: sem "60% off", "Termina amanhã" e preços colados do cartão."""
+    bruto = amazon.limpar_titulo_do_cartao(" ".join(str(oferta.get("productName") or "").split()))
+    if len(bruto) < 3:
+        raise ValueError("Oferta sem nome legível para o carrossel")
+    return design.titulo_legivel(bruto)
+
+
+def gancho_da_capa(ofertas):
+    """"até -46% · a partir de R$ 43,02": o motivo para arrastar."""
+    quedas = [d["pct"] for d in (design.queda(o) for o in ofertas) if d]
+    precos = [design._numero(o.get("price") or o.get("priceMin")) for o in ofertas]
+    precos = [p for p in precos if p > 0]
+    partes = []
+    if quedas and max(quedas) >= 5:
+        partes.append(f"até -{max(quedas)}%")
+    if precos:
+        partes.append(f"a partir de {design.preco_texto(min(precos))}")
+    return " · ".join(partes)
+
+
+def economia(oferta):
+    """"você economiza R$ 123,00", só quando a queda é medida e passa de R$ 1."""
+    dados = design.queda(oferta)
+    if not dados or dados["antes"] - dados["hoje"] < 1:
+        return ""
+    return f"você economiza {design.preco_texto(dados['antes'] - dados['hoje'])}"
+
+
+def linha_de_confianca(oferta):
+    """Até dois fatos reais que fazem confiar na oferta."""
+    partes = []
+    try:
+        dias = int(oferta.get("menorPrecoLojaDias") or 0)
+    except (TypeError, ValueError):
+        dias = 0
+    if dias >= 15:
+        partes.append(f"menor preço em {dias} dias")
+    nota = design._numero(oferta.get("ratingStar"))
+    if nota >= 4.5:
+        partes.append(f"nota {nota:.1f}".replace(".", ","))
+    try:
+        vendas = int(oferta.get("sales") or 0)
+    except (TypeError, ValueError):
+        vendas = 0
+    if vendas >= 100:
+        partes.append(f"{design.fmt._milhar(vendas)} vendidos")
+    if desempenho.loja_oficial(oferta):
+        partes.append("loja oficial")
+    return " · ".join(partes[:2])
 
 
 def _base(fundo=design.AMARELO):
@@ -21,46 +79,59 @@ def _base(fundo=design.AMARELO):
     return canvas, ImageDraw.Draw(canvas)
 
 
-def capa(titulo_tema, fotos):
+def capa(titulo_tema, fotos, ofertas=()):
+    """Título do tema, o gancho (maior queda e menor preço), o primeiro achado
+    em destaque e os demais em miniatura: no feed, 5 miniaturas iguais ficavam
+    pequenas demais para dizer o que tem dentro."""
     canvas, draw = _base()
     linhas, fonte = design.ajustar(draw, titulo_tema, 960, 260, (104, 96, 88, 80, 72),
                                    peso="forte", max_linhas=3, cortar=True)
     y = design.texto_centro(draw, 200, linhas, fonte)
-    y = design.texto_centro(draw, y + 20, f"{len(fotos)} achados com preço em queda",
-                            design.fonte(40, "semi"))
-    # Miniaturas: 3 em cima e 2 embaixo, ocupando o espaço até a chamada.
-    topo, base_grade, vao = y + 48, ALTURA - 140, 24
-    lado = min(312, (base_grade - topo - vao) // 2,
-               (LARGURA - 2 * design.MARGEM - 2 * vao) // 3)
-    inicio_x = (LARGURA - (3 * lado + 2 * vao)) // 2
-    topo += (base_grade - topo - (2 * lado + vao)) // 2
-    posicoes = [(0, 0), (1, 0), (2, 0), (0.5, 1), (1.5, 1)]
-    for (coluna, linha), foto in zip(posicoes, fotos):
-        x = int(inicio_x + coluna * (lado + vao))
-        y0 = topo + linha * (lado + vao)
-        draw.rounded_rectangle((x, y0, x + lado, y0 + lado), radius=28, fill=design.BRANCO)
+    texto_gancho = gancho_da_capa(ofertas) or f"{len(fotos)} achados com preço em queda"
+    f_gancho = design.fonte(44, "forte")
+    caixa = design.pilula(draw, (LARGURA // 2, y + 30 + 33), texto_gancho, f_gancho,
+                          fundo=design.VERMELHO, folga=32, altura=66)
+    lado, vao = 180, 24
+    linha_mini = ALTURA - 150 - lado
+    design.cartao_foto(canvas, (design.MARGEM, int(caixa[3]) + 32, LARGURA - design.MARGEM,
+                                linha_mini - vao), fotos[0] if fotos else None, numero=1)
+    resto = list(fotos[1:5])
+    inicio_x = (LARGURA - (len(resto) * lado + (len(resto) - 1) * vao)) // 2
+    for i, foto in enumerate(resto):
+        x = inicio_x + i * (lado + vao)
+        draw.rounded_rectangle((x, linha_mini, x + lado, linha_mini + lado), radius=24,
+                               fill=design.BRANCO)
         if foto is not None:
-            ajustada = ImageOps.contain(foto, (lado - 32, lado - 32), Image.Resampling.LANCZOS)
+            ajustada = ImageOps.contain(foto, (lado - 28, lado - 28), Image.Resampling.LANCZOS)
             canvas.paste(ajustada, (x + (lado - ajustada.width) // 2,
-                                    y0 + (lado - ajustada.height) // 2))
+                                    linha_mini + (lado - ajustada.height) // 2))
     design.texto_centro(draw, ALTURA - 104, "arrasta pro lado »", design.fonte(52, "forte"))
     return canvas
 
 
 def slide_produto(numero, oferta, foto):
     canvas, draw = _base()
-    titulo = design.titulo_legivel(oferta.get("productName") or "Oferta")
-    preco_topo = RODAPE - 44 - design.altura_preco(oferta, 112)
+    titulo = titulo_do_slide(oferta)
+    texto_economia, confianca = economia(oferta), linha_de_confianca(oferta)
+    f_economia = design.fonte(40, "forte")
+    f_confianca = design.fonte(34, "semi")
+    fim_preco = RODAPE - 44 - (60 if texto_economia else 0)
+    preco_topo = fim_preco - design.altura_preco(oferta, 112)
+    topo_confianca = preco_topo - (24 + design.altura_linha(f_confianca) if confianca else 0)
     linhas, fonte = design.ajustar(draw, titulo, 960, 120, (46, 42, 38, 34),
                                    max_linhas=2, cortar=True)
-    titulo_topo = preco_topo - 28 - design.altura_bloco(linhas, fonte)
+    titulo_topo = topo_confianca - 24 - design.altura_bloco(linhas, fonte)
     design.cartao_foto(canvas, (design.MARGEM, 176, LARGURA - design.MARGEM, titulo_topo - 32),
                        foto, numero=numero)
     design.texto_centro(draw, titulo_topo, linhas, fonte)
+    if confianca:
+        design.texto_centro(draw, topo_confianca, confianca, f_confianca, cor=design.CINZA)
     design.bloco_preco(draw, preco_topo, oferta, tamanho=112)
+    if texto_economia:
+        design.texto_centro(draw, fim_preco + 16, texto_economia, f_economia, cor=design.VERMELHO)
     design.texto_centro(draw, RODAPE - 14,
                         f"{oferta.get('fonte') or 'Loja'} · #ad · preço pode mudar",
-                        design.fonte(design.TEXTO_MINIMO, "semi"))
+                        design.fonte(FONTE_MINIMA, "semi"))
     return canvas
 
 
@@ -78,7 +149,7 @@ def fechamento():
                             design.fonte(42, "semi"))
     design.texto_centro(draw, y + 12, "canal Tá Barato", design.fonte(48, "forte"))
     design.texto_centro(draw, RODAPE - 14, "#ad · preços podem mudar",
-                        design.fonte(design.TEXTO_MINIMO, "semi"))
+                        design.fonte(FONTE_MINIMA, "semi"))
     return canvas
 
 
@@ -92,7 +163,7 @@ def jpeg(imagem) -> bytes:
 def gerar(titulo_tema, ofertas, baixar=card._baixar_imagem):
     """Lista de JPEGs: capa, um por oferta (na ordem) e fechamento."""
     fotos = [baixar(o.get("imageUrl")) for o in ofertas]
-    slides = [capa(titulo_tema, fotos)]
+    slides = [capa(titulo_tema, fotos, ofertas)]
     slides += [slide_produto(i, o, f) for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
     slides.append(fechamento())
     return [jpeg(s) for s in slides]

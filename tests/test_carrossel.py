@@ -52,6 +52,69 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(3, len(slides))
 
 
+class RegrasDoCarrosselTest(unittest.TestCase):
+    """Fase de estresse: dados no pior cenário não podem quebrar as regras."""
+
+    PIOR = [
+        oferta(1, productName="O segredo55% offTermina amanhãR$ 40,40R$4040De:R$ 89,90 " + "palavra " * 40,
+               price=12345.67, priceDiscountRate=0),
+        oferta(2, productName="Kit " + "Enorme " * 60, price=99999.99, _media_30d=150000.0,
+               ratingStar=4.9, sales=123456, menorPrecoLojaDias=90, shopName="Loja Oficial X"),
+        oferta(3, productName="Item", price=1.0, priceDiscountRate=0),
+        oferta(4, productName="Presente até R$ 100 com R$ 20 de desconto", price=80.0, priceDiscountRate=20),
+        oferta(5, productName="Sem foto", price=10.0),
+    ]
+
+    def test_pior_cenario_monta_sem_texto_miudo(self):
+        tamanhos = []
+        original = carrossel_card.design.fonte
+
+        def registrar(tamanho, peso="regular"):
+            tamanhos.append(tamanho)
+            return original(tamanho, peso)
+
+        foto = Image.new("RGB", (30, 2000), "red")    # foto estreita e alta
+        with patch.object(carrossel_card.design, "fonte", side_effect=registrar):
+            slides = carrossel_card.gerar("PRESENTES ATÉ R$ 100 PARA QUEM TEM POUCO TEMPO E MUITA PRESSA",
+                                          self.PIOR, baixar=lambda url: None if "5" in url else foto)
+        self.assertEqual(7, len(slides))
+        self.assertGreaterEqual(min(tamanhos), carrossel_card.FONTE_MINIMA)
+        for slide in slides:
+            self.assertLessEqual(len(slide), carrossel_card.LIMITE_BYTES)
+
+    def test_r_cifrao_nunca_fica_sozinho_no_fim_da_linha(self):
+        from PIL import ImageDraw
+        draw = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+        f = carrossel_card.design.fonte(104, "forte")
+        for largura in range(560, 1000, 37):
+            linhas = carrossel_card.design.quebrar(draw, "PRESENTES ATÉ R$ 100 E KITS ATÉ R$ 50", f, largura)
+            self.assertFalse(any(linha.endswith("R$") for linha in linhas), (largura, linhas))
+            self.assertEqual("PRESENTES ATÉ R$ 100 E KITS ATÉ R$ 50", " ".join(linhas))
+
+    def test_titulo_sem_resto_do_cartao_e_sem_nome_fica_de_fora(self):
+        self.assertEqual("O segredo", carrossel_card.titulo_do_slide(
+            {"productName": "O segredo55% offTermina amanhãR$ 40,40"}))
+        with self.assertRaises(ValueError):
+            carrossel_card.titulo_do_slide({"productName": "55% offOfertas 12.12R$ 27,41"})
+        tema = next(t for t in carrossel.TEMAS if t[0] == "casa50")
+        self.assertFalse(carrossel.cabe_na_lista([], oferta(9, productName="60% offTermina amanhã"), tema))
+
+    def test_gancho_economia_e_confianca_usam_dados_reais(self):
+        ofertas = [oferta(1, price=196.0, _media_30d=289.9), oferta(2, price=43.02, priceDiscountRate=46)]
+        self.assertEqual("até -46% · a partir de R$ 43,02", carrossel_card.gancho_da_capa(ofertas))
+        self.assertEqual("você economiza R$ 93,90", carrossel_card.economia(ofertas[0]))
+        self.assertEqual("", carrossel_card.economia(oferta(3, priceDiscountRate=0)))
+        self.assertEqual("menor preço em 30 dias · nota 4,8", carrossel_card.linha_de_confianca(
+            oferta(4, menorPrecoLojaDias=30, ratingStar=4.8, sales=5000)))
+        self.assertEqual("", carrossel_card.linha_de_confianca(oferta(5, ratingStar=4.2, sales=10)))
+
+    def test_legenda_do_instagram_com_no_maximo_dois_emojis(self):
+        import re
+        texto = carrossel.legenda("5 ACHADOS DE CASA ATÉ R$ 50", [oferta(i) for i in range(1, 6)])
+        emojis = re.findall(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", texto)
+        self.assertLessEqual(len(emojis), 2, emojis)
+
+
 class TemasTest(unittest.TestCase):
     def test_rodizio_por_dia_e_presentes_so_no_fim_do_ano(self):
         dezembro = [t[0] for t in carrossel.temas_do_dia(date(2026, 12, 12))]

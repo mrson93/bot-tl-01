@@ -55,7 +55,12 @@ def largura_texto(draw, texto, fonte_):
 def quebrar(draw, texto, fonte_, largura):
     """Quebra o texto inteiro em linhas, sem cortar nem acrescentar nada."""
     linhas, atual = [], ""
-    for palavra in str(texto or "Oferta").split():
+    palavras = str(texto or "Oferta").split()
+    # "R$" nunca fica sozinho no fim da linha: anda junto com o número.
+    for i in range(len(palavras) - 2, -1, -1):
+        if palavras[i] == "R$":
+            palavras[i:i + 2] = [f"R$ {palavras[i + 1]}"]
+    for palavra in palavras:
         teste = f"{atual} {palavra}".strip()
         if largura_texto(draw, teste, fonte_) <= largura:
             atual = teste

@@ -7,6 +7,7 @@ atualiza com a lista de cada carrossel.
 import time
 from datetime import datetime
 
+import carrossel_card
 import config
 import instagram_stories
 import reels
@@ -73,6 +74,11 @@ def cabe_na_lista(escolhidas, oferta, tema):
     """No máximo 2 da mesma categoria (salvo nos temas de uma categoria só)."""
     if any(o["oferta_id"] == oferta["oferta_id"] for o in escolhidas):
         return False
+    # Regra do carrossel: sem nome legível (só selo e preço), a oferta fica de fora.
+    try:
+        carrossel_card.titulo_do_slide(oferta)
+    except ValueError:
+        return False
     if tema[0] in {"casa50", "casa100", "cozinha"}:
         return True
     categoria = _categoria(oferta)
@@ -95,9 +101,10 @@ def legenda(titulo_tema, ofertas):
         valores = video_reel.precos(oferta)
         queda = f" (-{valores[3]}%)" if valores else ""
         linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{queda}")
-    linhas += ["", "💾 Salva pra não perder e manda pra quem precisa.",
+    # No máximo 2 emojis na legenda (👇 e 🔗): mais que isso tem cara de spam.
+    linhas += ["", "Salva pra não perder e manda pra quem precisa.",
                "🔗 Links no perfil: canaltabarato.com.br/achados",
-               "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
+               "Mais ofertas todo dia no canal Tá Barato no Telegram.",
                "#ad · Preços podem mudar.", "", config.CAROSSEL_HASHTAGS]
     return "\n".join(linhas).strip()[:2100]
 
