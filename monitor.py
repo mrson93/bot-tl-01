@@ -83,6 +83,8 @@ def avisar_copia_mercadolivre(idade_horas, agora=None, sessao=requests):
 
     idade_horas=None quer dizer cópia em dia: só rearma o aviso.
     """
+    if not config.AVISOS_LEITURA_LOJAS:
+        return False
     # Só avisa depois de 24 h sem envio: até lá o bot segue com a última cópia.
     if idade_horas is None or idade_horas < AVISO_COPIA_ML_HORAS:
         store._definir_estado(_CHAVE_COPIA_ML, "")
@@ -113,6 +115,8 @@ BUSCA_AMAZON_DESLIGADA_HORAS = 72
 def avisar_busca_amazon(idade_horas, agora=None, sessao=requests):
     """Busca automática da Amazon parada há 24 h: avisa no máximo a cada 6 h,
     nunca de madrugada; depois de 72 h sem leitura entende que foi desligada."""
+    if not config.AVISOS_LEITURA_LOJAS:
+        return False
     if idade_horas is None or idade_horas < BUSCA_AMAZON_PARADA_HORAS:
         store._definir_estado(_CHAVE_BUSCA_AMAZON, "")
         return False
@@ -135,6 +139,8 @@ def avisar_busca_amazon(idade_horas, agora=None, sessao=requests):
 
 def avisar_estoque_lista(loja, ineditas, sessao=requests):
     """Notifica uma vez quando a lista curada fica sem produtos inéditos."""
+    if not config.AVISOS_LEITURA_LOJAS:
+        return False
     # Chave nova: alertas antigos de "estoque baixo" não podem impedir o
     # primeiro aviso quando a lista realmente chegar a zero.
     chave = f"estoque_lista_vazio:{loja.lower().replace(' ', '_')}"
@@ -154,6 +160,8 @@ def avisar_estoque_lista(loja, ineditas, sessao=requests):
 def avisar_falha_lista(loja, erro, sessao=requests,
                        impacto="Nenhuma oferta dessa loja será publicada nesta rodada."):
     """Avisa só após falhas seguidas; rearma após uma leitura bem-sucedida."""
+    if not config.AVISOS_LEITURA_LOJAS:
+        return False
     chave = f"falha_lista:{loja.lower().replace(' ', '_')}"
     estado = store._estado(chave)
     if estado == "alertada":
@@ -212,7 +220,7 @@ def registrar_api_fora(loja, erro, agora=None, sessao=requests) -> bool:
     agora = agora or time.time()
     desde, _, alertada = _estado_api(loja) or (agora, agora, False)
     store._definir_estado(_chave_api(loja), f"{desde:.0f},{agora:.0f},{int(alertada)}")
-    if alertada or agora - desde < API_FORA_ALERTA_S:
+    if alertada or agora - desde < API_FORA_ALERTA_S or not config.AVISOS_LEITURA_LOJAS:
         return False
     horas = (agora - desde) / 3600
     detalhe = seguranca.redigir_segredos(erro)[:160]
@@ -231,7 +239,7 @@ def registrar_api_ok(loja, agora=None, sessao=requests) -> bool:
     agora = agora or time.time()
     store._definir_estado(_chave_api(loja), "")
     desde, _, alertada = estado
-    if not alertada:
+    if not alertada or not config.AVISOS_LEITURA_LOJAS:
         return False
     return _enviar_privado(f"✅ API da {loja} voltou às {_hora_brasilia(agora)} "
                           f"(ficou fora {(agora - desde) / 3600:.1f} h).", sessao)
@@ -319,3 +327,39 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def avisar_loja_sem_ofertas(loja, aptas, motivo="", agora=None, sessao=requests) -> bool:
+    """O único aviso de loja: sem nenhuma oferta apta há LOJA_SEM_OFERTAS_HORAS.
+
+    Conta a partir da última rodada em que a loja teve oferta apta; avisa uma
+    vez por ocorrência, nunca das 23h às 7h, e se rearma em silêncio quando a
+    loja volta a ter ofertas.
+    """
+    agora = agora or time.time()
+    slug = loja.lower().replace(" ", "_")
+    chave_ok, chave_aviso = f"loja_com_ofertas:{slug}", f"aviso_loja_sem_ofertas:{slug}"
+    if aptas > 0:
+        store._definir_estado(chave_ok, f"{agora:.0f}")
+        store._definir_estado(chave_aviso, "")
+        return False
+    try:
+        desde = float(store._estado(chave_ok) or 0)
+    except ValueError:
+        desde = 0
+    if not desde:
+        store._definir_estado(chave_ok, f"{agora:.0f}")
+        return False
+    if store._estado(chave_aviso) or agora - desde < config.LOJA_SEM_OFERTAS_HORAS * 3600:
+        return False
+    hora = int(_hora_brasilia(agora)[:2])
+    if hora >= 23 or hora < 7:
+        return False
+    horas = (agora - desde) / 3600
+    mensagem = f"🛒 {loja}: sem ofertas para postar desde {_hora_brasilia(desde)} ({horas:.0f} h)."
+    if motivo:
+        mensagem += f" Motivo provável: {seguranca.redigir_segredos(motivo)[:160]}"
+    if _enviar_privado(mensagem, sessao):
+        store._definir_estado(chave_aviso, "1")
+        return True
+    return False

@@ -118,6 +118,7 @@ class AvisoBuscaAmazonTest(unittest.TestCase):
         self.p.stop()
         self.tmp.cleanup()
 
+    @patch("config.AVISOS_LEITURA_LOJAS", True)
     def test_avisa_entre_24_e_72_h_de_dia_e_no_maximo_a_cada_6_h(self):
         dia = datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc)   # 12h em Brasília
         with patch.object(monitor, "_enviar_privado", return_value=True) as enviar:

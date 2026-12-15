@@ -1801,6 +1801,11 @@ def _ofertas_da_reserva(fonte) -> list:
     return ofertas
 
 
+# Motivo provável de cada loja ter ficado sem ofertas aptas nesta rodada,
+# usado só no aviso "loja sem ofertas" (monitor.avisar_loja_sem_ofertas).
+MOTIVO_SEM_OFERTAS = {}
+
+
 def buscar_candidatos(fonte, so_reserva=False) -> list:
     """Busca e filtra uma loja; a publicação acontece só após comparar todas.
 
@@ -1815,6 +1820,7 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
         via_reserva = True
     elif api and monitor.api_em_espera(fonte.NOME):
         print(f"⏸️  {fonte.NOME}: API fora do ar; próxima tentativa em até 30 min.")
+        MOTIVO_SEM_OFERTAS[fonte.NOME] = "a API da loja está fora do ar"
         ofertas = _ofertas_da_reserva(fonte)
         if not ofertas:
             return []
@@ -1827,6 +1833,7 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
     except Exception as e:
         erro = seguranca.redigir_segredos(e)
         print(f"   ❌ Erro ao buscar ofertas em {fonte.NOME}: {erro}")
+        MOTIVO_SEM_OFERTAS[fonte.NOME] = f"a leitura falhou ({erro})"
         observabilidade.evento("fonte_falha", fonte=fonte.NOME,
                                 motivo=tipo_falha_fonte(e))
         if api:
@@ -1856,6 +1863,10 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
                   f"{seguranca.redigir_segredos(erro_alerta)}")
 
     print(f"   {len(ofertas)} ofertas recebidas. Aplicando filtros...")
+    if not so_reserva:
+        MOTIVO_SEM_OFERTAS[fonte.NOME] = (
+            f"{len(ofertas)} lida(s), nenhuma inédita e dentro dos filtros" if ofertas
+            else "a leitura não trouxe nenhuma oferta (extensão ou lista sem produtos)")
     for oferta in ofertas:
         oferta["fonte"] = oferta.get("fonte") or fonte.NOME
     observabilidade.evento("ofertas_recebidas", fonte=fonte.NOME,
@@ -2366,6 +2377,7 @@ def rodar_uma_vez() -> int:
                     fonte = futuros[futuro]
                     print(f"   ❌ Falha inesperada em {fonte.NOME}: "
                           f"{seguranca.redigir_segredos(erro)}")
+    avisar_lojas_sem_ofertas(lojas, candidatos)
     # Radar primeiro: cupom em tempo real tem prioridade na vaga das redes.
     cupons = cupons_do_radar() + cupons_oficiais(candidatos) + cupons_das_plataformas(lojas)
     diagnosticar_cupons_aliexpress()
@@ -2385,6 +2397,18 @@ def rodar_uma_vez() -> int:
     observabilidade.evento("execucao_concluida",
                             quantidade=total + alertas_cupom + vip)
     return total + alertas_cupom + vip
+
+
+def avisar_lojas_sem_ofertas(lojas, candidatos):
+    """Um aviso por loja que ficou horas sem nenhuma oferta apta."""
+    for fonte in lojas:
+        aptas = sum(1 for o in candidatos if o.get("fonte") == fonte.NOME)
+        try:
+            monitor.avisar_loja_sem_ofertas(fonte.NOME, aptas,
+                                            MOTIVO_SEM_OFERTAS.get(fonte.NOME, ""))
+        except Exception as erro:
+            print(f"   ⚠️  Aviso de loja sem ofertas indisponível: "
+                  f"{seguranca.redigir_segredos(erro)}")
 
 
 def checar() -> bool:

@@ -444,6 +444,11 @@ TOP_WHATSAPP_HORA = _int("TOP_WHATSAPP_HORA", 18)
 # Abaixo deste número de produtos inéditos, o relatório pede itens novos na lista curada.
 ESTOQUE_LISTA_ALERTA = _int("ESTOQUE_LISTA_ALERTA", 10)
 FALHAS_CONSECUTIVAS_ALERTA = _int("FALHAS_CONSECUTIVAS_ALERTA", 3)
+# Avisos de leitura por loja (extensão, lista, API fora). Desde 15/12/2026 o
+# dono só quer saber quando uma loja fica sem ofertas para postar
+# (monitor.avisar_loja_sem_ofertas); AVISOS_LEITURA_LOJAS=true religa os antigos.
+AVISOS_LEITURA_LOJAS = _bool("AVISOS_LEITURA_LOJAS", False)
+LOJA_SEM_OFERTAS_HORAS = _float("LOJA_SEM_OFERTAS_HORAS", 2.0)
 # Na nuvem, o controlador do Telegram agenda o relatório sem gastar uma
 # execução do GitHub a cada verificação. Instalações locais mantêm o padrão.
 RELATORIO_AUTOMATICO_NA_EXECUCAO = _bool("RELATORIO_AUTOMATICO_NA_EXECUCAO", True)

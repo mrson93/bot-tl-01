@@ -25,7 +25,7 @@ function ambiente() {
   const mensagens = [];
   const db = d1();
   const fetchImpl = async (url, init) => { mensagens.push(JSON.parse(init.body).text); return { json: async () => ({ ok: true }) }; };
-  return { db, mensagens, fetchImpl, env: { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "1" } };
+  return { db, mensagens, fetchImpl, env: { MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "1", AVISO_EXTENSAO: "1" } };
 }
 const status = (db, tipo, ok, erroEm = null, erro = null) =>
   db.banco.prepare("INSERT OR REPLACE INTO ml_status VALUES(?,?,?,?)").run(tipo, ok, erroEm, erro);
@@ -76,4 +76,12 @@ test("Amazon e Mercado Livre têm avisos separados na mesma extensão", async ()
   status(db, "amazon-lista", t0 + 200);
   assert.equal(await avisarExtensao(env, t0 + 300, fetchImpl), "voltou");
   assert.match(mensagens[1], /Extensão \(Amazon\) voltou/);
+});
+
+test("avisos de leitura da extensão ficam desligados sem AVISO_EXTENSAO=1", async () => {
+  const { db, env, fetchImpl, mensagens } = ambiente();
+  delete env.AVISO_EXTENSAO;
+  status(db, "lista", s("2026-12-08T16:00:00Z"));
+  assert.equal(await avisarExtensao(env, s("2026-12-08T17:00:00Z"), fetchImpl), null);
+  assert.equal(mensagens.length, 0);
 });

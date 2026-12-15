@@ -33,6 +33,7 @@ class MonitorTest(unittest.TestCase):
         self.assertIn("Telegram: ❌ falhou", mensagem)
         self.assertIn("Facebook: ❌ falhou", mensagem)
 
+    @patch("config.AVISOS_LEITURA_LOJAS", True)
     def test_extensao_mercado_livre_parada_avisa_de_6_em_6_h_e_nao_de_madrugada(self):
         import tempfile
         from pathlib import Path
@@ -58,6 +59,7 @@ class MonitorTest(unittest.TestCase):
             self.assertTrue(monitor.avisar_copia_mercadolivre(24, tarde + timedelta(hours=7), sessao))
         self.assertEqual(3, sessao.post.call_count)
 
+    @patch("config.AVISOS_LEITURA_LOJAS", True)
     def test_estoque_lista_alerta_uma_vez_e_rearma(self):
         import tempfile
         from pathlib import Path
@@ -71,6 +73,7 @@ class MonitorTest(unittest.TestCase):
             self.assertTrue(monitor.avisar_estoque_lista("Mercado Livre", 0))
             self.assertEqual(2, enviar.call_count)
 
+    @patch("config.AVISOS_LEITURA_LOJAS", True)
     def test_lista_alerta_apenas_apos_tres_falhas_consecutivas(self):
         import tempfile
         from pathlib import Path

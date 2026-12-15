@@ -67,6 +67,9 @@ const gravarMeta = (db, chave, valor) => db.prepare(
 export async function avisarExtensao(env, agora, fetchImpl = fetch) {
   const db = env.MONITOR_DB;
   if (!db || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_ADMIN_ID) return null;
+  // Desde 15/12/2026 o dono só quer o aviso "loja sem ofertas" (do bot);
+  // AVISO_EXTENSAO=1 religa os avisos de leitura da extensão.
+  if (env.AVISO_EXTENSAO !== "1") return null;
   if (new Date(agora * 1000).getUTCMinutes() % 5) return null;
   const ml = await avisarLoja(env, db, agora, "ml", fetchImpl);
   const amazon = await avisarLoja(env, db, agora, "amazon", fetchImpl);
