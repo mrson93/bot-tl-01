@@ -2,6 +2,7 @@
 import json
 import re
 import time
+from datetime import datetime
 
 import requests
 
@@ -56,11 +57,21 @@ def _com_recurso_ao_buffer(direto, pelo_buffer):
     direto()
 
 
-def pode_publicar() -> bool:
+def _limite_agora(limite, agora=None):
+    """Antes das 18h só parte do limite diário: o resto espera o pico da noite."""
+    if not limite:
+        return 0
+    hora = (agora or datetime.now(turnos._FUSO)).astimezone(turnos._FUSO).hour
+    if 1 <= hora < 18:
+        return int(limite * config.FACEBOOK_FRACAO_ATE_18H)
+    return limite
+
+
+def pode_publicar(agora=None) -> bool:
     limite = config.FACEBOOK_MAX_POSTS_DIA
-    turno, inicio, fim = turnos.janela()
+    turno, inicio, fim = turnos.janela(agora)
     return (esta_configurada()
-            and (limite == 0 or store.posts_canal_hoje(NOME) < limite)
+            and (limite == 0 or store.posts_canal_hoje(NOME) < _limite_agora(limite, agora))
             and store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[NOME][turno]
             and (_direto() or not buffer_facebook.esta_configurado()
                  or (store.posts_canal_desde(NOME, time.time() - 86400) < 30

@@ -82,6 +82,10 @@ FACEBOOK_TRACKING_ID = _get("FACEBOOK_TRACKING_ID") or "facebook"
 # Zero desativa apenas o limite configurável; a proteção obrigatória de
 # 30 publicações por 24 h e as cotas por turno no Buffer continuam ativas.
 FACEBOOK_MAX_POSTS_DIA = max(0, _int("FACEBOOK_MAX_POSTS_DIA", 30))
+# Fração do limite diário que pode sair antes das 18h; o resto fica para o
+# pico (18h-1h), onde os cliques rendem 4-10x mais (16/12/2026: as 10 vagas
+# acabavam às 13h30 e o Facebook ficava parado à noite).
+FACEBOOK_FRACAO_ATE_18H = min(1.0, max(0.0, _float("FACEBOOK_FRACAO_ATE_18H", 0.4)))
 # Posts do feed pelo Buffer (antigo); o padrão é direto pela Graph API.
 FACEBOOK_VIA_BUFFER = _bool("FACEBOOK_VIA_BUFFER", False)
 # Chamadas ao Buffer em 24 h, somando Facebook e X. O plano grátis aceita 100

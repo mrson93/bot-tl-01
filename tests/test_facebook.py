@@ -238,6 +238,23 @@ class FacebookTest(unittest.TestCase):
                 facebook.store.registrar_entrega(str(indice), "Facebook", True)
             self.assertFalse(facebook.pode_publicar())
 
+    def test_guarda_vagas_do_limite_diario_para_a_noite(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        fuso = ZoneInfo("America/Sao_Paulo")
+        tarde = datetime(2026, 12, 16, 13, 0, tzinfo=fuso)
+        noite = datetime(2026, 12, 16, 19, 0, tzinfo=fuso)
+        with self.configuracao(), patch.object(facebook.config, "FACEBOOK_MAX_POSTS_DIA", 10), \
+             patch.object(facebook.config, "FACEBOOK_FRACAO_ATE_18H", 0.4), \
+             patch.object(facebook.store, "posts_canal_entre", return_value=0):
+            with patch.object(facebook.store, "posts_canal_hoje", return_value=3):
+                self.assertTrue(facebook.pode_publicar(tarde))
+            with patch.object(facebook.store, "posts_canal_hoje", return_value=4):
+                self.assertFalse(facebook.pode_publicar(tarde))
+                self.assertTrue(facebook.pode_publicar(noite))
+            with patch.object(facebook.store, "posts_canal_hoje", return_value=10):
+                self.assertFalse(facebook.pode_publicar(noite))
+
     def test_limite_zero_significa_ilimitado(self):
         with self.configuracao(), patch.object(facebook.config, "FACEBOOK_MAX_POSTS_DIA", 0), \
              patch.object(facebook.store, "posts_canal_hoje", return_value=1000000):
