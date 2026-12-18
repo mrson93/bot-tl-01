@@ -1,6 +1,7 @@
 import {requireAdmin} from '../../_admin.js';
 import {EDITORIAL_ARTICLES,ensureEditorialSeed} from '../../_editorial_seed.js';
 import {notifyIndexNow} from '../../_indexnow.js';
+import {UTILITY_ARTICLES,ensureUtilitySeed} from '../../_utility_articles.js';
 import {json} from '../../_lib.js';
 
 export async function onRequestPost(context){
@@ -8,6 +9,8 @@ export async function onRequestPost(context){
   try{
     const result=await ensureEditorialSeed(env);
     if(result.created||result.covers_updated||result.images_updated)context.waitUntil(notifyIndexNow(['/blog',...EDITORIAL_ARTICLES.map(article=>`/blog/${article.slug}`)]));
-    return json(result,200);
+    const utilidade=await ensureUtilitySeed(env);
+    if(utilidade.created)context.waitUntil(notifyIndexNow(['/blog',...UTILITY_ARTICLES.map(article=>`/blog/${article.slug}`)]));
+    return json({...result,utility_created:utilidade.created},200);
   }catch{return json({error:'editorial_library_failed'},500);}
 }

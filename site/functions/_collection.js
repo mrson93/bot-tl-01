@@ -2,6 +2,7 @@ import {COLUNAS_STATS,JOIN_STATS,statsProntos} from './_offer_stats.js';
 import {SITE,footer,head,header,html,label,notFound,offerCard,offerPath,
   responseHtml,shorten,slugify} from './_site.js';
 import {indexableCollection,indexableStore} from './_indexing.js';
+import {categoryIntro} from './_category_intros.js';
 import {withPriceLevel} from './api/offers.js';
 import {cachedJson} from './_cache_json.js';
 
@@ -68,5 +69,5 @@ export async function collectionPage(env,kind,requestedSlug,pagina=1) {
   const body=rows.length?`<div class="offer-grid collection-grid">${rows.map(offerCard).join('')}</div>`:
     '<div class="empty"><h2>Nenhum produto disponível</h2><p>Volte em breve para conferir novos achados.</p></div>';
   return responseHtml(`<!doctype html><html lang="pt-BR"><head>${head({title:`${shorten(heading,50)} | Tá Barato`,description,canonical,structured,indexable})}</head><body>${header(kind==='category'?'':'offers',kind==='category'?slugify(selected.value):'')}
-    <main class="collection-page"><a class="offer-back" href="/">← Todo o catálogo</a><div class="collection-heading"><p class="eyebrow">CATÁLOGO ATUALIZADO</p><h1>${html(heading)}</h1><p>${html(description)}</p><strong>${rows.length} ${rows.length===1?'produto':'produtos'}${pagina>1?` · página ${pagina}`:''}</strong></div>${body}${paginas}</main>${footer()}</body></html>`,200,undefined,indexable);
+    <main class="collection-page"><a class="offer-back" href="/">← Todo o catálogo</a><div class="collection-heading"><p class="eyebrow">CATÁLOGO ATUALIZADO</p><h1>${html(heading)}</h1><p>${html(description)}</p><strong>${rows.length} ${rows.length===1?'produto':'produtos'}${pagina>1?` · página ${pagina}`:''}</strong></div>${kind==='category'&&pagina===1?categoryIntro(slugify(selected.value)):''}${body}${paginas}</main>${footer()}</body></html>`,200,undefined,indexable);
 }

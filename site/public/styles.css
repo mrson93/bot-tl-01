@@ -239,6 +239,7 @@ footer small{grid-column:1 / -1;grid-row:3;color:var(--muted);font-size:13px;bor
 .collection-heading{max-width:760px;margin-bottom:30px}
 .collection-heading h1{font-size:clamp(40px,6vw,68px);margin-bottom:16px}
 .collection-heading>p:not(.eyebrow){font-size:17px;line-height:1.55;color:var(--muted);margin:0 0 16px}
+.collection-intro{max-width:760px;margin:0 0 32px;font-size:16px;line-height:1.6}.collection-intro h2{font-size:20px;margin:18px 0 8px}.collection-intro ul{margin:0 0 12px;padding-left:20px}.collection-intro li{margin-bottom:6px}.collection-intro-data{color:var(--muted);font-size:15px}
 .collection-heading>strong{display:inline-block;background:var(--ink);color:white;padding:8px 11px;font-size:13px}
 .insight-tabs{margin:-12px 0 25px;padding-bottom:5px}
 .collection-grid .offer-card:first-child{border-color:var(--orange)}
