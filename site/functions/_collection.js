@@ -1,7 +1,7 @@
 import {COLUNAS_STATS,JOIN_STATS,statsProntos} from './_offer_stats.js';
 import {SITE,footer,head,header,html,label,notFound,offerCard,offerPath,
   responseHtml,shorten,slugify} from './_site.js';
-import {indexableCollection} from './_indexing.js';
+import {indexableCollection,indexableStore} from './_indexing.js';
 import {withPriceLevel} from './api/offers.js';
 import {cachedJson} from './_cache_json.js';
 
@@ -59,7 +59,8 @@ export async function collectionPage(env,kind,requestedSlug,pagina=1) {
   const canonical=`${SITE}${base}${pagina>1?`?pagina=${pagina}`:''}`;
   const paginas=(pagina>1||temProxima)?`<nav class="pagination" aria-label="Páginas">${pagina>1?`<a href="${base}${pagina>2?`?pagina=${pagina-1}`:''}" rel="prev">← Anteriores</a>`:''}<span>Página ${pagina}</span>${temProxima?`<a href="${base}?pagina=${pagina+1}" rel="next">Mais ofertas →</a>`:''}</nav>`:'';
   const rows=(offers.results||[]).map(withPriceLevel);
-  const indexable=indexableCollection(rows.length);
+  const total=(pagina-1)*POR_PAGINA+rows.length;
+  const indexable=kind==='shop'?indexableStore(total):indexableCollection(total);
   const structured=JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',
     name:heading,description,url:canonical,mainEntity:{'@type':'ItemList',
       itemListElement:rows.map((offer,index)=>({'@type':'ListItem',position:index+1,

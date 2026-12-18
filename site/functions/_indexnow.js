@@ -1,8 +1,12 @@
+import {OFFERS_IN_INDEX} from './_indexing.js';
 import {SITE} from './_site.js';
 
 const INDEXNOW_KEY='6b821dc1235f4fd38d7b9b203617c731';
 
 export async function notifyIndexNow(paths) {
+  // Ofertas fora da busca (_indexing.js): não avisa os buscadores sobre elas.
+  if(!OFFERS_IN_INDEX) paths=paths.filter(path=>!String(path).startsWith('/oferta/'));
+  if(!paths.length) return;
   try {
     const response=await fetch('https://api.indexnow.org/indexnow',{
       method:'POST',headers:{'Content-Type':'application/json; charset=utf-8'},
