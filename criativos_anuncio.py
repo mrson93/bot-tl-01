@@ -31,7 +31,7 @@ AVISO = "Preços do dia em que cada oferta saiu. Preço e estoque mudam rápido.
 SQL = """SELECT id,title,price,original_price,image_url,category,source,published_at
 FROM offers WHERE published_at>={desde} AND availability!='unavailable' AND image_url!=''
 AND price>=50 AND original_price>price AND original_price<=price*3
-ORDER BY (original_price-price) DESC LIMIT 300"""
+ORDER BY price DESC,published_at DESC LIMIT 300"""
 TEMAS = {
     "geral": "Olha os preços que saíram no canal esta semana",
     "eletronicos": "Olha os preços de celular, TV e eletrônicos que saíram no canal",
@@ -77,9 +77,9 @@ def dia(segundos):
 
 
 def escolher(ofertas, quantidade):
-    """As de maior economia em reais, sem repetir o mesmo produto."""
+    """As mais caras (chamam mais atenção no anúncio), sem repetir o mesmo produto."""
     vistos, escolhidas = set(), []
-    for oferta in ofertas:
+    for oferta in sorted(ofertas, key=lambda o: -float(o.get("price") or 0)):
         chave = nome_curto(oferta.get("title"), 4).lower()
         if not chave or chave in vistos:
             continue

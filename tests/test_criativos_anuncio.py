@@ -31,10 +31,11 @@ class CriativosAnuncioTest(unittest.TestCase):
         self.assertIn("/entrar?v=b&utm_source=meta", texto)
         self.assertIn("/entrar?v=c&utm_source=meta", texto)
         self.assertIn("Olha os preços que saíram no canal esta semana", texto)
-        self.assertIn("R$ 1.000,00", texto)
+        self.assertIn("R$ 1.014,00", texto)  # a mais cara vem primeiro
+        self.assertNotIn("R$ 1.000,00", texto)  # as mais baratas ficam de fora
         self.assertIn("Contém links de afiliado", texto)
         self.assertIn("Preço e estoque mudam rápido", texto)
-        self.assertIn("19/12", texto)
+        self.assertIn("18/12", texto)
 
     def test_sem_foto_ou_com_poucas_ofertas_o_tema_fica_de_fora(self):
         ofertas = [_oferta(i) for i in range(5)]
@@ -46,7 +47,7 @@ class CriativosAnuncioTest(unittest.TestCase):
     def test_nao_repete_produto_e_nome_curto_nao_corta_palavra(self):
         repetidas = [_oferta(1, titulo="Smartphone Samsung Galaxy A17 8gb 256gb Preto"), _oferta(2, titulo="Smartphone Samsung Galaxy A17 8gb 256gb Azul"),
                      _oferta(3, titulo="Smart TV 50 4K")]
-        self.assertEqual(["o1", "o3"], [o["id"] for o in ca.escolher(repetidas, 5)])
+        self.assertEqual(["o3", "o2"], [o["id"] for o in ca.escolher(repetidas, 5)])
         curto = ca.nome_curto("SMARTPHONE SAMSUNG GALAXY A17 8GB 256GB 50MP 6.7 PRETO", 4, 32)
         self.assertEqual("Smartphone samsung galaxy A17", curto)
         self.assertEqual("Patinete Elétrico", ca.nome_curto("Patinete Elétrico, 8,5 Polegadas"))
