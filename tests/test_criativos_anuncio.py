@@ -75,6 +75,7 @@ class CriativosAnuncioTest(unittest.TestCase):
         self.assertIn("Link: https://canaltabarato.com.br/comecar", texto)
         self.assertIn("Contém links de afiliado", texto)
         self.assertIn("confira o preço atual na loja", texto)
+        self.assertNotIn("mais caros", texto.lower())
         self.assertEqual("https://canaltabarato.com.br/go/amazon_B0%2F1", ca.link_loja({"id": "amazon_B0/1"}))
 
     def test_carrossel_sem_fotos_suficientes_fica_de_fora(self):

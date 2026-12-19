@@ -243,7 +243,7 @@ def textos_carrossel(ofertas):
     """Texto do anúncio e, por cartão, título, descrição e link."""
     linhas = [
         "TEXTO PRINCIPAL:",
-        "Os mais caros que saíram no canal esta semana 👇 Arraste pro lado e veja direto na loja.",
+        "Ofertas boas que saíram no canal esta semana 👇 Arraste pro lado e veja direto na loja.",
         "",
         "Preço do dia em que cada oferta saiu no canal; confira o preço atual na loja. "
         "Contém links de afiliado.",
