@@ -51,6 +51,9 @@ class CriativosAnuncioTest(unittest.TestCase):
         curto = ca.nome_curto("SMARTPHONE SAMSUNG GALAXY A17 8GB 256GB 50MP 6.7 PRETO", 4, 32)
         self.assertEqual("Smartphone samsung galaxy A17", curto)
         self.assertEqual("Patinete Elétrico", ca.nome_curto("Patinete Elétrico, 8,5 Polegadas"))
+        self.assertEqual("Apple iPhone 16 256 GB", ca.nome_curto("Apple iPhone 16 (256 GB) – Preto"))
+        self.assertEqual("Celular Samsung Galaxy S26 Ultra 5G",
+                         ca.nome_curto("Celular Samsung Galaxy S26 Ultra 5G, 512GB, 12GB RAM", 6, 40))
         self.assertEqual("18/12", ca.dia(1797616988))
         self.assertEqual("18/12", ca.dia(1797616988000))
 

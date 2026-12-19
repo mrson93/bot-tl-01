@@ -62,6 +62,8 @@ def nome_curto(titulo, palavras=6, limite=46):
     """Começo legível do título, sem cortar palavra no meio."""
     texto = design.titulo_legivel(" ".join(str(titulo or "").split()))
     texto = re.split(r"\s[-|–]\s|,", texto)[0]
+    # "iPhone 16 (256 GB)" vira "iPhone 16 256 GB": parêntese cortado no meio fica feio.
+    texto = " ".join(texto.replace("(", " ").replace(")", " ").split())
     partes = texto.split()[:palavras]
     while partes and len(" ".join(partes)) > limite:
         partes.pop()
@@ -106,7 +108,7 @@ def temas(ofertas, minimo=4, maximo=3):
 
 def textos(tema, ofertas):
     """Texto principal, título e descrição para as versões b e c do /entrar."""
-    itens = [f"{nome_curto(o['title'], 4, 32)} por {design.preco_texto(o['price'])}"
+    itens = [f"{nome_curto(o['title'], 6, 40)} por {design.preco_texto(o['price'])}"
              for o in ofertas[:5]]
     lista = ", ".join(itens[:-1]) + f" e {itens[-1]}" if len(itens) > 1 else "".join(itens)
     nome = NOMES_TEMA.get(tema, "ofertas")
