@@ -1,0 +1,58 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+import criativos_anuncio as ca
+
+AGORA = 1797681872  # 19/12/2026
+
+
+def _oferta(i, cat="eletronicos", titulo=None, preco=1000.0):
+    return {"id": f"o{i}", "title": titulo or f"Produto Número {i} Modelo X{i}", "price": preco + i,
+            "original_price": (preco + i) * 1.5, "image_url": f"https://http2.mlstatic.com/{i}.webp",
+            "category": cat, "published_at": AGORA - i * 3600}
+
+
+class CriativosAnuncioTest(unittest.TestCase):
+    def test_gera_feed_story_e_textos_por_tema_com_preco_e_data(self):
+        ofertas = [_oferta(i) for i in range(6)] + [_oferta(10 + i, "casa") for i in range(5)]
+        foto = Image.new("RGB", (400, 400), "white")
+        with tempfile.TemporaryDirectory() as pasta:
+            pastas = ca.gerar(ofertas, pasta, baixar=lambda url: foto, agora=AGORA)
+            self.assertEqual(["geral", "eletronicos", "casa"], [p.name for p in pastas])
+            geral = Path(pasta) / "2026-12-19" / "geral"
+            with Image.open(geral / "feed-1080x1080.jpg") as feed, \
+                    Image.open(geral / "story-1080x1920.jpg") as story:
+                self.assertEqual((1080, 1080), feed.size)
+                self.assertEqual((1080, 1920), story.size)
+            texto = (geral / "textos.txt").read_text(encoding="utf-8")
+        self.assertIn("/entrar?v=b&utm_source=meta", texto)
+        self.assertIn("/entrar?v=c&utm_source=meta", texto)
+        self.assertIn("Olha os preços que saíram no canal esta semana", texto)
+        self.assertIn("R$ 1.000,00", texto)
+        self.assertIn("Contém links de afiliado", texto)
+        self.assertIn("Preço e estoque mudam rápido", texto)
+        self.assertIn("19/12", texto)
+
+    def test_sem_foto_ou_com_poucas_ofertas_o_tema_fica_de_fora(self):
+        ofertas = [_oferta(i) for i in range(5)]
+        with tempfile.TemporaryDirectory() as pasta:
+            self.assertEqual([], ca.gerar(ofertas, pasta, baixar=lambda url: None, agora=AGORA))
+            self.assertEqual([], ca.gerar(ofertas[:2], pasta, baixar=lambda url: Image.new("RGB", (9, 9)),
+                                          agora=AGORA))
+
+    def test_nao_repete_produto_e_nome_curto_nao_corta_palavra(self):
+        repetidas = [_oferta(1, titulo="Smartphone Samsung Galaxy A17 8gb 256gb Preto"), _oferta(2, titulo="Smartphone Samsung Galaxy A17 8gb 256gb Azul"),
+                     _oferta(3, titulo="Smart TV 50 4K")]
+        self.assertEqual(["o1", "o3"], [o["id"] for o in ca.escolher(repetidas, 5)])
+        curto = ca.nome_curto("SMARTPHONE SAMSUNG GALAXY A17 8GB 256GB 50MP 6.7 PRETO", 4, 32)
+        self.assertEqual("Smartphone samsung galaxy A17", curto)
+        self.assertEqual("Patinete Elétrico", ca.nome_curto("Patinete Elétrico, 8,5 Polegadas"))
+        self.assertEqual("18/12", ca.dia(1797616988))
+        self.assertEqual("18/12", ca.dia(1797616988000))
+
+
+if __name__ == "__main__":
+    unittest.main()

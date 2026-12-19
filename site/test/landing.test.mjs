@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {dadosDaPagina,onRequestGet,paginaEntrar,textosDaVersao} from '../functions/entrar.js';
+import {SQL_SEMANA,dadosDaPagina,diaDoPost,onRequestGet,paginaEntrar,textosDaVersao} from '../functions/entrar.js';
 import {onRequestGet as resumo,onRequestPost as contar} from '../functions/api/lp-metric.js';
 import {versaoValida} from '../functions/_landing.js';
 
@@ -10,9 +10,10 @@ test('landing: 4 versões, versão desconhecida vira "a"',()=>{
   assert.equal(versaoValida('B'),'b');
   assert.equal(versaoValida('z'),'a');
   assert.match(textosDaVersao('a').titulo,/confere antes de postar/);
-  assert.match(textosDaVersao('b',{antes:200,agora:120}).titulo,/R\$\s?200,00.*R\$\s?120,00/);
-  assert.match(textosDaVersao('b').titulo,/menos hoje/);
-  assert.match(textosDaVersao('c').titulo,/Cupons/);
+  assert.match(textosDaVersao('b').titulo,/saíram no canal esta semana/);
+  assert.match(textosDaVersao('b').aviso,/Preços do dia/);
+  assert.match(textosDaVersao('c').titulo,/celular, TV ou notebook/);
+  assert.match(textosDaVersao('c',{antes:200,agora:120}).lead,/R\$\s?200,00.*R\$\s?120,00/);
   assert.match(textosDaVersao('d').titulo,/Grátis/);
 });
 
@@ -72,4 +73,27 @@ test('landing: conta visita e clique por versão e o bot lê o funil do dia',asy
   assert.deepEqual(dados.versoes.a,{visitas:10,cliques:4,entradas:3});
   assert.equal(dados.entradas_canal,8);
   assert.equal(dados.saidas_canal,2);
+});
+
+test('landing b: preços que saíram no canal na semana, com a data e o aviso',async()=>{
+  const agora=Math.floor(Date.now()/1000);
+  const semana=[oferta('s1',{title:'Galaxy A17 256GB',price:1480.02,saiu_em:1797616988}),
+    oferta('s2',{title:'Galaxy A17 256GB',price:1490,saiu_em:agora}),   // mesmo título: fica um só
+    oferta('s3',{title:'Smart TV 50',price:1529,saiu_em:agora})];
+  let vinculo=null;
+  const env={DB:{prepare(sql){return {bind(...a){if(sql===SQL_SEMANA) vinculo=a;return this;},
+    async all(){if(sql===SQL_SEMANA) return {results:semana};throw new Error('sem descoberta');},
+    async first(){return null;},async run(){return {};}};}}};
+  const dados=await dadosDaPagina(env,'b');
+  assert.deepEqual(dados.ofertas.map(o=>o.id),['s1','s3']);
+  assert.ok(Math.abs(vinculo[0]-(agora-7*86400))<5);
+  assert.equal(diaDoPost(1797616988),'18/12');
+  const corpo=await paginaEntrar({versao:'b',ofertas:dados.ofertas}).text();
+  assert.match(corpo,/Saíram no canal/);
+  assert.match(corpo,/saiu em 18\/12/);
+  assert.match(corpo,/Preço e estoque mudam rápido/);
+  assert.match(corpo,/Contém links de afiliado/);
+  // Sem a consulta da semana, a página não quebra.
+  const vazio={DB:{prepare(){return {bind(){return this;},async all(){throw new Error('x');},async first(){return null;},async run(){return {};}};}}};
+  assert.deepEqual((await dadosDaPagina(vazio,'b')).ofertas,[]);
 });
