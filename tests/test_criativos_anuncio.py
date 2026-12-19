@@ -78,6 +78,15 @@ class CriativosAnuncioTest(unittest.TestCase):
         self.assertNotIn("mais caros", texto.lower())
         self.assertEqual("https://canaltabarato.com.br/go/amazon_B0%2F1", ca.link_loja({"id": "amazon_B0/1"}))
 
+    def test_categorias_no_texto_do_carrossel(self):
+        ofertas = [{"title": "Celular Samsung Galaxy S26 Ultra 5G"}, {"title": "Samsung Vision AI TV 55\" OLED"},
+                   {"title": "Apple iPhone 16 (256 GB)"}, {"title": "Ar Condicionado Inverter Midea 24000 BTU"}]
+        self.assertEqual("celular, TV e ar-condicionado", ca.categorias_texto(ofertas))
+        self.assertEqual("celular", ca.categorias_texto(ofertas[:1]))
+        self.assertEqual("", ca.categorias_texto([{"title": "Kit de panelas"}]))
+        texto = ca.textos_carrossel([dict(_oferta(1), title="Apple iPhone 16 (256 GB)")])
+        self.assertIn("Ofertas em celular que saíram no canal esta semana", texto)
+
     def test_carrossel_sem_fotos_suficientes_fica_de_fora(self):
         with tempfile.TemporaryDirectory() as pasta:
             self.assertIsNone(ca.gerar_carrossel([_oferta(i) for i in range(5)], pasta,

@@ -239,11 +239,39 @@ def cartao_redes():
     return canvas
 
 
+TIPOS_PRODUTO = (
+    (("iphone", "celular", "smartphone", "galaxy s", "galaxy a", "motorola", "xiaomi", "redmi"), "celular"),
+    (("smart tv", " tv ", "tv ", "televis"), "TV"),
+    (("notebook", "macbook", "laptop"), "notebook"),
+    (("ar condicionado", "ar-condicionado", "split"), "ar-condicionado"),
+    (("geladeira", "refrigerador"), "geladeira"),
+    (("lavadora", "máquina de lavar", "lava e seca"), "máquina de lavar"),
+    (("airfryer", "air fryer", "fritadeira"), "air fryer"),
+    (("fone", "headphone", "earbuds"), "fone"),
+    (("smartwatch", "relógio"), "smartwatch"),
+    (("console", "playstation", "xbox", "nintendo"), "videogame"),
+)
+
+
+def categorias_texto(ofertas):
+    """'celular, TV e ar-condicionado': tipos dos produtos, na ordem do carrossel."""
+    tipos = []
+    for oferta in ofertas:
+        titulo = f" {str(oferta.get('title') or '').lower()} "
+        tipo = next((nome for chaves, nome in TIPOS_PRODUTO if any(c in titulo for c in chaves)), None)
+        if tipo and tipo not in tipos:
+            tipos.append(tipo)
+    if not tipos:
+        return ""
+    return tipos[0] if len(tipos) == 1 else ", ".join(tipos[:-1]) + " e " + tipos[-1]
+
+
 def textos_carrossel(ofertas):
     """Texto do anúncio e, por cartão, título, descrição e link."""
     linhas = [
         "TEXTO PRINCIPAL:",
-        "Ofertas boas que saíram no canal esta semana 👇 Arraste pro lado e veja direto na loja.",
+        f"Ofertas{' em ' + categorias_texto(ofertas) if categorias_texto(ofertas) else ' boas'} "
+        "que saíram no canal esta semana 👇 Arraste pro lado e veja direto na loja.",
         "",
         "Preço do dia em que cada oferta saiu no canal; confira o preço atual na loja. "
         "Contém links de afiliado.",
