@@ -17,6 +17,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from PIL import Image, ImageDraw, ImageOps
 
@@ -189,6 +190,100 @@ def arte(titulo, ofertas, fotos, altura):
     return canvas
 
 
+CAMPANHA_CARROSSEL = "utm_source=meta&utm_medium=anuncio&utm_campaign=produtos"
+
+
+def link_loja(oferta):
+    """Link do cartão: /go/<id> do site, que conta o clique e redireciona na
+    hora para o link de afiliado da loja (ou para a página da oferta, se acabou)."""
+    return f"{SITE}/go/{quote(str(oferta['id']), safe='')}"
+
+
+def cartao_produto(oferta, foto):
+    """Um cartão do carrossel: foto grande, nome, preço do dia e 'Ver na loja'."""
+    canvas = Image.new("RGB", (design.LARGURA, design.LARGURA), design.AMARELO)
+    draw = ImageDraw.Draw(canvas)
+    m = design.MARGEM
+    draw.rounded_rectangle((m, m, design.LARGURA - m, 640), radius=36, fill=design.BRANCO)
+    if foto is not None:
+        ajustada = ImageOps.contain(foto, (design.LARGURA - 2 * m - 80, 640 - m - 60),
+                                    Image.Resampling.LANCZOS)
+        canvas.paste(ajustada, ((design.LARGURA - ajustada.width) // 2,
+                                m + 30 + (640 - m - 60 - ajustada.height) // 2))
+    linhas, f = design.ajustar(draw, nome_curto(oferta.get("title"), 9, 70), 960, 120,
+                               (50, 46, 42, 38), peso="forte", max_linhas=2, cortar=True)
+    y = design.texto_centro(draw, 668, linhas, f)
+    f_preco = design.fonte(96, "forte")
+    draw.text((design.LARGURA // 2, y + 12), design.preco_texto(oferta["price"]), font=f_preco,
+              fill=design.TINTA, anchor="mt")
+    design.texto_centro(draw, y + 122, f"saiu no canal em {dia(oferta.get('published_at'))}",
+                        design.fonte(32, "semi"), design.CINZA)
+    design.pilula(draw, (design.LARGURA // 2, 1000), "Ver na loja  »", design.fonte(48, "forte"),
+                  fundo=design.VERMELHO, folga=48, altura=84)
+    return canvas
+
+
+def cartao_redes():
+    """Último cartão: chama para a página com o canal e as redes sociais."""
+    canvas = Image.new("RGB", (design.LARGURA, design.LARGURA), design.AMARELO)
+    draw = ImageDraw.Draw(canvas)
+    fim = design.logo(canvas, 170, altura=150)
+    y = design.texto_centro(draw, fim + 60, ["Quer as próximas?"], design.fonte(84, "forte"))
+    y = design.texto_centro(draw, y + 30, ["Ofertas conferidas todo dia, grátis,",
+                                           "no canal e nas nossas redes"],
+                            design.fonte(44, "semi"))
+    design.texto_centro(draw, y + 40, ["Telegram · Instagram · Facebook · X · Bluesky"],
+                        design.fonte(38, "forte"), design.CINZA)
+    design.pilula(draw, (design.LARGURA // 2, 960), "Seguir o Tá Barato  »",
+                  design.fonte(48, "forte"), fundo=design.VERMELHO, folga=48, altura=84)
+    return canvas
+
+
+def textos_carrossel(ofertas):
+    """Texto do anúncio e, por cartão, título, descrição e link."""
+    linhas = [
+        "TEXTO PRINCIPAL:",
+        "Os mais caros que saíram no canal esta semana 👇 Arraste pro lado e veja direto na loja.",
+        "",
+        "Preço do dia em que cada oferta saiu no canal; confira o preço atual na loja. "
+        "Contém links de afiliado.",
+        "",
+    ]
+    for i, oferta in enumerate(ofertas, 1):
+        linhas += [f"== Cartão {i} (cartao-{i}.jpg)",
+                   f"Título: {nome_curto(oferta['title'], 5, 32)}",
+                   f"Descrição: {design.preco_texto(oferta['price'])} em {dia(oferta.get('published_at'))}",
+                   f"Link: {link_loja(oferta)}",
+                   f"Produto: {' '.join(str(oferta['title']).split())[:90]}", ""]
+    linhas += [f"== Cartão {len(ofertas) + 1} (cartao-redes.jpg)",
+               "Título: Siga o Tá Barato",
+               "Descrição: Canal e redes com ofertas todo dia",
+               f"Link: {SITE}/comecar", "",
+               f"Parâmetros de URL (Rastreamento): {CAMPANHA_CARROSSEL}", ""]
+    return "\n".join(linhas)
+
+
+def gerar_carrossel(ofertas, saida, baixar, hoje, quantidade=5):
+    """Pasta carrossel/ com um cartão por produto mais caro e o cartão das redes."""
+    escolhidas, fotos = [], []
+    for oferta in escolher(ofertas, quantidade * 2):
+        foto = baixar(oferta.get("image_url"))
+        if foto is not None:
+            escolhidas.append(oferta)
+            fotos.append(foto)
+        if len(escolhidas) == quantidade:
+            break
+    if len(escolhidas) < 3:
+        return None
+    pasta = Path(saida) / hoje / "carrossel"
+    pasta.mkdir(parents=True, exist_ok=True)
+    for i, (oferta, foto) in enumerate(zip(escolhidas, fotos), 1):
+        (pasta / f"cartao-{i}.jpg").write_bytes(design.jpeg(cartao_produto(oferta, foto), LIMITE_BYTES))
+    (pasta / "cartao-redes.jpg").write_bytes(design.jpeg(cartao_redes(), LIMITE_BYTES))
+    (pasta / "textos.txt").write_text(textos_carrossel(escolhidas), encoding="utf-8")
+    return pasta
+
+
 def gerar(ofertas, saida, baixar=None, agora=None):
     """Grava os criativos por tema em saida/AAAA-MM-DD/<tema>/; devolve as pastas."""
     if baixar is None:
@@ -213,6 +308,9 @@ def gerar(ofertas, saida, baixar=None, agora=None):
             (pasta / nome).write_bytes(design.jpeg(imagem, LIMITE_BYTES))
         (pasta / "textos.txt").write_text(textos(tema, escolhidas), encoding="utf-8")
         pastas.append(pasta)
+    carrossel = gerar_carrossel(ofertas, saida, baixar, hoje)
+    if carrossel:
+        pastas.append(carrossel)
     return pastas
 
 

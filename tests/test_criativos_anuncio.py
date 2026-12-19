@@ -21,7 +21,7 @@ class CriativosAnuncioTest(unittest.TestCase):
         foto = Image.new("RGB", (400, 400), "white")
         with tempfile.TemporaryDirectory() as pasta:
             pastas = ca.gerar(ofertas, pasta, baixar=lambda url: foto, agora=AGORA)
-            self.assertEqual(["geral", "eletronicos", "casa"], [p.name for p in pastas])
+            self.assertEqual(["geral", "eletronicos", "casa", "carrossel"], [p.name for p in pastas])
             geral = Path(pasta) / "2026-12-19" / "geral"
             with Image.open(geral / "feed-1080x1080.jpg") as feed, \
                     Image.open(geral / "story-1080x1920.jpg") as story:
@@ -56,6 +56,31 @@ class CriativosAnuncioTest(unittest.TestCase):
                          ca.nome_curto("Celular Samsung Galaxy S26 Ultra 5G, 512GB, 12GB RAM", 6, 40))
         self.assertEqual("18/12", ca.dia(1797616988))
         self.assertEqual("18/12", ca.dia(1797616988000))
+
+    def test_carrossel_um_cartao_por_produto_caro_mais_o_das_redes(self):
+        ofertas = [_oferta(i) for i in range(7)]
+        foto = Image.new("RGB", (400, 400), "white")
+        with tempfile.TemporaryDirectory() as pasta:
+            pastas = ca.gerar(ofertas, pasta, baixar=lambda url: foto, agora=AGORA)
+            carrossel = Path(pasta) / "2026-12-19" / "carrossel"
+            self.assertIn(carrossel, pastas)
+            nomes = sorted(p.name for p in carrossel.iterdir())
+            self.assertEqual(["cartao-1.jpg", "cartao-2.jpg", "cartao-3.jpg", "cartao-4.jpg",
+                              "cartao-5.jpg", "cartao-redes.jpg", "textos.txt"], nomes)
+            with Image.open(carrossel / "cartao-1.jpg") as cartao:
+                self.assertEqual((1080, 1080), cartao.size)
+            texto = (carrossel / "textos.txt").read_text(encoding="utf-8")
+        # O mais caro primeiro, link direto pelo /go do site, e o cartão final nas redes.
+        self.assertIn("Link: https://canaltabarato.com.br/go/o6", texto.split("== Cartão 2")[0])
+        self.assertIn("Link: https://canaltabarato.com.br/comecar", texto)
+        self.assertIn("Contém links de afiliado", texto)
+        self.assertIn("confira o preço atual na loja", texto)
+        self.assertEqual("https://canaltabarato.com.br/go/amazon_B0%2F1", ca.link_loja({"id": "amazon_B0/1"}))
+
+    def test_carrossel_sem_fotos_suficientes_fica_de_fora(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            self.assertIsNone(ca.gerar_carrossel([_oferta(i) for i in range(5)], pasta,
+                                                 lambda url: None, "2026-12-19"))
 
 
 if __name__ == "__main__":
