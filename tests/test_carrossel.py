@@ -86,8 +86,12 @@ class RegrasDoCarrosselTest(unittest.TestCase):
         from PIL import ImageDraw
         draw = ImageDraw.Draw(Image.new("RGB", (8, 8)))
         f = carrossel_card.design.fonte(104, "forte")
-        for largura in range(560, 1000, 37):
-            linhas = carrossel_card.design.quebrar(draw, "PRESENTES ATÉ R$ 100 E KITS ATÉ R$ 50", f, largura)
+        texto = "PRESENTES ATÉ R$ 100 E KITS ATÉ R$ 50"
+        # A fonte do servidor de testes pode ser outra (mais larga): a largura
+        # mínima é a da maior palavra, para nenhuma ser cortada ao meio.
+        menor = int(max(draw.textlength(p, font=f) for p in texto.split())) + 1
+        for largura in range(max(560, menor), max(1000, menor + 400), 37):
+            linhas = carrossel_card.design.quebrar(draw, texto, f, largura)
             self.assertFalse(any(linha.endswith("R$") for linha in linhas), (largura, linhas))
             self.assertEqual("PRESENTES ATÉ R$ 100 E KITS ATÉ R$ 50", " ".join(linhas))
 
