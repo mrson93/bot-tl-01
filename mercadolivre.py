@@ -340,6 +340,37 @@ def _avisar_copia(idade_horas):
         print(f"   ⚠️  Aviso da extensão do Mercado Livre indisponível: {seguranca.redigir_segredos(erro)}")
 
 
+def _lido_em(item, capturada):
+    """Quando a extensão leu o produto (epoch em segundos); sem a hora, a da cópia."""
+    try:
+        lido = float(item.get("seen_at") or 0)
+    except (TypeError, ValueError):
+        lido = 0
+    if lido > 1e11:  # milissegundos
+        lido /= 1000
+    return lido or capturada
+
+
+def _url_do_vendedor(url, item_id):
+    """Na página de catálogo (/p/), fixa o anúncio que a lista mostrou.
+
+    Sem isso, o catálogo abre com o vendedor que estiver ganhando naquela hora,
+    muitas vezes com outro preço. pdp_filters=item_id:MLB... é o parâmetro que o
+    próprio Mercado Livre usa para abrir o catálogo já no anúncio escolhido.
+    """
+    item_id = str(item_id or "").upper()
+    if not url or not re.fullmatch(r"MLB\d+", item_id):
+        return url
+    partes = urlsplit(url)
+    if not re.search(r"/p/MLB\d+", partes.path, re.I):
+        return url
+    parametros = [(c, v) for c, v in parse_qsl(partes.query, keep_blank_values=True)
+                  if c != "pdp_filters"]
+    parametros.append(("pdp_filters", f"item_id:{item_id}"))
+    return urlunsplit((partes.scheme, partes.netloc, partes.path,
+                       urlencode(parametros), partes.fragment))
+
+
 def _ofertas_da_extensao() -> list:
     """Mais vendidos lidos pela extensão do navegador (cópia no site).
 
@@ -362,12 +393,16 @@ def _ofertas_da_extensao() -> list:
         _avisar_copia(idade)
         return []
     _avisar_copia(None)
-    ofertas, descartados = [], 0
+    ofertas, descartados, velhos = [], 0, 0
+    limite = time.time() - config.MERCADOLIVRE_ITEM_MAX_MINUTOS * 60
     for item in itens:
+        if _lido_em(item, capturada) < limite:
+            velhos += 1
+            continue
         try:
             oferta = mercadolivre_api._oferta(
                 item.get("product_id") or item["id"], item.get("title"), item.get("price"),
-                item.get("original_price"), item.get("url"),
+                item.get("original_price"), _url_do_vendedor(item.get("url"), item.get("id")),
                 seguranca.validar_url_https_em_hosts(item.get("image"), ("mlstatic.com",),
                                                      "Imagem do Mercado Livre"),
                 item.get("position"))
@@ -392,7 +427,9 @@ def _ofertas_da_extensao() -> list:
             descartados += 1
     validas = [o for o in ofertas if o["productName"] and o["price"] > 0]
     print(f"   Mercado Livre (extensão): {len(validas)} mais vendido(s) da cópia de "
-          f"{int(idade * 60)} min" + (f", {descartados} descartado(s)" if descartados else "") + ".")
+          f"{int(idade * 60)} min" + (f", {descartados} descartado(s)" if descartados else "")
+          + (f", {velhos} lido(s) há mais de {config.MERCADOLIVRE_ITEM_MAX_MINUTOS} min" if velhos else "")
+          + ".")
     return validas
 
 

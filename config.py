@@ -332,7 +332,11 @@ MERCADOLIVRE_CATEGORIAS = tuple(c.strip().upper() for c in (
 ).split(",") if c.strip())
 # Idade máxima (em horas) da cópia de mais vendidos que a extensão do
 # navegador envia ao site; usada quando a API do Mercado Livre não traz ofertas.
-MERCADOLIVRE_COPIA_MAX_HORAS = max(1, _int("MERCADOLIVRE_COPIA_MAX_HORAS", 24))
+MERCADOLIVRE_COPIA_MAX_HORAS = max(1, _int("MERCADOLIVRE_COPIA_MAX_HORAS", 3))
+# Idade máxima (em minutos) de cada produto da cópia, contada da hora em que a
+# extensão o leu: preço do Mercado Livre muda rápido, e preço velho no post
+# vira reclamação ("o preço não é esse").
+MERCADOLIVRE_ITEM_MAX_MINUTOS = max(10, _int("MERCADOLIVRE_ITEM_MAX_MINUTOS", 90))
 # Quantas categorias da lista acima a API lê por rodada (revezando entre elas).
 MERCADOLIVRE_CATEGORIAS_POR_RODADA = max(1, _int("MERCADOLIVRE_CATEGORIAS_POR_RODADA", 4))
 

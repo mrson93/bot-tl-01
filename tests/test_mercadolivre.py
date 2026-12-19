@@ -213,6 +213,51 @@ class MercadoLivreTest(unittest.TestCase):
             mercadolivre._ofertas_da_extensao()
         avisar.assert_called_once_with(None)
 
+    def test_link_de_catalogo_abre_no_anuncio_que_a_lista_mostrou(self):
+        import time
+        item = {"id": "MLB3392895409", "product_id": "MLB40583845", "title": "Lavadora Kärcher",
+                "price": 263.12, "original_price": 499.9, "image": "https://http2.mlstatic.com/a.webp",
+                "url": "https://www.mercadolivre.com.br/lavadora/p/MLB40583845", "seen_at": time.time() - 300}
+        with patch.object(mercadolivre.site_publisher, "ler_lista_mercadolivre",
+                          return_value=(time.time() - 300, [item])), \
+             patch.object(mercadolivre.monitor, "avisar_copia_mercadolivre"), \
+             patch.object(mercadolivre.mercadolivre_api.config, "MERCADOLIVRE_AFILIADO_PARAMETROS",
+                          "matt_word=canaltabarato&matt_tool=71195511"):
+            oferta, = mercadolivre._ofertas_da_extensao()
+        self.assertEqual("mercadolivre_MLB40583845", oferta["oferta_id"])
+        self.assertEqual("https://www.mercadolivre.com.br/lavadora/p/MLB40583845"
+                         "?pdp_filters=item_id%3AMLB3392895409&matt_word=canaltabarato&matt_tool=71195511",
+                         oferta["productUrl"])
+        # A etiqueta do canal troca só o matt_word; o vendedor fixado fica.
+        link = mercadolivre.gerar_link(oferta["productUrl"], "telegram")
+        self.assertIn("pdp_filters=item_id%3AMLB3392895409", link)
+        self.assertIn("matt_tool=71195511", link)
+
+    def test_anuncio_fora_do_catalogo_e_id_invalido_mantem_o_link(self):
+        anuncio = "https://produto.mercadolivre.com.br/MLB-123-fone-_JM"
+        self.assertEqual(anuncio, mercadolivre._url_do_vendedor(anuncio, "MLB123"))
+        catalogo = "https://www.mercadolivre.com.br/fone/p/MLB1"
+        self.assertEqual(catalogo, mercadolivre._url_do_vendedor(catalogo, "x<script>"))
+        self.assertEqual(catalogo, mercadolivre._url_do_vendedor(catalogo, None))
+        # Não duplica o filtro se a URL já vier com um.
+        self.assertEqual(catalogo + "?pdp_filters=item_id%3AMLB9",
+                         mercadolivre._url_do_vendedor(catalogo + "?pdp_filters=item_id:MLB8", "MLB9"))
+
+    def test_produto_lido_ha_mais_de_90_min_fica_de_fora(self):
+        import time
+        agora = time.time()
+        base = {"title": "Fone", "price": 10, "image": "https://http2.mlstatic.com/a.webp",
+                "url": "https://www.mercadolivre.com.br/fone/p/MLB1"}
+        itens = [dict(base, id="MLB11", product_id="MLB21", seen_at=agora - 100 * 60),
+                 dict(base, id="MLB12", product_id="MLB22", seen_at=(agora - 30 * 60) * 1000),
+                 dict(base, id="MLB13", product_id="MLB23")]  # sem hora: vale a da cópia
+        with patch.object(mercadolivre.site_publisher, "ler_lista_mercadolivre",
+                          return_value=(agora - 20 * 60, itens)), \
+             patch.object(mercadolivre.monitor, "avisar_copia_mercadolivre"), \
+             patch.object(mercadolivre.config, "MERCADOLIVRE_ITEM_MAX_MINUTOS", 90):
+            ofertas = mercadolivre._ofertas_da_extensao()
+        self.assertEqual(["mercadolivre_MLB22", "mercadolivre_MLB23"], [o["oferta_id"] for o in ofertas])
+
 
 if __name__ == "__main__":
     unittest.main()
