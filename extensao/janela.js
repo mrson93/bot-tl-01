@@ -149,15 +149,15 @@ $("limpar-agora").addEventListener("click", async () => {
 // --- Amazon: busca automática -------------------------------------------------------
 chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto"]).then((v) => {
   $("busca-auto").checked = Boolean(v.buscaAuto);
-  $("desconto-auto").value = v.descontoAuto || 30;
-  $("max-auto").value = v.maxAuto || 20;
+  $("desconto-auto").value = v.descontoAuto || 20;
+  $("max-auto").value = v.maxAuto || 40;
   mostrarEstadoBusca(Boolean(v.buscaAuto));
 });
 function salvarBusca() {
   chrome.storage.sync.set({
     buscaAuto: $("busca-auto").checked,
-    descontoAuto: Math.min(90, Math.max(5, Number($("desconto-auto").value) || 30)),
-    maxAuto: Math.min(60, Math.max(1, Number($("max-auto").value) || 20)),
+    descontoAuto: Math.min(90, Math.max(5, Number($("desconto-auto").value) || 20)),
+    maxAuto: Math.min(60, Math.max(1, Number($("max-auto").value) || 40)),
   });
 }
 $("busca-auto").addEventListener("change", salvarBusca);

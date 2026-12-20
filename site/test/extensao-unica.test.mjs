@@ -64,6 +64,15 @@ test('extensão única: agenda o que falta, não mexe no que existe e para a cam
   assert.equal(alarmes.size,5);
 });
 
+test('extensão única: alarme com intervalo antigo é recriado (busca da Amazon de 60 para 20 min)',async()=>{
+  const {alarmes}=chromeFalso();
+  alarmes.set('buscar-ofertas',{periodInMinutes:60});
+  alarmes.set('enviar-lista',{periodInMinutes:30,original:true});
+  await garantirAgendamento(CAMPANHA_ATE-1);
+  assert.deepEqual(alarmes.get('buscar-ofertas'),{delayInMinutes:3,periodInMinutes:20});
+  assert.deepEqual(alarmes.get('enviar-lista'),{periodInMinutes:30,original:true});
+});
+
 test('extensão única: rotinas do Mercado Livre ao mesmo tempo dividem uma aba de segundo plano',async()=>{
   const {abas,removidas}=chromeFalso();
   const espera=ms=>new Promise(r=>setTimeout(r,ms));

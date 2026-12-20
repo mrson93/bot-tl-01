@@ -290,9 +290,14 @@
   // Busca automática: o fundo abre a página Ofertas do Dia numa aba em segundo
   // plano e pede os produtos. Lê o que a página mostra, sem clicar em nada.
   async function lerOfertasDaPagina() {
-    for (let i = 0; i < 4; i++) {
+    // A página carrega mais cartões conforme rola: até 10 vezes, parando
+    // quando a altura para de crescer (chegou ao fim do que ela mostra).
+    let altura = 0;
+    for (let i = 0; i < 10; i++) {
       window.scrollTo(0, document.body.scrollHeight);
       await new Promise((r) => setTimeout(r, 1500));
+      if (i >= 3 && document.body.scrollHeight === altura) break;
+      altura = document.body.scrollHeight;
     }
     window.scrollTo(0, 0);
     const itens = new Map();

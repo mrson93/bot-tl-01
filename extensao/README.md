@@ -13,7 +13,7 @@ janela só.
 | ML · cupons com hora marcada (até 31/12/2026) | a cada 15 min, ou a cada minuto perto do resgate | `/api/ml-campanha` |
 | ML · produtos de catálogo do monitor de preços | de hora em hora | `/api/ml-monitor` |
 | Amazon · lista de ideias "Ofertas" (cópia para o bot) | a cada 30 min | `/api/amazon-list` |
-| Amazon · busca nas Ofertas do Dia (se ligada) | a cada 60 min | `/api/amazon-deals` |
+| Amazon · busca nas Ofertas do Dia (se ligada) | a cada 20 min | `/api/amazon-deals` |
 | Amazon · checkbox "Adicionar às Ofertas" e filtros | nas páginas da Amazon | lista de ideias na Amazon |
 | Amazon · limpeza da lista (máx. 400 produtos) | a cada 3 dias, na 1ª página da Amazon aberta | lista de ideias na Amazon |
 

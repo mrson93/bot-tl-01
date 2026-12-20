@@ -75,3 +75,19 @@ export const PAGINAS_OFERTAS = [
 export function paginaDaVez(rodizio) {
   return PAGINAS_OFERTAS[(Number(rodizio) || 0) % PAGINAS_OFERTAS.length];
 }
+
+// Busca automática: uma categoria a cada 20 min (as 12 em 4 h), a partir de
+// 20% de desconto (o bot ainda exige 15% e confere o histórico) e até 40
+// produtos por leitura.
+export const PADRAO_BUSCA = { descontoAuto: 20, maxAuto: 40 };
+const PADRAO_ANTIGO = { descontoAuto: 30, maxAuto: 20 };
+
+// Quem salvou as opções com os padrões antigos (30% e 20) passa para os
+// novos; valor escolhido à mão, diferente do antigo, fica como está.
+export function migrarOpcoesBusca(salvas = {}) {
+  const novas = {};
+  for (const [chave, antigo] of Object.entries(PADRAO_ANTIGO)) {
+    if (Number(salvas?.[chave]) === antigo) novas[chave] = PADRAO_BUSCA[chave];
+  }
+  return novas;
+}

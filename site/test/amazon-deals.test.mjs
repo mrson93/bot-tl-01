@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {cleanDeal,onRequestGet,onRequestPost} from '../functions/api/amazon-deals.js';
-import {escolherOfertas,precoBR,limparTitulo} from '../../extensao/amazon/escolha.js';
+import {escolherOfertas,precoBR,limparTitulo,migrarOpcoesBusca,PADRAO_BUSCA} from '../../extensao/amazon/escolha.js';
 
 const FOTO='https://m.media-amazon.com/images/I/71abc.jpg';
 const lido=(asin,extra={})=>({asin,title:'Fritadeira Air Fryer Mondial 4L 1500W',price_text:'R$ 196,00',
@@ -65,4 +65,13 @@ test('extensão: título de cartão sem descrição na foto perde selo, prazo e 
   assert.equal(limparTitulo('Fritadeira Air Fryer Mondial 4L 1500W'),'Fritadeira Air Fryer Mondial 4L 1500W');
   const [livro]=escolherOfertas([lido('B000000009',{title:'O cortiço48% offOfertas 12.12R$ 36,33R$3633De:R$ 69,90'})]);
   assert.equal(livro.title,'O cortiço');
+});
+
+test('busca automática da Amazon: padrões novos (20% e 40) e migração só dos padrões antigos',()=>{
+  assert.deepEqual(PADRAO_BUSCA,{descontoAuto:20,maxAuto:40});
+  assert.deepEqual(migrarOpcoesBusca({descontoAuto:30,maxAuto:20}),{descontoAuto:20,maxAuto:40});
+  assert.deepEqual(migrarOpcoesBusca({descontoAuto:25,maxAuto:20}),{maxAuto:40});
+  assert.deepEqual(migrarOpcoesBusca({descontoAuto:40,maxAuto:10}),{});
+  assert.deepEqual(migrarOpcoesBusca({}),{});
+  assert.deepEqual(migrarOpcoesBusca(undefined),{});
 });

@@ -10,11 +10,14 @@ export const ALARMES = Object.assign({}, ...LOJAS.map((loja) => loja.ALARMES));
 export const ROTINAS = Object.assign({}, ...LOJAS.map((loja) => loja.ROTINAS));
 
 // Cria o alarme que falta (o Chrome às vezes perde algum). Os que já
-// existem ficam como estão, para não empurrar o horário a cada acordar.
+// existem ficam como estão, para não empurrar o horário a cada acordar; só é
+// recriado o que ficou com um intervalo antigo (ex.: busca de 60 para 20 min).
 export async function garantirAgendamento(agora = Date.now()) {
   for (const [nome, { periodo, atraso, ate }] of Object.entries(ALARMES)) {
     if (ate && agora >= ate) continue;
-    if (!(await chrome.alarms.get(nome))) {
+    const atual = await chrome.alarms.get(nome);
+    const intervaloAntigo = Number.isFinite(atual?.periodInMinutes) && atual.periodInMinutes !== periodo;
+    if (!atual || intervaloAntigo) {
       chrome.alarms.create(nome, { delayInMinutes: atraso, periodInMinutes: periodo });
     }
   }

@@ -2,7 +2,7 @@
 // Dia, lidas deste navegador (IP de casa, que a Amazon não recusa como faz
 // com o GitHub). O checkbox "Adicionar às Ofertas" e a limpeza da lista
 // rodam nas próprias páginas da Amazon (listagem.js e limpeza.js).
-import { escolherOfertas, paginaDaVez } from "./escolha.js";
+import { PADRAO_BUSCA, escolherOfertas, migrarOpcoesBusca, paginaDaVez } from "./escolha.js";
 import {
   comLimite, comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar, registrar, tokenDoSite,
 } from "../comum.js";
@@ -18,7 +18,7 @@ const MAIS_PAGINAS = /name="shouldListLoadMoreFlag" value="(\w+)"/;
 
 export const ALARMES = {
   "enviar-lista": { periodo: 30, atraso: 1 },
-  "buscar-ofertas": { periodo: 60, atraso: 3 },
+  "buscar-ofertas": { periodo: 20, atraso: 3 },
 };
 // O bot aceita a cópia da lista até 90 min: passou de 40 sem envio, manda já.
 export const LISTA_ATRASO_MINUTOS = 40;
@@ -112,7 +112,7 @@ export async function enviarListaSeAtrasada() {
   if (vitrine && deveEnviarAtrasado(listaAmazonOkEm, Date.now(), listaAmazonDesde, LISTA_ATRASO_MINUTOS)) await enviarLista();
 }
 
-// --- Busca automática nas Ofertas do Dia, a cada 60 min (se ligada) --------
+// --- Busca automática nas Ofertas do Dia, a cada 20 min (se ligada) --------
 async function lerNaAba(abaId) {
   for (let tentativa = 0; tentativa < 4; tentativa++) {
     try {
@@ -125,8 +125,10 @@ async function lerNaAba(abaId) {
 }
 
 export async function buscarOfertas(forcar = false) {
-  const opcoes = { buscaAuto: false, descontoAuto: 30, maxAuto: 20,
-    ...(await chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto"])) };
+  const salvas = await chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto"]);
+  const migradas = migrarOpcoesBusca(salvas);
+  if (Object.keys(migradas).length) await chrome.storage.sync.set(migradas);
+  const opcoes = { buscaAuto: false, ...PADRAO_BUSCA, ...salvas, ...migradas };
   if (!opcoes.buscaAuto && !forcar) return null;
   return comTrava("buscaAmazonDesde", async () => {
     let resultado;
@@ -141,11 +143,11 @@ export async function buscarOfertas(forcar = false) {
       const lidas = await lerNaAba(aba.id);
       if (!lidas.length) throw new Error("A página de ofertas veio sem produtos.");
       const ofertas = escolherOfertas(lidas, {
-        descontoMin: Number(opcoes.descontoAuto) || 30,
+        descontoMin: Number(opcoes.descontoAuto) || PADRAO_BUSCA.descontoAuto,
         // Os cartões da Ofertas do Dia não mostram "compras no mês": esse
         // filtro descartaria tudo, então a busca usa só o desconto.
         vendasMin: 0,
-        max: Number(opcoes.maxAuto) || 20,
+        max: Number(opcoes.maxAuto) || PADRAO_BUSCA.maxAuto,
       });
       await enviarAoSite("/api/amazon-deals", { deals: ofertas }, token);
       resultado = { ok: true, lidas: lidas.length, enviadas: ofertas.length };

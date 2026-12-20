@@ -86,12 +86,12 @@
   <button id="limpar-agora">Limpar na próxima página da Amazon</button>
 
   <h3>Busca automática nas Ofertas do Dia</h3>
-  <small>A cada 60 minutos abre uma página das Ofertas do Dia em segundo plano, lê os produtos e envia ao bot os que passam no desconto mínimo. A sua lista continua com prioridade.</small>
+  <small>A cada 20 minutos abre uma página das Ofertas do Dia em segundo plano, lê os produtos e envia ao bot os que passam no desconto mínimo. A sua lista continua com prioridade.</small>
   <label class="opcao"><input type="checkbox" id="busca-auto"> Buscar ofertas sozinha</label>
   <label for="desconto-auto">Desconto mínimo (%)</label>
-  <input id="desconto-auto" type="number" min="5" max="90" step="5" placeholder="30">
+  <input id="desconto-auto" type="number" min="5" max="90" step="5" placeholder="20">
   <label for="max-auto">Máximo de produtos por busca</label>
-  <input id="max-auto" type="number" min="1" max="60" placeholder="20">
+  <input id="max-auto" type="number" min="1" max="60" placeholder="40">
   <script type="module" src="janela.js"></script>
 </body>
 </html>
