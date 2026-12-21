@@ -4,7 +4,7 @@ import {juntarItens,JANELA_SEGUNDOS} from '../functions/api/ml-list.js';
 import {juntarOfertas} from '../functions/api/amazon-deals.js';
 import {lerPagina} from '../../extensao/mercadolivre/leitura.js';
 import {paginasDeOfertas} from '../../extensao/mercadolivre/rotinas.js';
-import {paginaDaVez,PAGINAS_OFERTAS} from '../../extensao/amazon/escolha.js';
+import {paginaDaVez,PAGINAS_OFERTAS,nomeDaPagina} from '../../extensao/amazon/escolha.js';
 import {CATEGORIAS_PADRAO} from '../../extensao/mercadolivre/rotinas.js';
 import {readFileSync} from 'node:fs';
 
@@ -63,4 +63,11 @@ test('mix de categorias: Amazon lê moda e não informática; a extensão do ML 
   const config=readFileSync(new URL('../../config.py',import.meta.url),'utf8');
   const padrao=config.match(/or "(MLB[^"]+)"/)[1].split(',');
   assert.deepEqual(CATEGORIAS_PADRAO,padrao);
+});
+
+test('Amazon: nome curto da página para dizer qual veio vazia',()=>{
+  assert.equal(nomeDaPagina('https://www.amazon.com.br/deals'),'geral');
+  assert.equal(nomeDaPagina('https://www.amazon.com.br/deals?bubble-id=deals-collection-fashion'),'fashion');
+  assert.equal(nomeDaPagina('https://www.amazon.com.br/deals?bubble-id=deals-collection-health-and-personal-care'),'health-and-personal-care');
+  assert.equal(new Set(PAGINAS_OFERTAS.map(nomeDaPagina)).size,PAGINAS_OFERTAS.length);
 });

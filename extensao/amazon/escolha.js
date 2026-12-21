@@ -72,6 +72,13 @@ export const PAGINAS_OFERTAS = [
   "https://www.amazon.com.br/deals?bubble-id=deals-collection-grocery",
 ];
 
+// Nome curto da página para mensagens ("moda", "geral"), para saber qual
+// página veio vazia ou não carregou.
+export function nomeDaPagina(url) {
+  const bolha = /deals-collection-([a-z-]+)/.exec(String(url || ""));
+  return bolha ? bolha[1] : "geral";
+}
+
 export function paginaDaVez(rodizio) {
   return PAGINAS_OFERTAS[(Number(rodizio) || 0) % PAGINAS_OFERTAS.length];
 }

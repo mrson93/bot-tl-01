@@ -2,7 +2,7 @@
 // Dia, lidas deste navegador (IP de casa, que a Amazon não recusa como faz
 // com o GitHub). O checkbox "Adicionar às Ofertas" e a limpeza da lista
 // rodam nas próprias páginas da Amazon (listagem.js e limpeza.js).
-import { PADRAO_BUSCA, escolherOfertas, migrarOpcoesBusca, paginaDaVez } from "./escolha.js";
+import { PADRAO_BUSCA, escolherOfertas, migrarOpcoesBusca, nomeDaPagina, paginaDaVez } from "./escolha.js";
 import {
   comLimite, comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar, registrar, tokenDoSite,
 } from "../comum.js";
@@ -133,11 +133,14 @@ export async function buscarOfertas(forcar = false) {
   return comTrava("buscaAmazonDesde", async () => {
     let resultado;
     let aba;
+    let pagina = "";
     try {
       const token = await tokenDoSite();
       const { rodizioOfertas = 0 } = await chrome.storage.local.get("rodizioOfertas");
       await chrome.storage.local.set({ rodizioOfertas: rodizioOfertas + 1 });
-      aba = await chrome.tabs.create({ url: paginaDaVez(rodizioOfertas), active: false });
+      const url = paginaDaVez(rodizioOfertas);
+      pagina = nomeDaPagina(url);
+      aba = await chrome.tabs.create({ url, active: false });
       await esperarCarregar(aba.id, 45000, "A página de ofertas não carregou.");
       await esperar(4000);
       const lidas = await lerNaAba(aba.id);
@@ -150,9 +153,11 @@ export async function buscarOfertas(forcar = false) {
         max: Number(opcoes.maxAuto) || PADRAO_BUSCA.maxAuto,
       });
       await enviarAoSite("/api/amazon-deals", { deals: ofertas }, token);
-      resultado = { ok: true, lidas: lidas.length, enviadas: ofertas.length };
+      resultado = { ok: true, pagina, lidas: lidas.length, enviadas: ofertas.length };
     } catch (erro) {
-      resultado = { ok: false, erro: String(erro?.message || erro) };
+      // O nome da página vai junto ("(página: moda)") para saber se é sempre a mesma.
+      const motivo = String(erro?.message || erro);
+      resultado = { ok: false, pagina, erro: pagina ? `${motivo} (página: ${pagina})` : motivo };
     } finally {
       if (aba?.id) chrome.tabs.remove(aba.id).catch(() => {});
     }
