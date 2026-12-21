@@ -5,6 +5,8 @@ import {juntarOfertas} from '../functions/api/amazon-deals.js';
 import {lerPagina} from '../../extensao/mercadolivre/leitura.js';
 import {paginasDeOfertas} from '../../extensao/mercadolivre/rotinas.js';
 import {paginaDaVez,PAGINAS_OFERTAS} from '../../extensao/amazon/escolha.js';
+import {CATEGORIAS_PADRAO} from '../../extensao/mercadolivre/rotinas.js';
+import {readFileSync} from 'node:fs';
 
 test('ML: junta as categorias das últimas 3 h; o produto relido fica com o preço novo', () => {
   const now=1_800_000_000;
@@ -52,4 +54,13 @@ test('lista da Amazon: leitura cortada (503) não troca uma cópia recente bem m
   assert.equal(manterCopia({paginas:13,em:now-3*3600},3,now),false); // cópia velha: troca
   assert.equal(manterCopia(null,3,now),false);
   assert.equal(manterCopia({paginas:2,em:now-60},1,now),false);     // lista pequena: troca
+});
+
+test('mix de categorias: Amazon lê moda e não informática; a extensão do ML usa as mesmas categorias do bot',()=>{
+  assert.ok(PAGINAS_OFERTAS.some(u=>u.endsWith('deals-collection-fashion')));
+  assert.ok(!PAGINAS_OFERTAS.some(u=>u.endsWith('deals-collection-computers')));
+  assert.equal(PAGINAS_OFERTAS.length,12);
+  const config=readFileSync(new URL('../../config.py',import.meta.url),'utf8');
+  const padrao=config.match(/or "(MLB[^"]+)"/)[1].split(',');
+  assert.deepEqual(CATEGORIAS_PADRAO,padrao);
 });

@@ -24,8 +24,9 @@ export function paginasDeOfertas(rodizio) {
   return [OFERTAS, `${OFERTAS}?page=${2 + (Number(rodizio) || 0) % (PAGINAS_OFERTAS - 1)}`];
 }
 // Mesmas categorias que o bot usa (config.MERCADOLIVRE_CATEGORIAS).
-export const CATEGORIAS_PADRAO = ["MLB1574", "MLB5726", "MLB1000", "MLB1648", "MLB1051", "MLB1246",
-  "MLB1276", "MLB263532", "MLB1144", "MLB1132", "MLB1071", "MLB1430"];
+// Informática e Games deram lugar a Saúde (suplementos) e Joias e Relógios.
+export const CATEGORIAS_PADRAO = ["MLB1574", "MLB5726", "MLB1000", "MLB264586", "MLB1051", "MLB1246",
+  "MLB1276", "MLB263532", "MLB3937", "MLB1132", "MLB1071", "MLB1430"];
 export const CAMPANHA_ATE = Date.parse("2026-12-31T03:00:00Z");
 const POR_RODADA = 4;
 const PAUSA_MS = 4000;

@@ -1086,7 +1086,7 @@ class MainTest(unittest.TestCase):
             sorteio.assert_called_once_with(30, 30)
 
     def test_pontuacao_usa_historico_com_bonus_limitado(self):
-        oferta = {"fonte": "Shopee", "oferta_id": "x", "categoria": "moda",
+        oferta = {"fonte": "Shopee", "oferta_id": "x", "categoria": "ferramentas",
                   "priceDiscountRate": 50, "comissao": 0.1}
         with patch.object(main.store, "multiplicador_desempenho", return_value=1.2), \
              patch.object(main.config, "peso_loja", return_value=1):
@@ -1096,15 +1096,15 @@ class MainTest(unittest.TestCase):
         base = {"fonte": "Shopee", "oferta_id": "x", "priceDiscountRate": 50, "comissao": 0}
         with patch.object(main.store, "multiplicador_desempenho", return_value=1), \
              patch.object(main.config, "peso_loja", return_value=1):
-            moda_cara = main.pontuacao(dict(base, categoria="moda", price=1500))
-            moda_media = main.pontuacao(dict(base, categoria="moda", price=80))
+            ferramenta_cara = main.pontuacao(dict(base, categoria="ferramentas", price=1500))
+            ferramenta_media = main.pontuacao(dict(base, categoria="ferramentas", price=80))
             whey_medio = main.pontuacao(dict(base, categoria="esporte", price=80))
-        self.assertEqual(6, moda_media - moda_cara)
-        self.assertEqual(10, whey_medio - moda_media)
+        self.assertEqual(6, ferramenta_media - ferramenta_cara)
+        self.assertEqual(10, whey_medio - ferramenta_media)
 
     def test_nota_alta_e_faixa_que_mais_clica_ganham_pontos(self):
         base = {"fonte": "Amazon", "oferta_id": "x", "priceDiscountRate": 40, "comissao": 0,
-                "categoria": "moda", "price": 1500}
+                "categoria": "ferramentas", "price": 1500}
         with patch.object(main.store, "multiplicador_desempenho", return_value=1), \
              patch.object(main.config, "peso_loja", return_value=1):
             sem_nota = main.pontuacao(base)
@@ -1117,7 +1117,7 @@ class MainTest(unittest.TestCase):
         self.assertAlmostEqual(3.2 - 8, n44 - sem_nota)
 
     def test_pontuacao_respeita_preferencia_moderada_da_loja(self):
-        oferta = {"fonte": "Shopee", "oferta_id": "x", "categoria": "moda",
+        oferta = {"fonte": "Shopee", "oferta_id": "x", "categoria": "ferramentas",
                   "priceDiscountRate": 50, "comissao": 0}
         with patch.object(main.store, "multiplicador_desempenho", return_value=1), \
              patch.object(main.config, "peso_loja", return_value=1.2):

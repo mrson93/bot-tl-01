@@ -1682,6 +1682,9 @@ def pontuacao(oferta: dict) -> float:
     minimo, maximo = config.FAIXA_PRECO_CLIQUE
     if minimo <= preco <= maximo:
         nota += config.FAIXA_PRECO_CLIQUE_BONUS
+    if (categoria == "eletronicos" and preco >= config.ELETRONICO_CARO_A_PARTIR
+            and desconto < config.ELETRONICO_CARO_DESCONTO_LIVRE):
+        nota -= config.ELETRONICO_CARO_PENALIDADE
     # Cupons retornados oficialmente pelas plataformas são escassos e podem
     # acabar antes da próxima rodada; entram no topo sem ignorar filtros.
     if str(oferta.get("cupom") or "").strip():

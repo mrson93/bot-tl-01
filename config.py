@@ -328,7 +328,7 @@ MERCADOLIVRE_REFRESH_TOKEN = _get("MERCADOLIVRE_REFRESH_TOKEN")
 MERCADOLIVRE_AFILIADO_PARAMETROS = _get("MERCADOLIVRE_AFILIADO_PARAMETROS")
 MERCADOLIVRE_CATEGORIAS = tuple(c.strip().upper() for c in (
     _get("MERCADOLIVRE_CATEGORIAS")
-    or "MLB1574,MLB5726,MLB1000,MLB1648,MLB1051,MLB1246,MLB1276,MLB263532,MLB1144,MLB1132,MLB1071,MLB1430"
+    or "MLB1574,MLB5726,MLB1000,MLB264586,MLB1051,MLB1246,MLB1276,MLB263532,MLB3937,MLB1132,MLB1071,MLB1430"
 ).split(",") if c.strip())
 # Idade máxima (em horas) da cópia de mais vendidos que a extensão do
 # navegador envia ao site; usada quando a API do Mercado Livre não traz ofertas.
@@ -429,11 +429,18 @@ RELATORIO_ALERTA_MIN_POSTS = _int("RELATORIO_ALERTA_MIN_POSTS", 10)
 # Pontos extras na seleção para lojas que se identificam como oficiais.
 LOJA_OFICIAL_BONUS = _float("LOJA_OFICIAL_BONUS", 10)
 # O que já vendeu (01/08 a 05/11/2026): suplementos, casa, cozinha e pet, de
-# R$ 30 a R$ 120. Essas ofertas ganham um empurrão, sem passar à frente de uma
-# promoção muito melhor de outro tipo.
+# R$ 30 a R$ 120. Beleza e moda entraram em 20/12/2026: são quase metade dos
+# produtos do canal de referência (Xet) e só 14% dos nossos. Essas ofertas
+# ganham um empurrão, sem passar à frente de uma promoção muito melhor.
 CATEGORIAS_QUE_VENDEM = tuple(c.strip() for c in (
-    _get("CATEGORIAS_QUE_VENDEM") or "esporte,cozinha,casa,pet,hidratacao").split(",") if c.strip())
+    _get("CATEGORIAS_QUE_VENDEM")
+    or "esporte,cozinha,casa,pet,hidratacao,beleza,moda").split(",") if c.strip())
 CATEGORIA_QUE_VENDE_BONUS = _float("CATEGORIA_QUE_VENDE_BONUS", 10)
+# Eletrônico caro com desconto morno ocupava 27% dos posts e tinha pouco
+# clique. Ele perde alguns pontos; com desconto grande de verdade, não perde.
+ELETRONICO_CARO_A_PARTIR = _float("ELETRONICO_CARO_A_PARTIR", 1500)
+ELETRONICO_CARO_DESCONTO_LIVRE = _float("ELETRONICO_CARO_DESCONTO_LIVRE", 40)
+ELETRONICO_CARO_PENALIDADE = _float("ELETRONICO_CARO_PENALIDADE", 10)
 FAIXA_PRECO_QUE_VENDE = (_float("FAIXA_PRECO_QUE_VENDE_MIN", 30), _float("FAIXA_PRECO_QUE_VENDE_MAX", 120))
 FAIXA_PRECO_QUE_VENDE_BONUS = _float("FAIXA_PRECO_QUE_VENDE_BONUS", 6)
 # Cliques reais (30 dias até 14/12/2026): R$ 200-500 teve a maior taxa de
