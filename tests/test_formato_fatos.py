@@ -47,6 +47,26 @@ class FormatoFatosTest(unittest.TestCase):
             self.assertEqual("🖤 Oferta Black Friday da Amazon", fmt.chamada_inicial(bf))
             self.assertTrue(fmt.linha_historico(bf))
 
+    def test_sem_fato_usa_a_chamada_do_tipo_de_produto(self):
+        def chamada(titulo, **extra):
+            return fmt.chamada_inicial({"oferta_id": "x1", "productName": titulo, "price": 120, **extra})
+        with ligado():
+            self.assertIn("PERFUME", chamada("Perfume Natura Essencial Masculino 100ml"))
+            self.assertIn(chamada("Creatina Monohidratada 300g"),
+                          ("PRA QUEM LEVA O TREINO A SÉRIO", "O POTE TÁ ACABANDO?"))
+            # Mesmo produto, mesma frase em toda rede e tentativa.
+            self.assertEqual(chamada("Tênis Olympikus Corre 4"), chamada("Tênis Olympikus Corre 4"))
+            # Fato da oferta vem antes.
+            self.assertEqual("🔥 60% DE DESCONTO",
+                             chamada("Perfume Natura Essencial 100ml", precoOriginal=300))
+            # Acessório e jogo de tênis de mesa não herdam a chamada do produto.
+            self.assertNotIn("PERFUME", chamada("Porta Perfume Acrílico Organizador"))
+            self.assertNotIn("TÊNIS", chamada("Tênis de Mesa Kit Raquetes"))
+            # Tipo desconhecido fica sem chamada, mesmo com categoria pronta.
+            self.assertEqual("", chamada("Zyxw Qwerty 3000", categoria="beleza"))
+        with ligado("off"):
+            self.assertEqual("", chamada("Perfume Natura Essencial Masculino 100ml"))
+
     def test_preco_por_unidade_so_quando_o_titulo_diz_quantas(self):
         casos = {
             "Pack com 12 Unidades Pepsi Zero Black 350ml": 12,

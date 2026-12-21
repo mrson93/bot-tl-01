@@ -112,7 +112,8 @@ def chamada_inicial(oferta: dict) -> str:
     if selo:
         return selo
     if experimentos.usa_formato_fatos(oferta):
-        return chamada_fato(oferta)
+        # Fato da oferta primeiro; sem ele, a chamada curta do tipo de produto.
+        return chamada_fato(oferta) or desempenho.chamada_curta(oferta)
     return (desempenho.chamada_humana(oferta)
             if config.CHAMADAS_HUMANAS_ATIVAS
             and experimentos.usa_chamada_humana(oferta) else "")

@@ -440,6 +440,52 @@ def chamada_humana(oferta: dict) -> str:
     return frases[indice % len(frases)]
 
 
+# Chamadas curtas em maiúsculas. As de produto só valem quando o título começa
+# por ele ("Perfume ..."), para um acessório não herdar a chamada do produto.
+# Nenhuma afirma preço, estoque ou qualidade: só dizem para quem é.
+_CHAMADAS_PRODUTO = (
+    (("perfume", "deo parfum", "eau de parfum"), ("BORA TROCAR DE PERFUME?", "PERFUME PRA USAR OU PRESENTEAR")),
+    (("tenis",), ("TÊNIS PRA RENOVAR O PAR", "TEM ESPAÇO PRA MAIS UM TÊNIS AÍ?")),
+    (("creatina", "whey"), ("PRA QUEM LEVA O TREINO A SÉRIO", "O POTE TÁ ACABANDO?")),
+    (("air fryer", "fritadeira air fryer", "fritadeira sem oleo", "fritadeira eletrica sem oleo"), ("PRA FACILITAR O JANTAR DE HOJE", "QUEM AÍ QUER UMA AIR FRYER?")),
+    (("ventilador",), ("PRA ENCARAR O CALOR", "TÁ QUENTE AÍ?")),
+    (("garrafa termica", "garrafa de agua"), ("ÁGUA SEMPRE POR PERTO", "PRA LEVAR NA MOCHILA")),
+)
+_CHAMADAS_CURTAS = {
+    "livros": ("PRA SUA PRÓXIMA LEITURA", "TEM LUGAR NA ESTANTE?"),
+    "hidratacao": ("ÁGUA SEMPRE POR PERTO", "PRA NÃO ESQUECER DE BEBER ÁGUA"),
+    "cozinha": ("PRA QUEM VIVE NA COZINHA", "TÁ FALTANDO ISSO NA SUA COZINHA?"),
+    "ferramentas": ("PRA QUEM RESOLVE EM CASA", "PRA DEIXAR NA CAIXA DE FERRAMENTAS"),
+    "casa": ("PRA DAR UM TRATO NA CASA", "SUA CASA TÁ PRECISANDO?"),
+    "eletronicos": ("PRA QUEM CURTE TECNOLOGIA", "TAVA DE OLHO EM UM DESSES?"),
+    "beleza": ("HORA DE SE CUIDAR", "PRA CAPRICHAR NO CUIDADO"),
+    "pet": ("SEU PET VAI APROVAR?", "PRA QUEM TEM PET EM CASA"),
+    "infantil": ("PRA QUEM TEM CRIANÇA EM CASA", "OLHA ESSA PRA CRIANÇADA"),
+    "automotivo": ("PRA QUEM CUIDA DO CARRO", "SEU CARRO TÁ PRECISANDO?"),
+    "esporte": ("PRA SAIR DO SOFÁ", "BORA TREINAR?"),
+    "moda": ("PRA RENOVAR O GUARDA-ROUPA", "COMBINA COM VOCÊ?"),
+    "mercado": ("PRA ABASTECER A DESPENSA", "BORA FAZER A COMPRINHA?"),
+}
+
+
+def chamada_curta(oferta: dict) -> str:
+    """Abertura em maiúsculas pelo tipo de produto; vazia se ele for incerto."""
+    titulo = str(oferta.get("productName") or oferta.get("titulo") or "")
+    normalizado = _normalizar(titulo)
+    frases = next((opcoes for termos, opcoes in _CHAMADAS_PRODUTO
+                   if any(re.match(rf"{re.escape(t)}\b", normalizado) for t in termos)), ())
+    if normalizado.startswith("tenis de mesa"):
+        frases = ()
+    if not frases:
+        # Só o título: a categoria que vem pronta na oferta pode ser um palpite.
+        categoria, confianca = classificar_produto(titulo)
+        frases = _CHAMADAS_CURTAS.get(categoria, ()) if confianca >= 0.60 else ()
+    if not frases:
+        return ""
+    chave = str(oferta.get("oferta_id") or titulo)
+    return frases[sum((i + 1) * ord(c) for i, c in enumerate(chave)) % len(frases)]
+
+
 def tokens_produto(produto) -> set:
     """Palavras úteis para detectar títulos que anunciam essencialmente o mesmo item."""
     if isinstance(produto, dict):
