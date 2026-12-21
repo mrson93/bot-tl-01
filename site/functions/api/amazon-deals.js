@@ -22,6 +22,12 @@ function foto(valor){
   }catch{return null;}
 }
 
+// Página das Ofertas do Dia de onde veio ("beauty", "geral"); vazio se inválida.
+export function nomePagina(valor){
+  const nome=String(valor||'');
+  return /^[a-z-]{1,40}$/.test(nome)?nome:'';
+}
+
 export function cleanDeal(raw){
   const deal={
     asin:String(raw?.asin||''),
@@ -37,6 +43,8 @@ export function cleanDeal(raw){
   // Só oferta de verdade: preço "de" da própria Amazon maior que o preço.
   if(!ASIN.test(deal.asin)||deal.title.length<3||!deal.price||!deal.image) return null;
   if(!deal.original_price||deal.original_price<=deal.price) return null;
+  const pagina=nomePagina(raw?.pagina);
+  if(pagina) deal.pagina=pagina;
   return deal;
 }
 
@@ -56,6 +64,20 @@ export function juntarOfertas(novas,antigas,now){
 
 async function ensureTable(env){
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS amazon_deals(id INTEGER PRIMARY KEY CHECK(id=1),deals TEXT NOT NULL,captured_at INTEGER NOT NULL)').run();
+}
+
+// Última leitura de cada página: quantos produtos ela mostrou e quantos
+// passaram no desconto. Serve para achar página que não rende; se falhar, a
+// cópia das ofertas já foi salva e segue valendo.
+async function registrarLeitura(env,leitura,enviadas,now){
+  const pagina=nomePagina(leitura?.pagina);
+  const lidas=Number(leitura?.lidas);
+  if(!pagina||!Number.isInteger(lidas)||lidas<0||lidas>10_000) return;
+  try{
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS amazon_leituras(pagina TEXT PRIMARY KEY,lidas INTEGER NOT NULL,enviadas INTEGER NOT NULL,lida_em INTEGER NOT NULL)').run();
+    await env.DB.prepare('INSERT INTO amazon_leituras(pagina,lidas,enviadas,lida_em) VALUES(?,?,?,?) ON CONFLICT(pagina) DO UPDATE SET lidas=excluded.lidas,enviadas=excluded.enviadas,lida_em=excluded.lida_em')
+      .bind(pagina,lidas,enviadas,now).run();
+  }catch{/* diagnóstico não pode derrubar o envio */}
 }
 
 // Só a extensão grava, com o mesmo token da cópia da lista.
@@ -78,6 +100,7 @@ export async function onRequestPost({request,env}){
   const juntas=juntarOfertas(deals,anterior?JSON.parse(anterior.deals||'[]'):[],now);
   await env.DB.prepare('INSERT INTO amazon_deals(id,deals,captured_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET deals=excluded.deals,captured_at=excluded.captured_at')
     .bind(JSON.stringify(juntas),now).run();
+  await registrarLeitura(env,body?.leitura,deals.length,now);
   return json({ok:true,deals:deals.length,captured_at:now},201);
 }
 

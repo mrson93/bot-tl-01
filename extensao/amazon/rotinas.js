@@ -152,7 +152,10 @@ export async function buscarOfertas(forcar = false) {
         vendasMin: 0,
         max: Number(opcoes.maxAuto) || PADRAO_BUSCA.maxAuto,
       });
-      await enviarAoSite("/api/amazon-deals", { deals: ofertas }, token);
+      // A página de origem e o total lido mostram, no site, quais páginas rendem.
+      await enviarAoSite("/api/amazon-deals", {
+        deals: ofertas.map((o) => ({ ...o, pagina })), leitura: { pagina, lidas: lidas.length },
+      }, token);
       resultado = { ok: true, pagina, lidas: lidas.length, enviadas: ofertas.length };
     } catch (erro) {
       // O nome da página vai junto ("(página: moda)") para saber se é sempre a mesma.

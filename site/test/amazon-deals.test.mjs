@@ -75,3 +75,25 @@ test('busca automática da Amazon: padrões novos (20% e 40) e migração só do
   assert.deepEqual(migrarOpcoesBusca({}),{});
   assert.deepEqual(migrarOpcoesBusca(undefined),{});
 });
+
+test('Amazon: guarda a página de origem e quanto cada página rendeu; falha do diagnóstico não perde as ofertas',async()=>{
+  const env={AMAZON_LIST_TOKEN:'t'.repeat(32),PUBLISH_TOKEN:'p'.repeat(32)};
+  const base={asin:'B0ABCDEFGH',title:'Perfume 100 ml',price:90,original_price:150,image:'https://m.media-amazon.com/images/I/x.jpg'};
+  assert.equal(cleanDeal({...base,pagina:'beauty'}).pagina,'beauty');
+  assert.ok(!('pagina' in cleanDeal({...base,pagina:'<script>'})));
+  assert.ok(!('pagina' in cleanDeal(base)));
+  const enviar=async(leitura,quebrar=false)=>{
+    const gravacoes=[];
+    const DB={prepare(sql){return {args:[],bind(...a){this.args=a;return this;},async first(){return null;},
+      async run(){if(quebrar&&sql.includes('amazon_leituras')) throw new Error('D1');if(sql.startsWith('INSERT')) gravacoes.push([sql.split('(')[0],this.args]);return {};}};}};
+    const resposta=await onRequestPost({request:req('POST','t'.repeat(32),{deals:[{...base,pagina:'beauty'}],leitura}),env:{...env,DB}});
+    assert.equal(resposta.status,201);
+    return gravacoes;
+  };
+  const [ofertas,leitura]=await enviar({pagina:'beauty',lidas:44});
+  assert.equal(JSON.parse(ofertas[1][0])[0].pagina,'beauty');
+  assert.deepEqual(leitura[1].slice(0,3),['beauty',44,1]);
+  assert.equal((await enviar({pagina:'beauty',lidas:'x'})).length,1);
+  assert.equal((await enviar(undefined)).length,1);
+  assert.equal((await enviar({pagina:'beauty',lidas:44},true)).length,1);
+});

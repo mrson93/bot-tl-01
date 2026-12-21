@@ -287,29 +287,20 @@
     filtrarOfertas();
   }
 
-  // Busca automática: o fundo abre a página Ofertas do Dia numa aba em segundo
-  // plano e pede os produtos. Lê o que a página mostra, sem clicar em nada.
-  async function lerOfertasDaPagina() {
-    // A página carrega mais cartões conforme rola: até 10 vezes, parando
-    // quando a altura para de crescer (chegou ao fim do que ela mostra).
-    let altura = 0;
-    for (let i = 0; i < 10; i++) {
-      window.scrollTo(0, document.body.scrollHeight);
-      await new Promise((r) => setTimeout(r, 1500));
-      if (i >= 3 && document.body.scrollHeight === altura) break;
-      altura = document.body.scrollHeight;
-    }
-    window.scrollTo(0, 0);
-    const itens = new Map();
+  // Lê os cartões que estão na página agora e junta aos já lidos. Cartão visto
+  // antes de o preço carregar é lido de novo na passada seguinte.
+  function juntarCartoes(itens) {
     for (const link of document.querySelectorAll("a[href*='/dp/'], a[href*='/gp/product/']")) {
       const asin = asinDoLink(link.getAttribute("href"));
-      if (!asin || itens.has(asin) || link.closest(MENU_DO_TOPO)) continue;
+      const lido = itens.get(asin);
+      if (!asin || (lido?.price_text && lido.original_text && lido.image) || link.closest(MENU_DO_TOPO)) continue;
       const cartao = cartaoDoLink(link);
       if (!cartao) continue;
       const precos = [...cartao.querySelectorAll(".a-price .a-offscreen")].map((e) => e.textContent.trim());
       const atual = cartao.querySelector(".a-price:not(.a-text-price) .a-offscreen")?.textContent.trim() || precos[0] || "";
       const antes = cartao.querySelector(".a-text-price .a-offscreen")?.textContent.trim()
         || precos.find((p) => p && p !== atual) || "";
+      if (lido?.price_text && !atual) continue; // o cartão está sendo remontado: fica o que já foi lido
       const foto = cartao.querySelector("img");
       // A foto de livro costuma vir sem descrição: aí o nome vem do bloco de
       // título do cartão, e só por último do texto do link (que traz o cartão todo).
@@ -330,6 +321,29 @@
         menorPrecoDias: menor ? Number(menor[1]) : 0,
       });
     }
+  }
+
+  // Busca automática: o fundo abre a página Ofertas do Dia numa aba em segundo
+  // plano e pede os produtos. Lê o que a página mostra, sem clicar em nada.
+  // Rola uma tela por vez e lê a cada parada: a página pode tirar do HTML os
+  // cartões que saíram da tela, e ler só no fim perderia esses produtos.
+  const MAX_TELAS = 20; // ~20 s: mais que isso o Chrome pode encerrar o fundo da extensão
+  async function lerOfertasDaPagina() {
+    const itens = new Map();
+    let paradas = 0;
+    window.scrollTo(0, 0);
+    for (let i = 0; i < MAX_TELAS && paradas < 3; i++) {
+      juntarCartoes(itens);
+      const altura = document.documentElement.scrollHeight;
+      const posicao = window.scrollY;
+      window.scrollBy(0, Math.max(400, Math.round(window.innerHeight * 0.8)));
+      await new Promise((r) => setTimeout(r, 1000));
+      // Fim da página: não desceu nem cresceu em 3 tentativas seguidas.
+      const parou = window.scrollY === posicao && document.documentElement.scrollHeight === altura;
+      paradas = parou ? paradas + 1 : 0;
+    }
+    juntarCartoes(itens);
+    window.scrollTo(0, 0);
     return [...itens.values()];
   }
   chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
