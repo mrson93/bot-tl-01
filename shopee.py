@@ -42,6 +42,13 @@ def _headers(payload: str) -> dict:
     return {"Content-Type": "application/json", "Authorization": auth}
 
 
+def _erro_interno(erros) -> bool:
+    """"System Error" (10000): vem com HTTP 200 e costuma passar em segundos."""
+    return any(isinstance(erro, dict)
+               and str((erro.get("extensions") or {}).get("code")) == "10000"
+               for erro in (erros if isinstance(erros, list) else []))
+
+
 def _executar(query: str) -> dict:
     """Envia uma query GraphQL e devolve o campo 'data' da resposta."""
     payload = json.dumps({"query": query}, separators=(",", ":"), ensure_ascii=False)
@@ -50,7 +57,10 @@ def _executar(query: str) -> dict:
     resp.raise_for_status()
     corpo = resp.json()
     if corpo.get("errors"):
-        raise RuntimeError(f"Shopee retornou erro: {corpo['errors']}")
+        mensagem = f"Shopee retornou erro: {corpo['errors']}"
+        if _erro_interno(corpo["errors"]):
+            raise captacao.ErroTransitorio(mensagem)
+        raise RuntimeError(mensagem)
     return corpo.get("data", {})
 
 
@@ -116,30 +126,31 @@ def _normalizar_produto(node: dict, campeao=False) -> dict:
 def buscar_ofertas() -> list:
     """Busca ofertas na Shopee em todas as listas configuradas e padroniza."""
     nodes, vistos, falhas = [], {}, []
-    termo = captacao.termo_da_rodada(config.SHOPEE_KEYWORD, config.SHOPEE_KEYWORDS)
-    for list_type in config.SHOPEE_LIST_TYPES:
-        for pagina in range(1, config.SHOPEE_PAGES + 1):
-            try:
-                pagina_nodes = captacao.buscar_pagina_com_retry(
-                    _buscar_pagina, pagina, list_type, termo
-                )
-            except Exception as erro:
-                falhas.append((list_type, pagina))
-                print(f"   ⚠️  Shopee: lista {list_type}, página {pagina} incompleta: "
-                      f"{seguranca.redigir_segredos(erro)}")
-                break
-            if not pagina_nodes:
-                break
-            for n in pagina_nodes:
-                chave = (n.get("shopId"), n.get("itemId"))
-                if chave in vistos:
-                    # O mesmo item pode aparecer primeiro na lista comum. Não
-                    # perca a informação de que ele também é um campeão.
-                    vistos[chave]["_shopee_campeao"] |= list_type == 2
-                    continue
-                produto = _normalizar_produto(n, list_type == 2)
-                vistos[chave] = produto
-                nodes.append(produto)
+    termos = captacao.termos_da_rodada(config.SHOPEE_KEYWORD, config.SHOPEE_KEYWORDS)
+    for termo in termos:
+        for list_type in config.SHOPEE_LIST_TYPES:
+            for pagina in range(1, config.SHOPEE_PAGES + 1):
+                try:
+                    pagina_nodes = captacao.buscar_pagina_com_retry(
+                        _buscar_pagina, pagina, list_type, termo
+                    )
+                except Exception as erro:
+                    falhas.append((list_type, pagina))
+                    print(f"   ⚠️  Shopee: lista {list_type}, página {pagina} incompleta: "
+                          f"{seguranca.redigir_segredos(erro)}")
+                    break
+                if not pagina_nodes:
+                    break
+                for n in pagina_nodes:
+                    chave = (n.get("shopId"), n.get("itemId"))
+                    if chave in vistos:
+                        # O mesmo item pode aparecer primeiro na lista comum. Não
+                        # perca a informação de que ele também é um campeão.
+                        vistos[chave]["_shopee_campeao"] |= list_type == 2
+                        continue
+                    produto = _normalizar_produto(n, list_type == 2)
+                    vistos[chave] = produto
+                    nodes.append(produto)
     if falhas and not nodes:
         raise RuntimeError("Shopee não devolveu nenhuma página válida")
     return nodes

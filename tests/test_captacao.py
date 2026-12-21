@@ -17,6 +17,14 @@ class CaptacaoTest(unittest.TestCase):
         self.assertEqual("fone", captacao.termo_da_rodada(None, opcoes, agora=43200))
         self.assertEqual("celular", captacao.termo_da_rodada(None, opcoes, agora=64800))
 
+    def test_dois_termos_por_rodada_passam_por_toda_a_lista(self):
+        opcoes = ("a", "b", "c", "d", "e")
+        self.assertEqual(["a", "b"], captacao.termos_da_rodada(None, opcoes, agora=0))
+        self.assertEqual(["c", "d"], captacao.termos_da_rodada(None, opcoes, agora=1800))
+        self.assertEqual(["e", "a"], captacao.termos_da_rodada(None, opcoes, agora=3600))
+        self.assertEqual(["a"], captacao.termos_da_rodada(None, ("a",), agora=1800))
+        self.assertEqual(["fixo"], captacao.termos_da_rodada("fixo", (), agora=0))
+
     def test_repete_uma_vez_so_timeout_transitorio(self):
         buscar = Mock(side_effect=[requests.Timeout(), ["produto"]])
         with patch.object(captacao.time, "sleep") as esperar:

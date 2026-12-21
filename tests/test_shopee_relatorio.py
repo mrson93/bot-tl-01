@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import shopee
 
@@ -36,14 +36,42 @@ class ShopeeRelatorioTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "nenhuma página válida"):
                 shopee.buscar_ofertas()
 
-    def test_termo_rotativo_usa_mesma_quantidade_de_paginas(self):
+    def test_busca_cada_termo_da_rodada(self):
         with patch.object(shopee.config, "SHOPEE_LIST_TYPES", [0]), \
              patch.object(shopee.config, "SHOPEE_PAGES", 3), \
              patch.object(shopee.config, "SHOPEE_KEYWORDS", ("celular", "fone")), \
-             patch.object(shopee.captacao, "termo_da_rodada", return_value="fone"), \
+             patch.object(shopee.captacao, "termos_da_rodada", return_value=["fone", "tenis"]), \
              patch.object(shopee, "_buscar_pagina", return_value=[]) as buscar:
             self.assertEqual([], shopee.buscar_ofertas())
-        buscar.assert_called_once_with(1, 0, "fone")
+        self.assertEqual([call(1, 0, "fone"), call(1, 0, "tenis")], buscar.call_args_list)
+
+    def _resposta(self, corpo):
+        resposta = Mock()
+        resposta.json.return_value = corpo
+        return resposta
+
+    def test_system_error_da_shopee_e_repetido_ate_duas_vezes(self):
+        falha = {"errors": [{"message": "System Error", "extensions": {"code": 10000}}]}
+        certa = {"data": {"productOfferV2": {"nodes": [{"itemId": 1}]}}}
+        with patch.object(shopee, "_headers", return_value={}), \
+             patch.object(shopee.captacao.time, "sleep") as esperar, \
+             patch.object(shopee.requests, "post", side_effect=[
+                 self._resposta(falha), self._resposta(falha), self._resposta(certa)]) as post:
+            nodes = shopee.captacao.buscar_pagina_com_retry(shopee._buscar_pagina, 1, 0, "fone")
+        self.assertEqual([{"itemId": 1}], nodes)
+        self.assertEqual(3, post.call_count)
+        self.assertEqual([call(1), call(3)], esperar.call_args_list)
+
+    def test_system_error_que_nao_passa_e_outros_erros(self):
+        for codigo, tentativas in ((10000, 3), (10020, 1)):
+            falha = {"errors": [{"message": "x", "extensions": {"code": codigo}}]}
+            with self.subTest(codigo=codigo), \
+                 patch.object(shopee, "_headers", return_value={}), \
+                 patch.object(shopee.captacao.time, "sleep"), \
+                 patch.object(shopee.requests, "post", return_value=self._resposta(falha)) as post:
+                with self.assertRaises(RuntimeError):
+                    shopee.captacao.buscar_pagina_com_retry(shopee._buscar_pagina, 1, 0, "fone")
+                self.assertEqual(tentativas, post.call_count)
 
     def test_resultado_vazio(self):
         resposta = {

@@ -142,7 +142,7 @@ PERCENTUAL_SHOPEE = _float("PERCENTUAL_SHOPEE", 30)
 SHOPEE_LIST_TYPES = [int(x) for x in (_get("SHOPEE_LIST_TYPES") or "0,2").split(",")
                      if x.strip().lstrip("-").isdigit()]
 SHOPEE_KEYWORD = _get("SHOPEE_KEYWORD")
-SHOPEE_KEYWORDS = tuple(x.strip() for x in _get("SHOPEE_KEYWORDS").split("|") if x.strip())[:8]
+SHOPEE_KEYWORDS = tuple(x.strip() for x in _get("SHOPEE_KEYWORDS").split("|") if x.strip())[:16]
 SHOPEE_FETCH_LIMIT = _int("SHOPEE_FETCH_LIMIT", 50)
 # quantas paginas buscar por rodada (mais paginas = mais ofertas ineditas)
 SHOPEE_PAGES = _int("SHOPEE_PAGES", 3)
