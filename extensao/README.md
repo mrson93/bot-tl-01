@@ -13,7 +13,7 @@ janela só.
 | ML · cupons com hora marcada (até 31/12/2026) | a cada 15 min, ou a cada minuto perto do resgate | `/api/ml-campanha` |
 | ML · produtos de catálogo do monitor de preços | de hora em hora | `/api/ml-monitor` |
 | Amazon · lista de ideias "Ofertas" (cópia para o bot) | a cada 30 min | `/api/amazon-list` |
-| Amazon · busca nas Ofertas do Dia (se ligada) | a cada 20 min | `/api/amazon-deals` |
+| Amazon · busca automática: Ofertas do Dia e buscas (se ligada) | a cada 20 min | `/api/amazon-deals` |
 | Amazon · checkbox "Adicionar às Ofertas" e filtros | nas páginas da Amazon | lista de ideias na Amazon |
 | Amazon · limpeza da lista (máx. 400 produtos) | a cada 3 dias, na 1ª página da Amazon aberta | lista de ideias na Amazon |
 
@@ -40,8 +40,9 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
   Produto adicionado nas últimas 24 h nunca sai.
 - **Cópia da lista:** a Amazon recusa boa parte das leituras vindas do GitHub;
   o bot usa a cópia com até 90 min (`AMAZON_LISTA_SITE_MINUTOS`).
-- **Busca nas Ofertas do Dia:** uma página por vez, em rodízio, lendo a cada
-  tela rolada. Envia até 40 produtos com desconto de 20% ou mais, calculado do
+- **Busca automática:** uma página por vez, em rodízio (Ofertas do Dia e buscas
+  por palavra, em `amazon/escolha.js`), lendo a cada tela rolada. Nas buscas só
+  vale o preço riscado e produto com 50+ compras no mês. Envia até 40 produtos com desconto de 20% ou mais, calculado do
   preço "de" da própria Amazon. O bot ignora leitura com mais de 2 h.
 - **Qual página rende:** a tabela `amazon_leituras` do site guarda, por página,
   quantos produtos foram lidos e quantos passaram.

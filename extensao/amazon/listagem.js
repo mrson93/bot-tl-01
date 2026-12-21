@@ -289,17 +289,28 @@
 
   // Lê os cartões que estão na página agora e junta aos já lidos. Cartão visto
   // antes de o preço carregar é lido de novo na passada seguinte.
+  // Na página de busca o cartão também traz o preço por unidade ("R$ 150/kg"),
+  // que não é desconto: lá só vale como preço antigo o que vem riscado. E as
+  // opções de cor levam a outro produto, com o preço do principal: ficam fora.
+  const PAGINA_DE_BUSCA = location.pathname === "/s";
+  function precoAntigo(cartao, precos, atual) {
+    if (PAGINA_DE_BUSCA) {
+      return cartao.querySelector(".a-price[data-a-strike='true'] .a-offscreen")?.textContent.trim() || "";
+    }
+    return cartao.querySelector(".a-text-price .a-offscreen")?.textContent.trim()
+      || precos.find((p) => p && p !== atual) || "";
+  }
+
   function juntarCartoes(itens) {
     for (const link of document.querySelectorAll("a[href*='/dp/'], a[href*='/gp/product/']")) {
       const asin = asinDoLink(link.getAttribute("href"));
       const lido = itens.get(asin);
       if (!asin || (lido?.price_text && lido.original_text && lido.image) || link.closest(MENU_DO_TOPO)) continue;
       const cartao = cartaoDoLink(link);
-      if (!cartao) continue;
+      if (!cartao || (PAGINA_DE_BUSCA && cartao.getAttribute("data-asin") !== asin)) continue;
       const precos = [...cartao.querySelectorAll(".a-price .a-offscreen")].map((e) => e.textContent.trim());
       const atual = cartao.querySelector(".a-price:not(.a-text-price) .a-offscreen")?.textContent.trim() || precos[0] || "";
-      const antes = cartao.querySelector(".a-text-price .a-offscreen")?.textContent.trim()
-        || precos.find((p) => p && p !== atual) || "";
+      const antes = precoAntigo(cartao, precos, atual);
       if (lido?.price_text && !atual) continue; // o cartão está sendo remontado: fica o que já foi lido
       const foto = cartao.querySelector("img");
       // A foto de livro costuma vir sem descrição: aí o nome vem do bloco de

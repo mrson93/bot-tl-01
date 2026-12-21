@@ -17,7 +17,8 @@ export function precoBR(texto) {
 const RESTO_DO_CARTAO = /\d{1,3}\s?%\s?off|Ofertas\s+\d{1,2}\.\d{1,2}|Termina\s+(?:amanh|em\b|hoje)|\bDe:\s*R\$|Pre[çc]o de capa|R\$\s?\d[\d.,]*R\$/i;
 
 export function limparTitulo(titulo) {
-  const texto = String(titulo || "").replace(/\s+/g, " ").trim();
+  const texto = String(titulo || "").replace(/\s+/g, " ").trim()
+    .replace(/^An[úu]ncio patrocinado\s*[–—:-]\s*/i, "");
   const achado = texto.match(RESTO_DO_CARTAO);
   return (achado ? texto.slice(0, achado.index) : texto).replace(/^[\s\-–|·,]+|[\s\-–|·,]+$/g, "");
 }
@@ -55,35 +56,33 @@ export function escolherOfertas(itens, { descontoMin = 30, vendasMin = 0, max = 
   return boas.slice(0, Math.max(1, Math.min(60, Number(max) || 20)));
 }
 
-// Páginas das Ofertas do Dia em rodízio (uma por busca): a geral e as de
-// categorias que mais vendem no canal. A página mostra só uns 16 produtos.
+// Páginas em rodízio (uma por leitura): a vitrine das Ofertas do Dia e buscas
+// por palavra. Até 21/12/2026 eram 12 categorias das Ofertas do Dia, mas a
+// Amazon ignora a categoria do endereço (bubble-id) e mostrava sempre os
+// mesmos 16 produtos. Teste com 3 buscas antes de completar a lista.
+const BUSCAS = ["perfume", "tenis", "creatina"];
 export const PAGINAS_OFERTAS = [
   "https://www.amazon.com.br/deals",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-electronics",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-home",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-kitchen",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-beauty",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-health-and-personal-care",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-fashion",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-eletro",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-sports",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-toys-and-games",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-pet-products",
-  "https://www.amazon.com.br/deals?bubble-id=deals-collection-grocery",
+  ...BUSCAS.map((palavra) => `https://www.amazon.com.br/s?k=${encodeURIComponent(palavra)}`),
 ];
+// Busca traz de tudo, até vendedor sem histórico: só entra o que a própria
+// Amazon diz ter 50+ compras no mês (o mesmo mínimo do bot nas outras lojas).
+export const VENDAS_MIN_BUSCA = 50;
 
-// Nome curto da página para mensagens ("moda", "geral"), para saber qual
-// página veio vazia ou não carregou.
+export const ehBusca = (url) => new URL(url).pathname === "/s";
+
+// Nome curto da página ("geral", "busca-perfume"), para saber qual página
+// rende, veio vazia ou não carregou. O site aceita só letras e hífen.
 export function nomeDaPagina(url) {
-  const bolha = /deals-collection-([a-z-]+)/.exec(String(url || ""));
-  return bolha ? bolha[1] : "geral";
+  if (!ehBusca(url)) return "geral";
+  return `busca-${(new URL(url).searchParams.get("k") || "").toLowerCase().replace(/[^a-z]+/g, "-")}`;
 }
 
 export function paginaDaVez(rodizio) {
   return PAGINAS_OFERTAS[(Number(rodizio) || 0) % PAGINAS_OFERTAS.length];
 }
 
-// Busca automática: uma categoria a cada 20 min (as 12 em 4 h), a partir de
+// Busca automática: uma página a cada 20 min (as 4 em 1h20), a partir de
 // 20% de desconto (o bot ainda exige 15% e confere o histórico) e até 40
 // produtos por leitura.
 export const PADRAO_BUSCA = { descontoAuto: 20, maxAuto: 40 };

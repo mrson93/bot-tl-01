@@ -2,7 +2,7 @@
 // Dia, lidas deste navegador (IP de casa, que a Amazon não recusa como faz
 // com o GitHub). O checkbox "Adicionar às Ofertas" e a limpeza da lista
 // rodam nas próprias páginas da Amazon (listagem.js e limpeza.js).
-import { PADRAO_BUSCA, escolherOfertas, migrarOpcoesBusca, nomeDaPagina, paginaDaVez } from "./escolha.js";
+import { PADRAO_BUSCA, VENDAS_MIN_BUSCA, ehBusca, escolherOfertas, migrarOpcoesBusca, nomeDaPagina, paginaDaVez } from "./escolha.js";
 import {
   comLimite, comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar, registrar, tokenDoSite,
 } from "../comum.js";
@@ -147,9 +147,9 @@ export async function buscarOfertas(forcar = false) {
       if (!lidas.length) throw new Error("A página de ofertas veio sem produtos.");
       const ofertas = escolherOfertas(lidas, {
         descontoMin: Number(opcoes.descontoAuto) || PADRAO_BUSCA.descontoAuto,
-        // Os cartões da Ofertas do Dia não mostram "compras no mês": esse
-        // filtro descartaria tudo, então a busca usa só o desconto.
-        vendasMin: 0,
+        // Os cartões das Ofertas do Dia não mostram "compras no mês" (o filtro
+        // descartaria tudo); os da página de busca mostram.
+        vendasMin: ehBusca(url) ? VENDAS_MIN_BUSCA : 0,
         max: Number(opcoes.maxAuto) || PADRAO_BUSCA.maxAuto,
       });
       // A página de origem e o total lido mostram, no site, quais páginas rendem.

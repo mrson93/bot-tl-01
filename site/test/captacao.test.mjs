@@ -4,7 +4,8 @@ import {juntarItens,JANELA_SEGUNDOS} from '../functions/api/ml-list.js';
 import {juntarOfertas} from '../functions/api/amazon-deals.js';
 import {lerPagina} from '../../extensao/mercadolivre/leitura.js';
 import {paginasDeOfertas} from '../../extensao/mercadolivre/rotinas.js';
-import {paginaDaVez,PAGINAS_OFERTAS,nomeDaPagina} from '../../extensao/amazon/escolha.js';
+import {paginaDaVez,PAGINAS_OFERTAS,nomeDaPagina,ehBusca,escolherOfertas,VENDAS_MIN_BUSCA} from '../../extensao/amazon/escolha.js';
+import {nomePagina} from '../functions/api/amazon-deals.js';
 import {CATEGORIAS_PADRAO} from '../../extensao/mercadolivre/rotinas.js';
 import {readFileSync} from 'node:fs';
 
@@ -56,18 +57,22 @@ test('lista da Amazon: leitura cortada (503) não troca uma cópia recente bem m
   assert.equal(manterCopia({paginas:2,em:now-60},1,now),false);     // lista pequena: troca
 });
 
-test('mix de categorias: Amazon lê moda e não informática; a extensão do ML usa as mesmas categorias do bot',()=>{
-  assert.ok(PAGINAS_OFERTAS.some(u=>u.endsWith('deals-collection-fashion')));
-  assert.ok(!PAGINAS_OFERTAS.some(u=>u.endsWith('deals-collection-computers')));
-  assert.equal(PAGINAS_OFERTAS.length,12);
+test('mix de categorias: a extensão do ML usa as mesmas categorias do bot',()=>{
   const config=readFileSync(new URL('../../config.py',import.meta.url),'utf8');
   const padrao=config.match(/or "(MLB[^"]+)"/)[1].split(',');
   assert.deepEqual(CATEGORIAS_PADRAO,padrao);
 });
 
-test('Amazon: nome curto da página para dizer qual veio vazia',()=>{
+test('Amazon: rodízio com a vitrine e as buscas; nome curto aceito pelo site',()=>{
   assert.equal(nomeDaPagina('https://www.amazon.com.br/deals'),'geral');
-  assert.equal(nomeDaPagina('https://www.amazon.com.br/deals?bubble-id=deals-collection-fashion'),'fashion');
-  assert.equal(nomeDaPagina('https://www.amazon.com.br/deals?bubble-id=deals-collection-health-and-personal-care'),'health-and-personal-care');
-  assert.equal(new Set(PAGINAS_OFERTAS.map(nomeDaPagina)).size,PAGINAS_OFERTAS.length);
+  assert.equal(nomeDaPagina('https://www.amazon.com.br/s?k=garrafa%20termica'),'busca-garrafa-termica');
+  assert.deepEqual(PAGINAS_OFERTAS.map(nomeDaPagina),['geral','busca-perfume','busca-tenis','busca-creatina']);
+  for(const u of PAGINAS_OFERTAS) assert.equal(nomePagina(nomeDaPagina(u)),nomeDaPagina(u));
+  assert.deepEqual(PAGINAS_OFERTAS.map(ehBusca),[false,true,true,true]);
+});
+
+test('Amazon: busca exige 50+ compras no mês e tira "Anúncio patrocinado" do nome',()=>{
+  const item=(asin,vendas)=>({asin,title:'Anúncio patrocinado – Perfume Teste 100ml',price_text:'R$ 60,00',original_text:'R$ 100,00',image:'https://m.media-amazon.com/images/I/x.jpg',vendas});
+  const boas=escolherOfertas([item('B000000001',50),item('B000000002',0)],{descontoMin:20,vendasMin:VENDAS_MIN_BUSCA,max:40});
+  assert.deepEqual(boas.map(o=>[o.asin,o.title]),[['B000000001','Perfume Teste 100ml']]);
 });
