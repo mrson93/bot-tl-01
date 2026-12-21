@@ -10,8 +10,8 @@ test('selo: desconto anunciado alto com preço na média vira "inflado"',()=>{
   assert.equal(priceLevel(100,10,90,100,50),'inflado');
   // Menor preço continua "baixo", mesmo com desconto anunciado.
   assert.equal(priceLevel(90,10,90,100,50),'baixo');
-  // Sem 7 dias, ou desconto pequeno, fica como antes.
-  assert.equal(priceLevel(100,5,90,100,50),'medio');
+  // Sem 7 dias não há selo; com desconto pequeno, fica como antes.
+  assert.equal(priceLevel(100,5,90,100,50),null);
   assert.equal(priceLevel(100,10,90,100,10),'medio');
   assert.equal(withPriceLevel({price:100,original_price:200,history_days:10,history_min:90,history_avg:100}).price_level,'inflado');
 });

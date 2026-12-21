@@ -148,8 +148,8 @@ test('selo de preço da vitrine e dados do topo da página inicial',async()=>{
   assert.equal(priceLevel(90,10,90,100),'baixo');
   assert.equal(priceLevel(100,10,90,100),'medio');
   assert.equal(priceLevel(110,10,90,100),'alto');
-  assert.equal(priceLevel(90,3,90,100),null);   // menos de 4 dias: sem selo
-  assert.equal(priceLevel(90,4,90,100),'baixo');
+  assert.equal(priceLevel(90,6,90,100),null);   // menos de 7 dias: sem selo
+  assert.equal(priceLevel(90,7,90,100),'baixo');
   assert.deepEqual(withPriceLevel({id:'x',price:90,history_days:10,history_min:90,history_avg:100}),{id:'x',price:90,price_level:'baixo'});
   const {dadosInicio}=await import('../functions/api/inicio.js');
   const agora=Math.floor(Date.UTC(2026,10,22,15)/1000);
@@ -290,7 +290,7 @@ test('faixa de categorias: em todas as páginas, sem "Outros", e a página da ca
   const {collectionPage}=await import('../functions/_collection.js');
   let binds;
   const DB={prepare(sql){return {bind(...a){if(sql.includes('FROM offers o'))binds=a;return this;},
-    async all(){return sql.includes('DISTINCT')?{results:[{value:'casa'}]}:{results:[{id:'shopee_1_2',title:'Panela',price:90,discount:10,source:'Shopee',image_url:'https://x/i.jpg',published_at:1,history_days:5,history_min:90,history_avg:100}]};}};}};
+    async all(){return sql.includes('DISTINCT')?{results:[{value:'casa'}]}:{results:[{id:'shopee_1_2',title:'Panela',price:90,discount:10,source:'Shopee',image_url:'https://x/i.jpg',published_at:1,history_days:7,history_min:90,history_avg:100}]};}};}};
   const pagina=await (await collectionPage({DB},'category','casa')).text();
   assert.match(pagina,/href="\/categorias\/casa" aria-current="page"/);
   assert.match(pagina,/🟢 Preço baixo/);
