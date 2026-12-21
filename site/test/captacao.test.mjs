@@ -66,9 +66,13 @@ test('mix de categorias: a extensão do ML usa as mesmas categorias do bot',()=>
 test('Amazon: rodízio com a vitrine e as buscas; nome curto aceito pelo site',()=>{
   assert.equal(nomeDaPagina('https://www.amazon.com.br/deals'),'geral');
   assert.equal(nomeDaPagina('https://www.amazon.com.br/s?k=garrafa%20termica'),'busca-garrafa-termica');
-  assert.deepEqual(PAGINAS_OFERTAS.map(nomeDaPagina),['geral','busca-perfume','busca-tenis','busca-creatina']);
+  const nomes=PAGINAS_OFERTAS.map(nomeDaPagina);
+  assert.equal(nomes.length,12);
+  assert.equal(new Set(nomes).size,12);
+  assert.equal(nomes[0],'geral');
+  for(const nome of ['busca-perfume','busca-air-fryer','busca-racao','busca-protetor-solar']) assert.ok(nomes.includes(nome));
   for(const u of PAGINAS_OFERTAS) assert.equal(nomePagina(nomeDaPagina(u)),nomeDaPagina(u));
-  assert.deepEqual(PAGINAS_OFERTAS.map(ehBusca),[false,true,true,true]);
+  assert.deepEqual(PAGINAS_OFERTAS.map(ehBusca),nomes.map(n=>n!=='geral'));
 });
 
 test('Amazon: busca exige 50+ compras no mês e tira "Anúncio patrocinado" do nome',()=>{

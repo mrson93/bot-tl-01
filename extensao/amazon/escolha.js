@@ -59,8 +59,10 @@ export function escolherOfertas(itens, { descontoMin = 30, vendasMin = 0, max = 
 // Páginas em rodízio (uma por leitura): a vitrine das Ofertas do Dia e buscas
 // por palavra. Até 21/12/2026 eram 12 categorias das Ofertas do Dia, mas a
 // Amazon ignora a categoria do endereço (bubble-id) e mostrava sempre os
-// mesmos 16 produtos. Teste com 3 buscas antes de completar a lista.
-const BUSCAS = ["perfume", "tenis", "creatina"];
+// mesmos 16 produtos; a busca mostra 48. Tipos parecidos ficam separados para
+// a reserva (3 h, umas 9 páginas) ter sempre produtos variados.
+const BUSCAS = ["perfume", "air fryer", "tenis", "racao", "creatina", "organizador",
+  "maquiagem", "panela", "mochila", "whey", "protetor solar"];
 export const PAGINAS_OFERTAS = [
   "https://www.amazon.com.br/deals",
   ...BUSCAS.map((palavra) => `https://www.amazon.com.br/s?k=${encodeURIComponent(palavra)}`),
@@ -82,7 +84,7 @@ export function paginaDaVez(rodizio) {
   return PAGINAS_OFERTAS[(Number(rodizio) || 0) % PAGINAS_OFERTAS.length];
 }
 
-// Busca automática: uma página a cada 20 min (as 4 em 1h20), a partir de
+// Busca automática: uma página a cada 20 min (as 12 em 4 h), a partir de
 // 20% de desconto (o bot ainda exige 15% e confere o histórico) e até 40
 // produtos por leitura.
 export const PADRAO_BUSCA = { descontoAuto: 20, maxAuto: 40 };

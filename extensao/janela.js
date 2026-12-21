@@ -9,7 +9,7 @@ export const ROTINAS = [
   ["enviar-campanha", "ML · cupons com hora marcada", "ultimoEnvioCampanha", (r) => `${r.cupons} cupons`, CAMPANHA_ATE],
   ["enviar-monitor", "ML · monitor de preços", "ultimoEnvioMonitor", (r) => `${r.produtos} produto(s)`],
   ["enviar-lista", "Amazon · lista de ofertas", "ultimoEnvioAmazon", (r) => `${r.produtos} produtos em ${r.paginas} página(s)`],
-  ["buscar-ofertas", "Amazon · busca nas Ofertas do Dia", "ultimaBusca", (r) => `${r.lidas} lidas, ${r.enviadas} enviadas`],
+  ["buscar-ofertas", "Amazon · busca automática", "ultimaBusca", (r) => `${r.lidas} lidas, ${r.enviadas} enviadas`],
   [null, "Amazon · limpeza da lista", "ultimaLimpeza", (r) => `${r.removidos} removido(s) de ${r.lidos}`],
 ];
 
