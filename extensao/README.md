@@ -17,9 +17,34 @@ janela só.
 | Amazon · checkbox "Adicionar às Ofertas" e filtros | nas páginas da Amazon | lista de ideias na Amazon |
 | Amazon · limpeza da lista (máx. 400 produtos) | a cada 3 dias, na 1ª página da Amazon aberta | lista de ideias na Amazon |
 
-Os detalhes de cada loja continuam valendo como descritos em
-`extensao-mercadolivre/README.md` e `extensao-amazon/README.md`: o que é lido,
-o que é enviado, os filtros e a limpeza.
+### Mercado Livre
+
+Desde 23/11/2026 o Mercado Livre recusa o preço de produtos de catálogo à API
+do bot (403 `PA_UNAUTHORIZED_RESULT_FROM_POLICIES`). A extensão lê as páginas
+no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
+`MERCADOLIVRE_COPIA_MAX_HORAS`; cada produto vale 90 min).
+
+- Lê 4 categorias por vez, com pausa de 4 s entre elas, dentro de uma aba do
+  Mercado Livre (a sua ou uma em segundo plano, fechada no fim).
+- Envia só dados do produto: nome, preços, foto, link, parcelas e loja.
+- Dos cupons, só os públicos de campanha. Os de seguidor, de loja e da aba
+  "Meus cupons" são pessoais e ficam de fora.
+
+### Amazon
+
+- **Checkbox "Adicionar às Ofertas":** usa a mesma chamada do botão da Amazon
+  (`/create/api/addToList`), um produto por vez. Fica vermelho se a Amazon
+  recusar; a mensagem aparece ao passar o mouse.
+- **Limpeza:** a lista aceita no máximo 400 produtos. A cada 3 dias saem os que
+  perderam a promoção e os com desconto abaixo de 20% que não são populares.
+  Produto adicionado nas últimas 24 h nunca sai.
+- **Cópia da lista:** a Amazon recusa boa parte das leituras vindas do GitHub;
+  o bot usa a cópia com até 90 min (`AMAZON_LISTA_SITE_MINUTOS`).
+- **Busca nas Ofertas do Dia:** uma página por vez, em rodízio, lendo a cada
+  tela rolada. Envia até 40 produtos com desconto de 20% ou mais, calculado do
+  preço "de" da própria Amazon. O bot ignora leitura com mais de 2 h.
+- **Qual página rende:** a tabela `amazon_leituras` do site guarda, por página,
+  quantos produtos foram lidos e quantos passaram.
 
 ### O que melhorou em relação às duas antigas
 
@@ -53,8 +78,9 @@ opções não passam sozinhas das antigas para a nova.
      **Salvar**;
    - se a busca automática estava ligada, marque **Buscar ofertas sozinha**
      de novo. O ícone mostra "OFF" enquanto ela estiver desligada.
-5. Remova as duas extensões antigas. Se ficarem as três, cada leitura é
-   feita duas vezes.
+5. Remova as duas extensões antigas, se ainda estiverem no navegador: com elas
+   cada leitura é feita duas vezes. As pastas saíram do projeto em 21/12/2026
+   e continuam no histórico do Git.
 6. Clique em **Agora** na linha "ML · mais vendidos" e na linha "Amazon ·
    lista de ofertas" e confira os ✓.
 
