@@ -1,6 +1,8 @@
+import contextlib
 import io
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -37,6 +39,52 @@ class InstagramStoriesTest(unittest.TestCase):
             SITE_API_TOKEN="token-site-secreto",
             HTTP_MAX_TENTATIVAS=1,
         )
+
+    def _diagnosticar(self, respostas):
+        saida = io.StringIO()
+        with self.configuracao(), contextlib.redirect_stdout(saida), \
+             patch.object(instagram_stories.requests, "get", side_effect=respostas) as get, \
+             patch.object(instagram_stories.requests, "post") as post:
+            ok = instagram_stories.diagnosticar_direct(agora=1797900000)
+        post.assert_not_called()
+        return ok, saida.getvalue(), get
+
+    def test_diagnostico_do_direct_so_conta_e_nao_expoe_dados(self):
+        quando = datetime.fromtimestamp(
+            1797899000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+        antiga = "2020-01-01T00:00:00+0000"
+        conta = {"id": "17841435020643780", "username": "ofertascanaltabarato"}
+        pessoa = {"id": "998877", "username": "fulana_teste"}
+        mensagens = [
+            {"id": "m1", "created_time": quando, "from": pessoa, "message": "Quero!",
+             "story": {"reply_to": {"id": "17900000000000001", "link": "x"}}},
+            {"id": "m2", "created_time": quando, "from": conta, "message": "quero"},
+            {"id": "m3", "created_time": antiga, "from": pessoa, "message": "quero"},
+        ]
+        ok, texto, get = self._diagnosticar([
+            Resposta({"instagram_business_account": {"id": conta["id"]}}),
+            Resposta(conta),
+            Resposta({"error": {"message": "nonexisting field (story)"}}, 400),
+            Resposta({"data": [{"id": "c1", "messages": {"data": mensagens}}]}),
+            Resposta({"data": [{"id": "17900000000000001"}]}),
+        ])
+        self.assertTrue(ok)
+        self.assertIn("1 conversa(s)", texto)
+        self.assertIn("1 mensagem(ns) recebida(s), 1 com QUERO, "
+                      "1 resposta(s) a Story e 1 ligada(s)", texto)
+        for privado in ("fulana_teste", "998877", "Quero!", "m1"):
+            self.assertNotIn(privado, texto)
+        self.assertEqual(get.call_count, 5)
+
+    def test_diagnostico_do_direct_informa_recusa_sem_token(self):
+        ok, texto, _ = self._diagnosticar([
+            Resposta({"instagram_business_account": {"id": "17841435020643780"}}),
+            Resposta({"id": "17841435020643780", "username": "ofertascanaltabarato"}),
+            Resposta({"error": {"message": "sem acesso token-meta-secreto"}}, 403),
+        ])
+        self.assertFalse(ok)
+        self.assertIn("recusou a leitura", texto)
+        self.assertNotIn("token-meta-secreto", texto)
 
     def test_publica_story_na_conta_profissional_vinculada(self):
         gets = [

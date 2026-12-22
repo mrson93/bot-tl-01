@@ -1,6 +1,7 @@
 """Publica ofertas nos Stories de uma conta profissional do Instagram."""
 import re
 import time
+from datetime import datetime
 
 import requests
 
@@ -10,7 +11,6 @@ import site_publisher
 import store
 import story_card
 import turnos
-import time
 
 
 NOME = "Instagram Stories"
@@ -42,7 +42,7 @@ def _endpoint(recurso: str) -> str:
     if not _VERSAO.fullmatch(versao):
         raise ValueError("Versão da Graph API do Instagram inválida")
     if not re.fullmatch(
-        r"\d+(?:/(?:media|media_publish|subscribed_apps))?", recurso
+        r"\d+(?:/(?:media|media_publish|subscribed_apps|stories|conversations))?", recurso
     ):
         raise ValueError("Recurso da Graph API do Instagram inválido")
     return f"https://graph.facebook.com/{versao}/{recurso}"
@@ -153,6 +153,71 @@ def _conta_instagram() -> str:
             f"A conta do Instagram vinculada não é @{config.INSTAGRAM_USERNAME}"
         )
     return conta
+
+
+def _conversas_direct(pagina: str) -> list:
+    """Lê as conversas recentes do Direct; não envia nem marca nada como lido."""
+    base = "id,created_time,from,message,reply_to"
+    ultimo = None
+    # "story" nem sempre é aceito pela API; sem ele ainda dá para contar.
+    for campos in (base + ",story", base):
+        try:
+            corpo = _get(f"{pagina}/conversations", {
+                "platform": "instagram", "limit": 20,
+                "fields": f"updated_time,messages.limit(5){{{campos}}}",
+            })
+            return corpo.get("data") or []
+        except RuntimeError as erro:
+            ultimo = erro
+            if "(400)" not in str(erro) or "story" not in str(erro).lower():
+                raise
+    raise ultimo
+
+
+def diagnosticar_direct(agora=None) -> bool:
+    """Conta o que o bot enxerga no Direct, sem responder ninguém.
+
+    O log do Actions é público: só saem quantidades, nunca nomes, textos ou IDs.
+    """
+    agora = time.time() if agora is None else agora
+    try:
+        conta = _conta_instagram()
+        conversas = _conversas_direct(str(config.FACEBOOK_PAGE_ID))
+        ativos = {
+            str(item.get("id")) for item in
+            (_get(f"{conta}/stories", {"fields": "id"}).get("data") or [])
+        }
+    except Exception as erro:
+        print("🔎 Teste do Direct: a Meta recusou a leitura: "
+              f"{seguranca.redigir_segredos(erro)}")
+        return False
+    recebidas = quero = respostas = casadas = 0
+    for conversa in conversas:
+        for mensagem in ((conversa.get("messages") or {}).get("data") or []):
+            autor = mensagem.get("from") or {}
+            if (str(autor.get("id") or "") == conta
+                    or str(autor.get("username") or "").lower()
+                    == config.INSTAGRAM_USERNAME):
+                continue
+            try:
+                criada = datetime.strptime(
+                    str(mensagem.get("created_time")), "%Y-%m-%dT%H:%M:%S%z"
+                ).timestamp()
+            except ValueError:
+                continue
+            if agora - criada > 86400:
+                continue
+            recebidas += 1
+            quero += bool(re.search(
+                r"\bquero\b", str(mensagem.get("message") or ""), re.I))
+            story = (mensagem.get("story") or {}).get("reply_to") or {}
+            respostas += bool(story)
+            casadas += str(story.get("id") or "") in ativos
+    print(f"🔎 Teste do Direct (só leitura): {len(conversas)} conversa(s) "
+          f"visível(is); nas últimas 24 h, {recebidas} mensagem(ns) recebida(s), "
+          f"{quero} com QUERO, {respostas} resposta(s) a Story e "
+          f"{casadas} ligada(s) a um Story ativo.")
+    return True
 
 
 def _aguardar_container(container_id: str) -> None:

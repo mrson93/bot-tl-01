@@ -691,6 +691,7 @@ def executar_campanha(nome):
         "canal_cupons": lambda: post_fixado.configurar_canal_cupons(),
         "mercadolivre_mais_vendido": publicar_mais_vendido_mercadolivre,
         "monitor_precos": lambda: monitor_precos.executar(),
+        "direct_teste": lambda: instagram_stories.diagnosticar_direct(),
         "monitor_teste": lambda: monitor_precos.executar_teste(),
     }
     executar = campanhas.get(str(nome or "").strip().lower())
