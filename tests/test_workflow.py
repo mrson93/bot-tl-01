@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -43,6 +44,18 @@ class WorkflowTest(unittest.TestCase):
                 valor = linha.split(":", 1)[1].strip() if ":" in linha else ""
                 if valor.startswith("${{") and " #" in valor:
                     self.fail(f"{arquivo}:{numero} precisa de aspas: {linha.strip()}")
+
+    def test_toda_campanha_do_bot_e_aceita_e_tem_etapa_no_workflow(self):
+        codigo = Path("main.py").read_text(encoding="utf-8")
+        bloco = codigo.split("def executar_campanha", 1)[1].split("    }\n", 1)[0]
+        campanhas = re.findall(r'^        "(\w+)":', bloco, re.M)
+        workflow = Path(".github/workflows/bot.yml").read_text(encoding="utf-8")
+        etapas, recusa = workflow.split("- name: Recusar campanha desconhecida", 1)
+        recusa = recusa.split("run: exit 1", 1)[0]
+        self.assertIn("direct_teste", campanhas)
+        for nome in campanhas:
+            self.assertIn(f'"{nome}"', recusa, nome)
+            self.assertRegex(etapas, rf"""["']{nome}["']""", nome)
 
     def test_testes_rodam_em_ci_separado(self):
         workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
