@@ -17,8 +17,14 @@ import store
 BRT = ZoneInfo("America/Sao_Paulo")
 
 
+# Nomes bem diferentes: o carrossel recusa produtos quase iguais.
+NOMES = ("Produto de casa número 1", "Luminária articulada branca", "Tapete antiderrapante banheiro",
+         "Garrafa térmica inox", "Cortina blackout quarto", "Escorredor louças dobrável",
+         "Cesto organizador bambu", "Espelho redondo adnet", "Vassoura mágica retrátil")
+
+
 def oferta(i, **extra):
-    base = {"oferta_id": f"shopee_{i}_{i}", "productName": f"Produto de casa número {i}",
+    base = {"oferta_id": f"shopee_{i}_{i}", "productName": NOMES[(i - 1) % len(NOMES)],
             "price": 20.0 + i, "priceDiscountRate": 30 + i, "fonte": "Shopee", "categoria": "casa",
             "imageUrl": f"https://cf.shopee.com.br/file/{i}",
             "productUrl": f"https://shopee.com.br/product/{i}/{i}"}
@@ -153,6 +159,34 @@ class TemasTest(unittest.TestCase):
         quatro = [oferta(i, categoria="beleza") for i in range(1, 5)]
         self.assertTrue(carrossel.cabe_na_lista(quatro, oferta(5, categoria="beleza"), beleza))
 
+    def test_recusa_produtos_quase_iguais_em_qualquer_tema(self):
+        a = oferta(1, categoria="esportes", productName="Creatina refil 1kg monohidratada + "
+                   "Coqueteleira Fuse com Rede 700ml Preta - Dark Lab")
+        b = oferta(2, categoria="esportes", productName="Kit Creatina 100% Pura Monohidratada "
+                   "300g Refil + Coqueteleira Fuse 700ml - Dark Lab")
+        for chave in ("quedas", "esportes"):
+            tema = next(t for t in carrossel.TEMAS if t[0] == chave)
+            self.assertFalse(carrossel.cabe_na_lista([a], b, tema), chave)
+
+    def test_limite_do_mesmo_tipo(self):
+        nomes = ("Perfume Azzaro masculino", "Perfume Yara Lattafa", "Perfume Boticário Lily")
+        a, b, c = (oferta(i, categoria="beleza", productName=n) for i, n in enumerate(nomes, 1))
+        beleza = next(t for t in carrossel.TEMAS if t[0] == "beleza")
+        quedas = next(t for t in carrossel.TEMAS if t[0] == "quedas")
+        self.assertTrue(carrossel.cabe_na_lista([a], b, beleza))
+        self.assertFalse(carrossel.cabe_na_lista([a, b], c, beleza))
+        self.assertFalse(carrossel.cabe_na_lista([a], b, quedas))
+        self.assertEqual("serum", carrossel.tipo_do_produto({"productName": "Kit 2x Sérum Facial"}))
+
+    def test_item_intimo_fica_fora_e_suplemento_nao_e_presente(self):
+        presentes = next(t for t in carrossel.TEMAS if t[0] == "presentes")
+        quedas = next(t for t in carrossel.TEMAS if t[0] == "quedas")
+        intimo = oferta(1, productName="Sérum CLAREADOR Íntimo Javône 30ml", categoria="beleza")
+        colageno = oferta(2, productName="Kit 2x Colágeno Tipo 2 Premium 120 Cápsulas", categoria="beleza")
+        self.assertFalse(carrossel.cabe_na_lista([], intimo, quedas))
+        self.assertFalse(carrossel.cabe_na_lista([], colageno, presentes))
+        self.assertTrue(carrossel.cabe_na_lista([], colageno, quedas))
+
     def test_filtros_e_limite_por_categoria(self):
         casa50 = next(t for t in carrossel.TEMAS if t[0] == "casa50")
         ofertas = [oferta(1, price=45), oferta(2, price=80), oferta(3, categoria="beleza", price=10)]
@@ -250,7 +284,7 @@ class FluxoTest(unittest.TestCase):
         self.consulta = {}
         for i in range(1, 8):
             oid = f"shopee_{i}_{i}"
-            store.marcar_postada(oid, 20.0 + i, 30 + i, "Shopee", agora=base, titulo=f"Produto {i}")
+            store.marcar_postada(oid, 20.0 + i, 30 + i, "Shopee", agora=base, titulo=NOMES[i - 1])
             with store._conn() as con:
                 con.execute("UPDATE postadas SET categoria=? WHERE id=?",
                             ("casa" if i % 2 else "cozinha", oid))

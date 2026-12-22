@@ -547,15 +547,16 @@ def escolher_carrossel(agora):
                     agora - timedelta(days=7), agora).get("por_oferta") or {}
             except Exception:
                 continue
-        escolhidas = []
-        for oferta in carrossel.ordenar(tema, candidatas, cliques)[:15]:
-            if len(escolhidas) == carrossel.QUANTIDADE:
+        escolhidas, consultas = [], 0
+        for oferta in carrossel.ordenar(tema, candidatas, cliques):
+            if len(escolhidas) == carrossel.QUANTIDADE or consultas >= 15:
                 break
             if not carrossel.cabe_na_lista([o for o, _ in escolhidas], oferta, tema):
                 continue
             oid = oferta["oferta_id"]
             if oid not in conferidas:
                 conferidas[oid] = _conferir_na_loja(oferta, medias)
+                consultas += 1
             par = conferidas[oid]
             if par and tema[2](par[0], cliques):
                 escolhidas.append(par)

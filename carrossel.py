@@ -9,6 +9,7 @@ from datetime import datetime
 
 import carrossel_card
 import config
+import desempenho
 import instagram_stories
 import reels
 import seguranca
@@ -116,8 +117,43 @@ def ordenar(tema, candidatas, cliques):
     return sorted(aptas, key=chave, reverse=True)
 
 
+# Itens íntimos não entram no carrossel: a capa mostra os 5 produtos no feed.
+TERMOS_INTIMOS = ("intimo", "intima", "intimos", "intimas", "preservativo", "camisinha",
+                  "lubrificante intimo", "sexual", "vibrador", "erotico", "erotica",
+                  "libido", "absorvente", "fralda geriatrica", "hemorroida")
+# Ninguém dá de presente: suplemento, remédio e cuidado de saúde.
+TERMOS_NAO_PRESENTE = ("creatina", "whey", "colageno", "suplemento", "suplementos", "capsulas",
+                       "comprimidos", "vitamina", "multivitaminico", "omega 3", "pre treino",
+                       "termogenico", "bcaa", "glutamina", "melatonina", "remedio",
+                       "emagrecedor", "refil", "clareador", "antiqueda", "minoxidil")
+SEMELHANCA_MAXIMA = 0.4
+_SEM_TIPO = {"kit", "combo", "conjunto", "jogo", "novo", "nova", "original", "promocao", "oferta"}
+
+
+def _tem_termo(oferta, termos):
+    titulo = desempenho._normalizar(oferta.get("productName"))
+    return any(desempenho._contem_termo(titulo, termo) for termo in termos)
+
+
+def tipo_do_produto(oferta):
+    """Primeira palavra que diz o que é o produto ("kit 2x sérum..." -> "serum")."""
+    for palavra in desempenho._normalizar(oferta.get("productName")).split():
+        if len(palavra) >= 3 and not palavra[0].isdigit() and palavra not in _SEM_TIPO:
+            return palavra
+    return ""
+
+
+def _repete_produto(escolhidas, oferta, limite_do_tipo):
+    """Já há um quase igual (mesma marca e tipo) ou itens demais do mesmo tipo?"""
+    if any(desempenho.produtos_semelhantes(o, oferta, SEMELHANCA_MAXIMA) for o in escolhidas):
+        return True
+    tipo = tipo_do_produto(oferta)
+    return bool(tipo) and sum(tipo_do_produto(o) == tipo for o in escolhidas) >= limite_do_tipo
+
+
 def cabe_na_lista(escolhidas, oferta, tema):
-    """No máximo 2 da mesma categoria (salvo nos temas de uma categoria só)."""
+    """Produtos variados: sem quase iguais, sem itens íntimos e no máximo 2 da
+    mesma categoria (nos temas de uma categoria só, no máximo 2 do mesmo tipo)."""
     if any(o["oferta_id"] == oferta["oferta_id"] for o in escolhidas):
         return False
     # Regra do carrossel: sem nome legível (só selo e preço), a oferta fica de fora.
@@ -125,7 +161,14 @@ def cabe_na_lista(escolhidas, oferta, tema):
         carrossel_card.titulo_do_slide(oferta)
     except ValueError:
         return False
-    if tema[0] in TEMAS_DE_UMA_CATEGORIA:
+    if _tem_termo(oferta, TERMOS_INTIMOS):
+        return False
+    if tema[0] == "presentes" and _tem_termo(oferta, TERMOS_NAO_PRESENTE):
+        return False
+    uma_categoria = tema[0] in TEMAS_DE_UMA_CATEGORIA
+    if _repete_produto(escolhidas, oferta, 2 if uma_categoria else 1):
+        return False
+    if uma_categoria:
         return True
     categoria = _categoria(oferta)
     return not categoria or sum(_categoria(o) == categoria for o in escolhidas) < MAX_POR_CATEGORIA
