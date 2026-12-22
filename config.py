@@ -237,6 +237,10 @@ CAROSSEL_DIAS_SEM_REPETIR_TEMA = max(0, min(30, _int("CAROSSEL_DIAS_SEM_REPETIR_
 CAROSSEL_HASHTAGS = " ".join((_get("CAROSSEL_HASHTAGS")
                               or "#achadinhos #achadinhosdacasa #ofertas #promoção #comprinhas").split()[:5])
 
+# Top 5 numerado nos Stories. Ligado, substitui os Stories avulsos.
+TOP5_ATIVO = _bool("TOP5_ATIVO", False)
+TOP5_HORAS = _horas("TOP5_HORAS", "12,19")
+
 # --- AliExpress (API de afiliado) ---
 ALIEXPRESS_APP_KEY = _get("ALIEXPRESS_APP_KEY")
 ALIEXPRESS_APP_SECRET = _get("ALIEXPRESS_APP_SECRET")

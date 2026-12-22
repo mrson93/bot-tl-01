@@ -11,7 +11,9 @@ export async function onRequestPost({request,env}){
   await env.DB.batch([
     env.DB.prepare('INSERT INTO achados(id,tema,criado_em,itens) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET tema=excluded.tema,criado_em=excluded.criado_em,itens=excluded.itens')
       .bind(lista.id,lista.tema,lista.criado_em,JSON.stringify(lista.itens)),
-    env.DB.prepare('DELETE FROM achados WHERE id NOT IN (SELECT id FROM achados ORDER BY criado_em DESC LIMIT ?)').bind(GUARDAR),
+    // Carrosséis e Top 5 têm cota própria: um não apaga o histórico do outro.
+    env.DB.prepare("DELETE FROM achados WHERE id NOT LIKE '%-top5' AND id NOT IN (SELECT id FROM achados WHERE id NOT LIKE '%-top5' ORDER BY criado_em DESC LIMIT ?)").bind(GUARDAR),
+    env.DB.prepare("DELETE FROM achados WHERE id LIKE '%-top5' AND id NOT IN (SELECT id FROM achados WHERE id LIKE '%-top5' ORDER BY criado_em DESC LIMIT ?)").bind(GUARDAR),
   ]);
   return json({ok:true,id:lista.id},201);
 }

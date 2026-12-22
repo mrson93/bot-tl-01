@@ -50,6 +50,8 @@ import video_reel
 import relatorio
 import seguranca
 import shortlinks
+import story_card
+import top5
 import site_publisher
 import observabilidade
 import monitor
@@ -286,7 +288,8 @@ def publicar_assinaturas_se_preciso(agora=None, alertas_cupom=0):
                 for chave in ASSINATURAS)
             + int(publicar_post_do_dia_se_preciso(agora))
             + int(publicar_reels_se_preciso(agora))
-            + int(publicar_carrossel_se_preciso(agora)))
+            + int(publicar_carrossel_se_preciso(agora))
+            + int(publicar_top5_se_preciso(agora)))
 
 
 def texto_post_do_dia(oferta, limite_titulo=110):
@@ -639,6 +642,126 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
     return bool(publicados)
 
 
+def _top5_recentes():
+    """{oferta_id: quando saiu} das sequências dos últimos 3 dias."""
+    try:
+        dados = json.loads(store._estado("top5_recentes") or "{}")
+        return {str(k): int(v) for k, v in dados.items()}
+    except (TypeError, ValueError, AttributeError):
+        return {}
+
+
+def escolher_top5(agora):
+    """5 (oferta, fonte, foto) já postadas, variadas e conferidas na loja, ou None."""
+    fim = agora.timestamp()
+    recentes = {k for k, v in _top5_recentes().items() if v >= fim - 3 * 86400}
+    medias, cliques = {}, {}
+    try:
+        medias = site_publisher.ler_medias_shopee()
+    except Exception as erro:
+        print(f"   ⚠️  Top 5 sem médias do site: {seguranca.redigir_segredos(erro)}")
+    try:
+        cliques = site_publisher.resumo_cliques(
+            agora - timedelta(days=3), agora).get("por_oferta") or {}
+    except Exception:
+        pass
+    escolhidas, vistos, consultas = [], set(), 0
+    for dias in (1, 3):   # só amplia a janela se as últimas 24 h não bastarem
+        candidatas = []
+        for o in store.candidatas_reel(fim - dias * 86400, fim,
+                                       config.CAROSSEL_DESCONTO_MINIMO, limite=200):
+            if (o["fonte"] not in REELS_FONTES or o["oferta_id"] in recentes
+                    or o["oferta_id"] in vistos):
+                continue
+            try:
+                o["_historico_preco"] = store.historico_preco(o["fonte"], o["oferta_id"], fim)
+            except Exception:
+                o["_historico_preco"] = None
+            if not telegram_poster.desconto_inflado(o):
+                candidatas.append(o)
+        for oferta in top5.ordenar(candidatas, cliques):
+            if len(escolhidas) == top5.QUANTIDADE or consultas >= 25:
+                break
+            if not carrossel.cabe_na_lista([o for o, _, _ in escolhidas], oferta, top5.TEMA):
+                continue
+            vistos.add(oferta["oferta_id"])
+            consultas += 1
+            par = _conferir_na_loja(oferta, medias)
+            # A loja pode devolver outro nome: a variedade vale para o atual.
+            if not par or not carrossel.cabe_na_lista(
+                    [o for o, _, _ in escolhidas], par[0], top5.TEMA):
+                continue
+            foto = story_card._baixar_imagem(par[0].get("imageUrl"))
+            if foto is not None:
+                escolhidas.append((*par, foto))
+        if len(escolhidas) == top5.QUANTIDADE:
+            return escolhidas
+    return None
+
+
+def publicar_top5_se_preciso(agora=None, forcar=False):
+    """Em TOP5_HORAS, a sequência numerada nos Stories com links em /achados."""
+    agora = agora or datetime.now(FUSO_BRASILIA)
+    agora = (agora.replace(tzinfo=FUSO_BRASILIA) if agora.tzinfo is None
+             else agora.astimezone(FUSO_BRASILIA))
+    if not top5.esta_configurado():
+        return False
+    data, campanha = agora.date().isoformat(), f"top5_{agora.hour:02d}"
+    if not forcar and (not config.TOP5_ATIVO or agora.hour not in config.TOP5_HORAS
+                       or store.campanha_enviada(data, campanha, top5.NOME)):
+        return False
+    try:
+        escolhidas = escolher_top5(agora)
+        if not escolhidas:
+            print("🏆 Top 5: menos de 5 ofertas variadas conferidas na loja.")
+            store.marcar_campanha_enviada(data, campanha, top5.NOME)
+            return False
+        conta = instagram_stories._conta_instagram()
+        if not top5.cabe_no_limite(conta):
+            print("🏆 Top 5: sem espaço no limite de 24 h do Instagram.")
+            return False
+        titulo = top5.titulo(agora)
+        ofertas = [o for o, _, _ in escolhidas]
+        itens = []
+        for i, (oferta, fonte, _) in enumerate(escolhidas, 1):
+            link = fonte.gerar_link(oferta.get("productUrl"), top5.TRACKING_ID, etiquetas(oferta))
+            if shortlinks.esta_configurado():
+                try:
+                    link = shortlinks.criar(link, oferta["oferta_id"], top5.NOME, fonte.NOME)
+                except Exception as erro:
+                    print(f"   ⚠️  Top 5 com link oficial: {seguranca.redigir_segredos(erro)}")
+            itens.append(carrossel.item_da_pagina(i, oferta, link))
+        urls = carrossel._hospedar(top5.gerar(titulo, ofertas, [f for _, _, f in escolhidas]))
+        time.sleep(3)
+        containers = top5.preparar(conta, urls)
+        # A página vem antes do primeiro Story, e só com tudo pronto na Meta:
+        # assim os números da página nunca ficam diferentes dos que estão no ar.
+        carrossel.publicar_na_pagina(top5.CHAVE, titulo, itens, agora)
+    except Exception as erro:
+        print(f"   ⚠️  Top 5 não montado: {seguranca.redigir_segredos(erro)}")
+        observabilidade.evento("campanha_falha", canal=top5.NOME, fonte="Top 5", motivo="montagem")
+        return False
+    feitos, erro = top5.publicar(conta, containers)
+    # Mesmo com falha não há nova tentativa: repetir duplicaria os que saíram.
+    store.marcar_campanha_enviada(data, campanha, top5.NOME)
+    if erro is not None:
+        print(f"   ⚠️  Top 5 parou no Story {feitos + 1} de {len(containers)}: "
+              f"{seguranca.redigir_segredos(erro)}")
+        observabilidade.evento("campanha_falha", canal=top5.NOME, fonte="Top 5",
+                               motivo="erro_canal_manual" if forcar else "erro_canal_automatico")
+    if not feitos:
+        return False
+    corte = int(agora.timestamp()) - 3 * 86400
+    recentes = {k: v for k, v in _top5_recentes().items() if v >= corte}
+    recentes.update({o["oferta_id"]: int(agora.timestamp()) for o in ofertas})
+    store._definir_estado("top5_recentes", json.dumps(recentes))
+    if erro is None:
+        observabilidade.evento("campanha_publicada", canal=top5.NOME, fonte="Top 5",
+                               motivo="manual" if forcar else "automatica")
+    print(f"🏆 {titulo}: {feitos} de {len(containers)} Stories publicados.")
+    return erro is None
+
+
 class _MaisVendidosMercadoLivre:
     """Mercado Livre restrito aos mais vendidos da API (sem a lista manual)."""
     NOME = mercadolivre.NOME
@@ -683,6 +806,7 @@ def executar_campanha(nome):
         "alerta_bot": lambda: publicar_assinatura_se_preciso("alerta_bot", forcar=True),
         "post_do_dia": lambda: publicar_post_do_dia_se_preciso(forcar=True),
         "reels": lambda: publicar_reels_se_preciso(forcar=True),
+        "top5": lambda: publicar_top5_se_preciso(forcar=True),
         "carrossel": lambda: publicar_carrossel_se_preciso(forcar=True),
         "post_fixado_alerta": lambda: post_fixado.executar(),
         "post_fixado_facebook": lambda: post_fixado.trocar_facebook(),

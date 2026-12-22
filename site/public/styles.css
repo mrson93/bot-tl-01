@@ -834,3 +834,20 @@ footer{grid-template-columns:1fr;gap:20px}
 .achados-anteriores{margin:12px 0;border:1px solid var(--line);background:white;padding:10px 14px}
 .achados-anteriores summary{cursor:pointer;font-weight:700}
 .achados-anteriores .story-offer-grid{margin-top:12px}
+.achados-atalhos{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.achados-atalhos a{padding:10px 16px;border-radius:99px;background:#111;color:#fff;font-weight:700;text-decoration:none}
+/* Lista numerada: no celular os 5 produtos ficam em linhas, fáceis de achar pelo número. */
+.achados-lista .story-offer-media{position:relative}
+.achados-numero{position:absolute;top:8px;left:8px;z-index:1;min-width:38px;height:38px;border-radius:99px;background:#ffc400;color:#161616;font-size:21px;font-weight:800;line-height:38px;text-align:center}
+.achados-tema,#top5,#post{scroll-margin-top:175px}
+@media (max-width:600px){
+.achados-lista{grid-template-columns:1fr;gap:10px}
+.achados-lista .story-offer-card{display:grid;grid-template-columns:124px 1fr;align-items:stretch}
+.achados-lista .story-offer-media{aspect-ratio:auto;height:auto;min-height:124px;padding:6px;background:#fff}
+.achados-lista .story-offer-media img{width:100%;height:100%;max-height:150px;object-fit:contain;padding:0}
+.achados-lista .story-offer-body{padding:10px 12px;min-width:0}
+.achados-lista h2{font-size:14px;line-height:1.3;margin:4px 0;min-height:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.achados-lista .price{font-size:20px;margin:2px 0}
+.achados-lista .achados-antes{margin:0 0 6px;font-size:12px}
+.achados-lista .buy{padding:9px 12px;font-size:14px;margin-top:4px}
+}

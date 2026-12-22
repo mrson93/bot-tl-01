@@ -28,6 +28,8 @@ def esta_configurada() -> bool:
 
 
 def pode_publicar() -> bool:
+    if config.TOP5_ATIVO:   # a sequência numerada substitui os Stories avulsos
+        return False
     limite = config.INSTAGRAM_MAX_STORIES_DIA
     turno, inicio, fim = turnos.janela()
     return esta_configurada() and (
@@ -42,7 +44,7 @@ def _endpoint(recurso: str) -> str:
     if not _VERSAO.fullmatch(versao):
         raise ValueError("Versão da Graph API do Instagram inválida")
     if not re.fullmatch(
-        r"\d+(?:/(?:media|media_publish|subscribed_apps|stories|conversations))?", recurso
+        r"\d+(?:/(?:media|media_publish|subscribed_apps|stories|conversations|content_publishing_limit))?", recurso
     ):
         raise ValueError("Recurso da Graph API do Instagram inválido")
     return f"https://graph.facebook.com/{versao}/{recurso}"
