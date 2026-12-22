@@ -128,6 +128,31 @@ class TemasTest(unittest.TestCase):
         self.assertNotEqual(carrossel.temas_do_dia(date(2026, 12, 12))[0],
                             carrossel.temas_do_dia(date(2026, 12, 13))[0])
 
+    def test_tema_recente_vai_para_o_fim_do_mais_antigo_ao_mais_novo(self):
+        dia = date(2026, 12, 21)
+        normal = [t[0] for t in carrossel.temas_do_dia(dia)]
+        ordem = [t[0] for t in carrossel.temas_do_dia(dia, {normal[0]: 200, normal[1]: 100})]
+        self.assertEqual(normal[2:] + [normal[1], normal[0]], ordem)
+
+    def test_titulo_do_tema_geral_alterna_e_os_demais_nao(self):
+        quedas = next(t for t in carrossel.TEMAS if t[0] == "quedas")
+        beleza = next(t for t in carrossel.TEMAS if t[0] == "beleza")
+        hoje = carrossel.titulo_do_tema(quedas, date(2026, 12, 21))
+        for dia in (22, 28, 29):
+            self.assertNotEqual(hoje, carrossel.titulo_do_tema(quedas, date(2026, 12, dia)))
+        self.assertEqual(beleza[1], carrossel.titulo_do_tema(beleza, date(2026, 12, 21)))
+
+    def test_todo_tema_tem_pergunta_na_legenda(self):
+        for tema in carrossel.TEMAS:
+            self.assertTrue(carrossel.PERGUNTAS[tema[0]].endswith("?"), tema[0])
+        texto = carrossel.legenda("TEMA", [oferta(1)], "Qual você levaria?")
+        self.assertLess(texto.index("Qual você levaria?"), texto.index("Salva"))
+
+    def test_tema_de_uma_categoria_aceita_cinco_da_mesma(self):
+        beleza = next(t for t in carrossel.TEMAS if t[0] == "beleza")
+        quatro = [oferta(i, categoria="beleza") for i in range(1, 5)]
+        self.assertTrue(carrossel.cabe_na_lista(quatro, oferta(5, categoria="beleza"), beleza))
+
     def test_filtros_e_limite_por_categoria(self):
         casa50 = next(t for t in carrossel.TEMAS if t[0] == "casa50")
         ofertas = [oferta(1, price=45), oferta(2, price=80), oferta(3, categoria="beleza", price=10)]
@@ -285,6 +310,13 @@ class FluxoTest(unittest.TestCase):
         gerar.assert_not_called()
         # Os mesmos produtos não voltam em 14 dias.
         self.assertTrue(store.carrossel_recente(lista["itens"][0]["oferta_id"], self.agora.timestamp() - 86400))
+
+    def test_nao_repete_o_tema_no_dia_seguinte(self):
+        primeiro, _ = main.escolher_carrossel(self.agora)
+        store.registrar_carrossel(["outro"], "Instagram Carrossel", primeiro[0], "1",
+                                  self.agora.timestamp() - 86400)
+        segundo, _ = main.escolher_carrossel(self.agora)
+        self.assertNotEqual(primeiro[0], segundo[0])
 
     def test_fora_do_horario_nao_faz_nada(self):
         saiu, gerar, *_ = self._publicar(agora=self.agora.replace(hour=15))

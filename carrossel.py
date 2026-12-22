@@ -51,15 +51,61 @@ TEMAS = (
      lambda o, c: c.get(o["oferta_id"], 0) > 0, lambda o, c=None: 0, ()),
     ("casa100", "5 ACHADOS DE CASA ATÉ R$ 100",
      lambda o, c: _categoria(o) in CATEGORIAS_CASA and 0 < _preco(o) <= 100, _queda, ()),
-    ("cozinha", "ACHADOS DE COZINHA", lambda o, c: _categoria(o) == "cozinha", _queda, ()),
+    ("cozinha", "COZINHA NOVA GASTANDO POUCO", lambda o, c: _categoria(o) == "cozinha", _queda, ()),
+    ("beleza", "ACHADOS DE BELEZA QUE VALEM CADA CENTAVO",
+     lambda o, c: _categoria(o) == "beleza", _queda, ()),
+    ("moda", "LOOK NOVO SEM ESTOURAR O CARTÃO",
+     lambda o, c: _categoria(o) == "moda" and 0 < _preco(o) <= 200, _queda, ()),
+    ("esportes", "PRA TREINAR GASTANDO MENOS",
+     lambda o, c: _categoria(o) == "esportes", _queda, ()),
+    ("infantil", "A CRIANÇADA VAI AMAR",
+     lambda o, c: _categoria(o) == "infantil", _queda, ()),
+    ("pet", "MIMOS PRO SEU PET", lambda o, c: _categoria(o) == "pet", _queda, ()),
 )
+TEMAS_DE_UMA_CATEGORIA = {"casa50", "casa100", "cozinha", "beleza", "moda", "esportes",
+                          "infantil", "pet"}
+# O tema geral é o que mais sai (serve para qualquer produto): o título muda a
+# cada vez, para o feed não mostrar a mesma capa.
+TITULOS_ALTERNADOS = {
+    # 5 títulos: quem volta depois de 7 ou 8 dias nunca cai no mesmo.
+    "quedas": ("CAIU DE PREÇO ESTA SEMANA", "5 PREÇOS QUE VALEM O PRINT",
+               "O PREÇO CAIU, A GENTE AVISA", "5 OFERTAS SEM DESCONTO FAKE",
+               "PRA COMPRAR SEM PESO NA CONSCIÊNCIA"),
+}
+# Pergunta da legenda: comentário é o que faz o post chegar a quem não segue.
+PERGUNTAS = {
+    "casa50": "Qual desses vai pra sua casa?",
+    "casa100": "Qual desses falta na sua casa?",
+    "quedas": "Qual você estava esperando baixar?",
+    "presentes": "Pra quem você daria um desses?",
+    "cliques": "Você também clicaria em qual?",
+    "cozinha": "Qual desses ia facilitar a sua vida na cozinha?",
+    "beleza": "Qual desses você já usa e recomenda?",
+    "moda": "Qual combina mais com você?",
+    "esportes": "Qual ia te fazer voltar a treinar?",
+    "infantil": "Qual ia fazer a festa aí em casa?",
+    "pet": "Conta aqui o nome do seu pet: qual ele ia escolher?",
+}
 
 
-def temas_do_dia(data):
-    """Temas na ordem de tentativa: o do dia primeiro, depois os seguintes."""
+def temas_do_dia(data, usados=None):
+    """Temas na ordem de tentativa: o do dia primeiro, depois os seguintes.
+
+    `usados` é {tema: quando saiu}. Quem saiu há pouco vai para o fim da fila,
+    do mais antigo para o mais recente, e só volta se nenhum outro fechar.
+    """
+    usados = usados or {}
     validos = [t for t in TEMAS if not t[4] or data.month in t[4]]
     inicio = data.toordinal() % len(validos)
-    return validos[inicio:] + validos[:inicio]
+    ordem = validos[inicio:] + validos[:inicio]
+    return ([t for t in ordem if t[0] not in usados]
+            + sorted((t for t in ordem if t[0] in usados), key=lambda t: usados[t[0]]))
+
+
+def titulo_do_tema(tema, data):
+    """Título da capa; o do tema geral alterna conforme o dia."""
+    opcoes = TITULOS_ALTERNADOS.get(tema[0]) or (tema[1],)
+    return opcoes[data.toordinal() % len(opcoes)]
 
 
 def ordenar(tema, candidatas, cliques):
@@ -79,7 +125,7 @@ def cabe_na_lista(escolhidas, oferta, tema):
         carrossel_card.titulo_do_slide(oferta)
     except ValueError:
         return False
-    if tema[0] in {"casa50", "casa100", "cozinha"}:
+    if tema[0] in TEMAS_DE_UMA_CATEGORIA:
         return True
     categoria = _categoria(oferta)
     return not categoria or sum(_categoria(o) == categoria for o in escolhidas) < MAX_POR_CATEGORIA
@@ -94,7 +140,7 @@ def _nome_curto(oferta, limite=60):
     return video_reel._titulo_curto(oferta, limite)
 
 
-def legenda(titulo_tema, ofertas):
+def legenda(titulo_tema, ofertas, pergunta=""):
     frase = titulo_tema.capitalize().replace("r$", "R$")
     linhas = [f"{frase} 👇", ""]
     for i, oferta in enumerate(ofertas, 1):
@@ -102,14 +148,15 @@ def legenda(titulo_tema, ofertas):
         queda = f" (-{valores[3]}%)" if valores else ""
         linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{queda}")
     # No máximo 2 emojis na legenda (👇 e 🔗): mais que isso tem cara de spam.
-    linhas += ["", "Salva pra não perder e manda pra quem precisa.",
+    linhas += ["", *([pergunta] if pergunta else []),
+               "Salva pra não perder e manda pra quem precisa.",
                "🔗 Links no perfil: canaltabarato.com.br/achados",
                "Mais ofertas todo dia no canal Tá Barato no Telegram.",
                "#ad · Preços podem mudar.", "", config.CAROSSEL_HASHTAGS]
     return "\n".join(linhas).strip()[:2100]
 
 
-def legenda_facebook(titulo_tema, ofertas, itens):
+def legenda_facebook(titulo_tema, ofertas, itens, pergunta=""):
     """Facebook aceita link clicável na legenda: cada achado com o seu link."""
     frase = titulo_tema.capitalize().replace("r$", "R$")
     linhas = [f"{frase} 👇", ""]
@@ -118,7 +165,7 @@ def legenda_facebook(titulo_tema, ofertas, itens):
         queda = f" (-{valores[3]}%)" if valores else ""
         linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{queda}")
         linhas.append(f"👉 {reels.link_clicavel(item['link'], 'Link do carrossel')}")
-    linhas += ["", "💾 Salva pra não perder e manda pra quem precisa.",
+    linhas += ["", *([pergunta] if pergunta else []), "💾 Salva pra não perder e manda pra quem precisa.",
                "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
                "#ad · Preços podem mudar.", "", config.CAROSSEL_HASHTAGS]
     return "\n".join(linhas).strip()[:2100]

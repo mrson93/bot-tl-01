@@ -730,6 +730,14 @@ def carrossel_recente(oferta_id, desde):
                            (str(oferta_id), int(desde))).fetchone() is not None
 
 
+def temas_carrossel_recentes(desde):
+    """{tema: quando saiu pela última vez} dos carrosséis publicados desde então."""
+    with _conn() as con:
+        return {tema: int(quando) for tema, quando in con.execute(
+            "SELECT tema, MAX(publicado_em) FROM carrosseis WHERE publicado_em>=? "
+            "AND tema IS NOT NULL GROUP BY tema", (int(desde),))}
+
+
 def registrar_carrossel(oferta_ids, canal, tema, media_id=None, agora=None):
     with _conn() as con:
         con.executemany(

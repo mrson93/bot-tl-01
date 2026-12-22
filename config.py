@@ -232,6 +232,8 @@ CAROSSEL_HORAS = _horas("CAROSSEL_HORAS", "20")
 CAROSSEL_FACEBOOK_ATIVO = _bool("CAROSSEL_FACEBOOK_ATIVO", True)
 CAROSSEL_DESCONTO_MINIMO = max(5, min(80, _int("CAROSSEL_DESCONTO_MINIMO", 15)))
 CAROSSEL_DIAS_SEM_REPETIR = max(1, min(90, _int("CAROSSEL_DIAS_SEM_REPETIR", 14)))
+# O mesmo tema só volta depois disso (salvo se nenhum outro fechar 5 achados).
+CAROSSEL_DIAS_SEM_REPETIR_TEMA = max(0, min(30, _int("CAROSSEL_DIAS_SEM_REPETIR_TEMA", 7)))
 CAROSSEL_HASHTAGS = " ".join((_get("CAROSSEL_HASHTAGS")
                               or "#achadinhos #achadinhosdacasa #ofertas #promoção #comprinhas").split()[:5])
 

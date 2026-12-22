@@ -79,14 +79,16 @@ def _base(fundo=design.AMARELO):
     return canvas, ImageDraw.Draw(canvas)
 
 
-def capa(titulo_tema, fotos, ofertas=()):
+def capa(titulo_tema, fotos, ofertas=(), escura=False):
     """Título do tema, o gancho (maior queda e menor preço), o primeiro achado
     em destaque e os demais em miniatura: no feed, 5 miniaturas iguais ficavam
-    pequenas demais para dizer o que tem dentro."""
-    canvas, draw = _base()
+    pequenas demais para dizer o que tem dentro. A versão escura alterna com a
+    amarela, para o feed não virar uma parede da mesma capa."""
+    cor = design.AMARELO if escura else design.TINTA
+    canvas, draw = _base(design.TINTA if escura else design.AMARELO)
     linhas, fonte = design.ajustar(draw, titulo_tema, 960, 260, (104, 96, 88, 80, 72),
                                    peso="forte", max_linhas=3, cortar=True)
-    y = design.texto_centro(draw, 200, linhas, fonte)
+    y = design.texto_centro(draw, 200, linhas, fonte, cor=cor)
     texto_gancho = gancho_da_capa(ofertas) or f"{len(fotos)} achados com preço em queda"
     f_gancho = design.fonte(44, "forte")
     caixa = design.pilula(draw, (LARGURA // 2, y + 30 + 33), texto_gancho, f_gancho,
@@ -105,7 +107,8 @@ def capa(titulo_tema, fotos, ofertas=()):
             ajustada = ImageOps.contain(foto, (lado - 28, lado - 28), Image.Resampling.LANCZOS)
             canvas.paste(ajustada, (x + (lado - ajustada.width) // 2,
                                     linha_mini + (lado - ajustada.height) // 2))
-    design.texto_centro(draw, ALTURA - 104, "arrasta pro lado »", design.fonte(52, "forte"))
+    design.texto_centro(draw, ALTURA - 104, "arrasta pro lado »", design.fonte(52, "forte"),
+                        cor=cor)
     return canvas
 
 
@@ -160,10 +163,10 @@ def jpeg(imagem) -> bytes:
         raise ValueError("Slide do carrossel passou de 850 KB") from erro
 
 
-def gerar(titulo_tema, ofertas, baixar=card._baixar_imagem):
+def gerar(titulo_tema, ofertas, baixar=card._baixar_imagem, escura=False):
     """Lista de JPEGs: capa, um por oferta (na ordem) e fechamento."""
     fotos = [baixar(o.get("imageUrl")) for o in ofertas]
-    slides = [capa(titulo_tema, fotos, ofertas)]
+    slides = [capa(titulo_tema, fotos, ofertas, escura)]
     slides += [slide_produto(i, o, f) for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
     slides.append(fechamento())
     return [jpeg(s) for s in slides]

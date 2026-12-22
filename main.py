@@ -539,7 +539,8 @@ def escolher_carrossel(agora):
         medias = site_publisher.ler_medias_shopee()
     except Exception as erro:
         print(f"   ⚠️  Carrossel sem médias do site: {seguranca.redigir_segredos(erro)}")
-    for tema in carrossel.temas_do_dia(agora.date()):
+    usados = store.temas_carrossel_recentes(fim - config.CAROSSEL_DIAS_SEM_REPETIR_TEMA * 86400)
+    for tema in carrossel.temas_do_dia(agora.date(), usados):
         if tema[0] == "cliques" and not cliques:
             try:
                 cliques = site_publisher.resumo_cliques(
@@ -590,6 +591,8 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
         return False
     tema, pares = escolha
     ofertas = [o for o, _ in pares]
+    titulo = carrossel.titulo_do_tema(tema, agora.date())
+    pergunta = carrossel.PERGUNTAS.get(tema[0], "")
     try:
         itens = []
         for i, (oferta, fonte) in enumerate(pares, 1):
@@ -600,11 +603,12 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
                 except Exception as erro:
                     print(f"   ⚠️  Carrossel com link oficial: {seguranca.redigir_segredos(erro)}")
             itens.append(carrossel.item_da_pagina(i, oferta, link))
-        slides = carrossel_card.gerar(tema[1], ofertas)
-        textos = {carrossel.NOME_INSTAGRAM: carrossel.legenda(tema[1], ofertas),
-                  carrossel.NOME_FACEBOOK: carrossel.legenda_facebook(tema[1], ofertas, itens)}
+        slides = carrossel_card.gerar(titulo, ofertas, escura=agora.date().toordinal() % 2 == 1)
+        textos = {carrossel.NOME_INSTAGRAM: carrossel.legenda(titulo, ofertas, pergunta),
+                  carrossel.NOME_FACEBOOK: carrossel.legenda_facebook(
+                      titulo, ofertas, itens, pergunta)}
         # A página dos links vai antes do post: quem abrir a bio já encontra a lista.
-        carrossel.publicar_na_pagina(tema[0], tema[1], itens, agora)
+        carrossel.publicar_na_pagina(tema[0], titulo, itens, agora)
         urls = carrossel._hospedar(slides)
     except Exception as erro:
         print(f"   ⚠️  Carrossel não montado: {seguranca.redigir_segredos(erro)}")
@@ -627,7 +631,7 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
         store.marcar_campanha_enviada(data, campanha, canal)
         observabilidade.evento("campanha_publicada", canal=canal, fonte="Carrossel",
                                motivo="manual" if forcar else "automatica")
-        print(f"🖼 Carrossel no {canal}: {tema[1]} ({len(slides)} imagens)")
+        print(f"🖼 Carrossel no {canal}: {titulo} ({len(slides)} imagens)")
     if publicados:
         for canal in falhas:
             store.marcar_campanha_enviada(data, campanha, canal)
