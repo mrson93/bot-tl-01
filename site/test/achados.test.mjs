@@ -50,7 +50,9 @@ test("top 5 dos Stories: no topo de /achados e /stories, sem apagar os carrossé
   assert.equal((await post(env, lista("2026122120-quedas", agora - 7200, "CAIU DE PREÇO"))).status, 201);
   assert.equal((await post(env, lista("2026122212-top5", agora - 3600, "TOP 5 DO DIA"))).status, 201);
   assert.equal((await post(env, lista("2026122219-top5", agora, "TOP 5 DA NOITE"))).status, 201);
-  const pagina = await (await onRequestGet({ env })).text();
+  const resposta = await onRequestGet({ env });
+  assert.equal(resposta.headers.get("cache-control"), "public, max-age=15");
+  const pagina = await resposta.text();
   assert.ok(pagina.indexOf("TOP 5 DA NOITE") < pagina.indexOf("TOP 5 DO DIA"));
   assert.ok(pagina.indexOf("TOP 5 DO DIA") < pagina.indexOf("CAIU DE PREÇO"));
   assert.match(pagina, /href="#top5"/);

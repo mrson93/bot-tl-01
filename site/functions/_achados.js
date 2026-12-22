@@ -5,6 +5,8 @@ import {html,money} from './_site.js';
 export const LINK_HOSTS='canaltabarato.com.br,shopee.com.br,amazon.com.br,amzn.to,mercadolivre.com.br';
 export const IMAGEM_HOSTS='cf.shopee.com.br,susercontent.com,media-amazon.com,ssl-images-amazon.com,mlstatic.com';
 export const GUARDAR=30;
+// Curto e sem cópia vencida: com a lista antiga, o "Nº 3" do Story abriria outro produto.
+export const CACHE_LISTA='public, max-age=15';
 
 const texto=(v,limite)=>String(v??'').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,limite);
 const numero=(v)=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.round(n*100)/100:null;};
