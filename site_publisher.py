@@ -1,5 +1,7 @@
 """Publica na vitrine própria sem interferir nos canais sociais."""
 import base64
+import functools
+import json
 import time
 import re
 import unicodedata
@@ -45,6 +47,42 @@ def _timestamp(valor):
         return None
 
 
+def _com_copia_de_seguranca(nome):
+    """Guarda a última leitura boa; se o site falhar, devolve essa cópia.
+
+    Em 23/12/2026 a cota diária do banco do site estourou às 19h25 e o bot ficou
+    sem ofertas até as 21h, com a reserva da Amazon cheia. A cópia volta com a
+    hora em que foi lida na loja, então o prazo de validade de cada loja
+    continua valendo. "Sem cópia" (404) é resposta do site, não falha.
+    """
+    def decorador(ler):
+        @functools.wraps(ler)
+        def com_copia(*args):
+            chave = ":".join(["copia_site", nome, *map(str, args)])
+            try:
+                copia = ler(*args)
+            except (requests.RequestException, RuntimeError, ValueError) as erro:
+                try:
+                    salva = json.loads(store._estado(chave) or "null")
+                    capturada, itens = salva
+                except Exception:
+                    raise erro
+                print(f"   🛟 Site fora do ar ({nome}): usando a cópia de "
+                      f"{max(0, int((time.time() - capturada) / 60))} min atrás.")
+                return capturada, itens
+            if copia and copia[1]:
+                try:
+                    if store._estado(f"{chave}:em") != str(copia[0]):
+                        store._definir_estado(chave, json.dumps(copia, ensure_ascii=False))
+                        store._definir_estado(f"{chave}:em", copia[0])
+                except Exception as erro:
+                    print(f"   ⚠️  Cópia de segurança não guardada: {seguranca.redigir_segredos(erro)}")
+            return copia
+        return com_copia
+    return decorador
+
+
+@_com_copia_de_seguranca("lista_amazon")
 def ler_lista_amazon(lista_id):
     """Cópia da lista de ideias da Amazon enviada pela extensão: (epoch, páginas)."""
     resposta = requests.get(
@@ -83,6 +121,7 @@ def ler_cupons_mercadolivre():
     return capturada, cupons
 
 
+@_com_copia_de_seguranca("ofertas_amazon")
 def ler_ofertas_amazon():
     """Ofertas do Dia lidas pela busca automática da extensão: (epoch, ofertas)."""
     resposta = requests.get(
@@ -101,6 +140,7 @@ def ler_ofertas_amazon():
     return capturada, [d for d in dados.get("deals") or [] if isinstance(d, dict)]
 
 
+@_com_copia_de_seguranca("mercadolivre")
 def ler_lista_mercadolivre():
     """Cópia dos mais vendidos do Mercado Livre enviada pela extensão: (epoch, itens)."""
     resposta = requests.get(

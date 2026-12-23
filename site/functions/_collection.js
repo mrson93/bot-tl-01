@@ -22,12 +22,24 @@ async function collectionValues(env,column) {
   const memo=valuesMemo.get(column);
   if(memo&&memo.expires>Date.now()) return memo.rows;
   // Os robôs abrem muitas páginas de loja: a lista (que varre o catálogo
-  // inteiro) fica 6 h no cache da Cloudflare, além da memória da instância.
-  const rows=await cachedJson(`collection-values:${column}`,6*3600,async()=>(await env.DB.prepare(
-    `SELECT DISTINCT ${column} value FROM offers WHERE availability!='unavailable' AND ${column} IS NOT NULL AND TRIM(${column})!=''`
-  ).all()).results||[]);
+  // inteiro) fica 24 h no cache da Cloudflare, além da memória da instância.
+  const rows=await cachedJson(`collection-values:${column}`,24*3600,()=>lerValores(env,column));
   valuesMemo.set(column,{rows,expires:Date.now()+VALUES_TTL_MS});
   return rows;
+}
+
+async function lerValores(env,column) {
+  return (await env.DB.prepare(
+    `SELECT DISTINCT ${column} value FROM offers WHERE availability!='unavailable' AND ${column} IS NOT NULL AND TRIM(${column})!=''`
+  ).all()).results||[];
+}
+
+// Loja que entrou hoje ainda não está na lista de 24 h: confere numa segunda
+// lista, de 6 h, antes de responder "não encontrada".
+async function acharValor(env,column,slug) {
+  const igual=row=>slugify(row.value)===slug;
+  return (await collectionValues(env,column)).find(igual)
+    ||(await cachedJson(`collection-values-novos:${column}`,6*3600,()=>lerValores(env,column))).find(igual);
 }
 
 const POR_PAGINA=100;
@@ -36,7 +48,7 @@ export async function collectionPage(env,kind,requestedSlug,pagina=1) {
   pagina=Math.max(1,Math.min(50,Math.floor(Number(pagina))||1));
   const config=CONFIG[kind];
   if(!config) return notFound();
-  const selected=(await collectionValues(env,config.column)).find(row=>slugify(row.value)===requestedSlug);
+  const selected=await acharValor(env,config.column,requestedSlug);
   if(!selected) return notFound(kind==='category'?'Categoria não encontrada':'Loja não encontrada');
 
   const clickSince=Math.floor(Date.now()/1000)-86400;

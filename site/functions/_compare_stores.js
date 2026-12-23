@@ -109,19 +109,38 @@ export function sugestaoMaisBarata(achado,precoAtual) {
 
 export const nomeDaLoja=loja=>LOJA[loja]||loja;
 
+// Ofertas de uma categoria inteira, guardadas por 6 h no cache. Antes cada
+// página de produto fazia a sua busca, e como quase toda visita é de um produto
+// diferente o cache não segurava: 2.350 buscas num dia estouraram a cota de
+// leituras do D1 (23/12/2026). Agora todas as páginas dividem a mesma leitura.
+async function ofertasDaCategoria(env,categoria) {
+  return cachedJson(`catalogo-categoria:${categoria||'todas'}`,6*3600,async()=>{
+    const consulta=env.DB.prepare(`SELECT id,title,price,source FROM offers WHERE ${categoria?'category=? AND ':''}availability!='unavailable' AND price>0`);
+    return (await (categoria?consulta.bind(categoria):consulta).all()).results||[];
+  });
+}
+
 // Página da oferta: o mesmo produto em outras lojas do catálogo do site (sem
 // chamar API externa a cada visita). O mais barato de cada loja, até 4 lojas.
 export async function outrasLojasNoCatalogo(env,offer) {
   const loja=FONTE[offer?.source], preco=Number(offer?.price);
-  const idProduto=String(offer?.id||'').replace(/^[a-z]+_/,'');
   const palavras=palavrasChave(offer?.title);
   if(!loja||!(preco>0)||palavras.length<3) return [];
-  // Mesmo produto, mesma resposta: 6 h no cache (a busca por texto percorre o catálogo).
-  const candidatos=await cachedJson(`outras-lojas:${offer.id}`,6*3600,()=>
-    candidatosDoCatalogo(env,{loja,id_produto:idProduto,nome:offer.title,categoria:offer.category},palavras)).catch(()=>[]);
+  const categoria=offer.category&&offer.category!=='outros'?offer.category:null;
+  const ofertas=await ofertasDaCategoria(env,categoria).catch(()=>[]);
+  // Preço, modelo (tudo que tem número) e ao menos uma palavra longa em comum
+  // descartam quase tudo antes da comparação completa, que é mais pesada.
+  const modelo=palavras.filter(p=>temNumero(p)&&!p.includes('.'));
+  const termos=[...palavras].sort((a,b)=>b.length-a.length).slice(0,3);
+  const candidatos=ofertas.filter(r=>{
+    if(!FONTE[r.source]||FONTE[r.source]===loja) return false;
+    if(!(r.price>=preco*0.5&&r.price<=preco*1.5)) return false;
+    const titulo=String(r.title||'').toLowerCase();
+    return modelo.every(p=>titulo.includes(p))&&termos.some(t=>titulo.includes(t));
+  }).map(r=>({loja:FONTE[r.source],nome:String(r.title),preco:Number(r.price),link:`${SITE}/go/${encodeURIComponent(r.id)}`}));
   const porLoja=new Map();
   for(const c of candidatos){
-    if(!(c.preco>=preco*0.5&&c.preco<=preco*1.5)||semelhanca(offer.title,c.nome)<SEMELHANCA_MINIMA) continue;
+    if(semelhanca(offer.title,c.nome)<SEMELHANCA_MINIMA) continue;
     const atual=porLoja.get(c.loja);
     if(!atual||c.preco<atual.preco) porLoja.set(c.loja,{...c,lojaNome:LOJA[c.loja]});
   }
