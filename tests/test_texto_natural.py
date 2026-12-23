@@ -68,6 +68,28 @@ class TextoNaturalTest(unittest.TestCase):
         # Duas voltagens: não escolhe por conta própria.
         self.assertNotIn("V", tn.nome_curto("Ventilador de Mesa Arno Turbo - 110V ou 220V").split("Arno Turbo")[1])
 
+    def test_link_longo_do_mercado_livre_nao_corta_o_titulo_no_bluesky(self):
+        link = ("https://www.mercadolivre.com.br/smart-tv-samsung-32-hd-tizen-hdr-wi-fi-hdmi-monitor-bivolt-preta-preto"
+                "/p/MLB52027456?pdp_filters=item_id%3AMLB5255879423&matt_word=tbbluesky&matt_tool=71195511")
+        o = oferta(fonte="Mercado Livre", shopName="", comprasMes=0, price=881.1, precoOriginal=2100,
+                   productName="Smart Tv Samsung 32'' Hd Tizen Hdr Wi-fi Hdmi Monitor Bivolt Preta Preto")
+        for natural in (True, False):
+            with patch.object(config, "TEXTO_NATURAL", natural):
+                texto, inicio = bluesky.montar_texto(o, link)
+            self.assertIn("Smart Tv Samsung 32'' Hd Tizen Hdr Wi-fi Hdmi Monitor", texto)
+            self.assertNotIn("…", texto)
+            self.assertLessEqual(len(texto), 300)
+            self.assertEqual("mercadolivre.com.br", texto.encode()[inicio:].decode())
+        # O clique leva ao link inteiro, com o código de afiliado.
+        with patch.object(bluesky, "_sessao", return_value={"accessJwt": "j", "did": "d"}), \
+             patch.object(bluesky, "_upload_imagem", return_value=None), \
+             patch.object(bluesky, "_pds", return_value="https://pds"), \
+             patch.object(bluesky.requests, "post") as post:
+            post.return_value.status_code = 200
+            bluesky.postar(o, link)
+        facet = post.call_args.kwargs["json"]["record"]["facets"][0]
+        self.assertEqual(link, facet["features"][0]["uri"])
+
     def test_encerra_o_teste_ab(self):
         with patch.object(config, "AB_TEST_ATIVO", True):
             self.assertIsNone(experimentos.aplicar(oferta(categoria="beleza"))["experimento"])

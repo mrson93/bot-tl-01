@@ -244,6 +244,13 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
     if extras:
         linha_preco = f"{linha_preco}\n{extras}" if linha_preco else extras
     texto = montar(titulo)
+    if len(texto) > 300 and link_exibido != _link_exibivel(link_afiliado):
+        # O link do Mercado Livre por extenso ocupa até 200 dos 300 caracteres
+        # e cortava o título ("Smart Tv Samsung 32''…"). Mostra só o domínio:
+        # o clique continua abrindo o link inteiro, com o código de afiliado.
+        link_exibido = _link_exibivel(link_afiliado)
+        rodape = rodape_prefixo + link_exibido
+        texto = montar(titulo)
     if len(texto) > 300 and extras:
         # O prazo é mais importante que o histórico: tenta manter só ele.
         linha_preco = f"{linha_preco_base}\n{prazo}" if prazo and linha_preco_base else linha_preco_base
