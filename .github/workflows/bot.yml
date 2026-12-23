@@ -107,6 +107,9 @@ jobs:
       INSTAGRAM_TRACKING_ID: "instagram"
       INSTAGRAM_USERNAME: "ofertascanaltabarato"
       INSTAGRAM_MAX_STORIES_DIA: ${{ vars.INSTAGRAM_MAX_STORIES_DIA || '45' }}
+      BLUESKY_HORARIOS_ATIVO: ${{ vars.BLUESKY_HORARIOS_ATIVO || 'true' }}
+      BLUESKY_HORAS_FORTES: ${{ vars.BLUESKY_HORAS_FORTES || '8,9,19,20,21,22,23' }}
+      BLUESKY_MIN_POSTS_DIA: ${{ vars.BLUESKY_MIN_POSTS_DIA || '41' }}
       TOP5_ATIVO: ${{ vars.TOP5_ATIVO || 'false' }}
       TOP5_HORAS: ${{ vars.TOP5_HORAS || '12,19' }}
       INSTAGRAM_DIRECT_ATIVO: ${{ vars.INSTAGRAM_DIRECT_ATIVO || 'false' }}

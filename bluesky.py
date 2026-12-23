@@ -17,6 +17,8 @@ import observabilidade
 NOME = "Bluesky"
 TRACKING_ID = config.BLUESKY_TRACKING_ID  # vazio = usa o padrao da loja
 MAX_IMAGEM_BYTES = 1_000_000
+# Sem o idioma, o post some para quem filtra o feed por português.
+IDIOMAS = ["pt"]
 # Fotos maiores que o limite do Bluesky são baixadas até aqui e comprimidas.
 MAX_DOWNLOAD_BYTES = 8_000_000
 
@@ -79,13 +81,13 @@ def _sessao() -> dict:
     return r.json()  # tem accessJwt e did
 
 
-def _upload_imagem(jwt: str, url_imagem: str, oferta=None):
+def _upload_imagem(jwt: str, url_imagem: str, oferta=None, hosts=None):
     """Baixa a imagem do produto e envia pro Bluesky. Retorna o 'blob' ou None."""
     if not url_imagem:
         return _imagem_omitida("imagem ausente na oferta", "ausente", oferta)
     try:
         url_imagem = seguranca.validar_url_https_em_hosts(
-            url_imagem, config.IMAGEM_HOSTS_PERMITIDOS, "URL da imagem"
+            url_imagem, hosts or config.IMAGEM_HOSTS_PERMITIDOS, "URL da imagem"
         )
         url_imagem = seguranca.validar_url_https_publica(
             url_imagem, "URL da imagem", resolver=True
@@ -305,7 +307,7 @@ def postar(oferta: dict, link_afiliado: str) -> None:
     texto, inicio_link = montar_texto(oferta, link_afiliado)
 
     record = {
-        "$type": "app.bsky.feed.post",
+        "$type": "app.bsky.feed.post", "langs": IDIOMAS,
         "text": texto,
         "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "facets": [{
@@ -340,7 +342,7 @@ def postar_bom_dia(mensagem: str) -> None:
     """Publica a saudacao diaria sem link nem imagem."""
     sess = _sessao()
     record = {
-        "$type": "app.bsky.feed.post",
+        "$type": "app.bsky.feed.post", "langs": IDIOMAS,
         "text": mensagem,
         "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
@@ -370,7 +372,7 @@ def postar_assinatura(texto_sem_link: str, link_afiliado: str, nome: str,
     inicio = len(texto[:texto.rindex(link_afiliado)].encode("utf-8"))
     sess = _sessao()
     record = {
-        "$type": "app.bsky.feed.post",
+        "$type": "app.bsky.feed.post", "langs": IDIOMAS,
         "text": texto,
         "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "facets": [{
@@ -491,7 +493,7 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     inicio = len(texto[:texto.rindex(link_afiliado)].encode("utf-8"))
     sess = _sessao()
     record = {
-        "$type": "app.bsky.feed.post", "text": texto,
+        "$type": "app.bsky.feed.post", "langs": IDIOMAS, "text": texto,
         "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "facets": [{"index": {"byteStart": inicio,
                                 "byteEnd": inicio + len(link_afiliado.encode("utf-8"))},
@@ -508,3 +510,38 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
         raise RuntimeError(seguranca.redigir_segredos(
             f"Bluesky recusou cupom: {resposta.text}"
         ))
+
+
+def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str = "") -> None:
+    """Vários cupons num post só, com o logo da loja e o link da página de cupons."""
+    import telegram_poster as fmt
+    del chave_resumo
+    link = seguranca.validar_url_https_publica(link, "Página de cupons") + "?c=bsky"
+    cabeca, linhas, rodape = fmt.texto_resumo_redes(cupons, link)
+    while linhas and len("\n".join([cabeca, *linhas, rodape])) > 300:
+        linhas.pop()
+    if not linhas:
+        raise RuntimeError("Nenhum cupom coube no post do Bluesky")
+    texto = "\n".join([cabeca, *linhas, rodape])
+    fim = len(texto.encode("utf-8"))
+    sess = _sessao()
+    record = {
+        "$type": "app.bsky.feed.post", "langs": IDIOMAS, "text": texto,
+        "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "facets": [{"index": {"byteStart": fim - len(link.encode("utf-8")), "byteEnd": fim},
+                    "features": [{"$type": "app.bsky.richtext.facet#link", "uri": link}]}],
+    }
+    imagem = fmt.imagem_resumo_cupons(cupons)
+    blob = _upload_imagem(sess["accessJwt"], imagem, hosts=("canaltabarato.com.br",)) if imagem else None
+    if blob:
+        record["embed"] = {"$type": "app.bsky.embed.images",
+                           "images": [{"alt": "Cupons do momento", "image": blob}]}
+    resposta = requests.post(
+        f"{_pds()}/xrpc/com.atproto.repo.createRecord",
+        headers={"Authorization": f"Bearer {sess['accessJwt']}"},
+        json={"repo": sess["did"], "collection": "app.bsky.feed.post", "record": record},
+        timeout=30, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(seguranca.redigir_segredos(
+            f"Bluesky recusou o resumo de cupons: {resposta.text}"))

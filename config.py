@@ -544,6 +544,13 @@ CUPOM_BLUESKY_POR_RODADA = max(0, _int("CUPOM_BLUESKY_POR_RODADA", 3))
 # Redes que recebem os cupons juntos num post só (nas CUPOM_RESUMO_HORAS),
 # em vez de um post por cupom: poupa a cota do Buffer.
 CUPOM_REDES_RESUMO = {x.strip() for x in (_get("CUPOM_REDES_RESUMO") or "X,Facebook").split(",") if x.strip()}
+# Bluesky: tudo sai nas horas fortes; nas fracas, só as melhores, e as outras
+# esperam (bluesky_fila.py). Os cupons viram um resumo por dia. Desligado,
+# volta a sair tudo na hora e um post por cupom.
+BLUESKY_HORARIOS_ATIVO = _bool("BLUESKY_HORARIOS_ATIVO", False)
+BLUESKY_HORAS_FORTES = _horas("BLUESKY_HORAS_FORTES", "8,9,19,20,21,22,23")
+BLUESKY_MIN_POSTS_DIA = max(0, _int("BLUESKY_MIN_POSTS_DIA", 41))
+BLUESKY_RESUMO_CUPONS_HORAS = _horas("BLUESKY_RESUMO_CUPONS_HORAS", "19")
 # Teto de alertas de cupom por dia nos canais (os cupons do Mercado Livre são
 # dezenas: sem teto, sairia um a cada rodada).
 CUPOM_ALERTAS_POR_DIA = max(0, _int("CUPOM_ALERTAS_POR_DIA", 8))

@@ -38,6 +38,7 @@ import mercadolivre_api
 import store
 import telegram_poster
 import bluesky
+import bluesky_fila
 import facebook
 import botize
 import buffer_x
@@ -979,9 +980,10 @@ def _liberar_reserva(oid, canal, fonte, erro):
               f"{seguranca.redigir_segredos(erro_diario)}")
 
 
-def publicar(fonte, oferta: dict) -> int:
+def publicar(fonte, oferta: dict, somente=None) -> int:
     """Publica em todos os canais ativos, cada um com seu link rastreado.
-    Retorna quantos canais aceitaram."""
+    Com `somente` (nome do canal), publica só nele: é a oferta que esperou
+    pela faixa forte. Retorna quantos canais aceitaram."""
     oferta = _revalidar_antes_de_publicar(fonte, oferta)
     if oferta is None:
         return 0
@@ -997,9 +999,9 @@ def publicar(fonte, oferta: dict) -> int:
                  {"repetir_apos_dias": 0}
                  if oferta.get("_motivo") == "mais_clicada" else {})
     repostar = oferta.get("_motivo") in {"queda_preco", "repescagem", "repescagem_boa", "mais_clicada"}
-    ativos = canais_ativos()
+    ativos = [c for c in canais_ativos() if somente in (None, c.NOME)]
     for canal in CANAIS:
-        if canal not in ativos and canal.esta_configurada():
+        if somente is None and canal not in ativos and canal.esta_configurada():
             resultados[canal.NOME] = "⏸ limite do turno ou de 24 h"
     for canal in ativos:
         if canal.NOME in config.BUFFER_CANAIS and not merece_buffer(oferta):
@@ -1009,6 +1011,9 @@ def publicar(fonte, oferta: dict) -> int:
             observabilidade.evento("publicacao_ignorada", oferta_id=oid,
                                   canal=canal.NOME, motivo="entrega_ja_concluida")
             resultados[canal.NOME] = "✅ já entregue"
+            continue
+        if somente is None and _espera_no_bluesky(canal, oferta):
+            resultados[canal.NOME] = "⏳ espera o horário forte"
             continue
         reservado = False
         try:
@@ -1053,6 +1058,8 @@ def publicar(fonte, oferta: dict) -> int:
             resultados[canal.NOME] = "❌ falhou"
             if reservado:
                 _liberar_reserva(oid, canal.NOME, fonte.NOME, e)
+    if somente is not None:
+        return ok
     # O site funciona como o feed próprio: toda oferta escolhida para uma
     # nova rodada deve atualizar sua data de publicação, mesmo que o produto
     # já exista no catálogo.
@@ -1095,6 +1102,53 @@ def publicar(fonte, oferta: dict) -> int:
             print("   ⚠️  Resumo privado indisponível: "
                   f"{seguranca.redigir_segredos(erro_alerta)}")
     return ok
+
+
+def _espera_no_bluesky(canal, oferta) -> bool:
+    """Bluesky fora da faixa forte: só as melhores saem na hora."""
+    if canal.NOME != bluesky_fila.CANAL or not config.BLUESKY_HORARIOS_ATIVO:
+        return False
+    # Voltou só para completar outra rede: segue esperando (ou já perdeu a vez).
+    if (oferta.get("_motivo") == "canal_pendente"
+            and str(oferta["oferta_id"]) in bluesky_fila.ids_retidos()):
+        return True
+    if not bluesky_fila.segurar(oferta, pontuacao(oferta), segundos_restantes(oferta)):
+        bluesky_fila.retirar(oferta["oferta_id"])
+        return False
+    observabilidade.evento("publicacao_adiada", oferta_id=oferta["oferta_id"],
+                           canal=canal.NOME, motivo="horario_fraco")
+    return True
+
+
+def liberar_fila_bluesky(agora=None) -> int:
+    """Na faixa forte, publica no Bluesky as ofertas que esperaram, se o preço vale."""
+    vagas = bluesky_fila.quantas_liberar(agora)
+    if not vagas or bluesky not in canais_ativos():
+        return 0
+    feitas = 0
+    # O que não está à mão agora (a leitura das lojas gira) tenta de novo depois.
+    for guardada in bluesky_fila.esperando(agora)[:vagas + 4]:
+        if feitas >= vagas:
+            break
+        atual = _conferir_na_loja(guardada, {})
+        if atual is None:
+            continue
+        fonte = next(f for f in FONTES if f.NOME == guardada["fonte"])
+        oferta = {**guardada, **atual}
+        if motivo_rejeicao_filtro(oferta):
+            continue
+        bluesky_fila.retirar(guardada["oferta_id"], agora)
+        feitas += publicar(fonte, oferta, somente=bluesky_fila.CANAL)
+    print(f"🦋 Bluesky: {feitas} oferta(s) que esperavam o horário forte; "
+          f"{len(bluesky_fila.esperando(agora))} ainda na fila.")
+    return feitas
+
+
+def liberar_fila_bluesky_seguro():
+    try:
+        liberar_fila_bluesky()
+    except Exception as erro:
+        print(f"⚠️ Fila do Bluesky falhou: {seguranca.redigir_segredos(erro)}")
 
 
 def _timestamp_cupom(valor):
@@ -1270,7 +1324,7 @@ def publicar_cupons(cupons) -> int:
         # Facebook ficam para o resumo (um post com vários cupons).
         pendentes = [canal for canal in canais_ativos()
                      if hasattr(canal, "postar_cupom")
-                     and canal.NOME not in config.CUPOM_REDES_RESUMO
+                     and canal.NOME not in redes_do_resumo()
                      and nesta_rodada.get(canal.NOME, 0) < limite_da_rodada(canal.NOME)
                      and (limite_do_canal(canal.NOME) is None
                           or ja_feitos(canal.NOME) < limite_do_canal(canal.NOME))
@@ -1462,15 +1516,23 @@ def enviar_resumo_cupons_se_preciso(agora=None) -> bool:
         return False
 
 
+def redes_do_resumo() -> set:
+    """Redes que juntam os cupons num post só, em vez de um post por cupom."""
+    extra = {bluesky_fila.CANAL} if config.BLUESKY_HORARIOS_ATIVO else set()
+    return set(config.CUPOM_REDES_RESUMO) | extra
+
+
 def enviar_resumo_cupons_redes(agora=None) -> int:
-    """X e Facebook: um post com os cupons novos desde o último resumo."""
+    """X, Facebook e Bluesky: um post com os cupons novos desde o último resumo."""
     agora = agora or datetime.now(FUSO_BRASILIA)
-    if agora.hour not in config.CUPOM_RESUMO_HORAS:
-        return 0
     chave = agora.strftime("%Y-%m-%d-%H")
     feitos = 0
     for canal in canais_ativos():
-        if canal.NOME not in config.CUPOM_REDES_RESUMO or not hasattr(canal, "postar_resumo_cupons"):
+        if canal.NOME not in redes_do_resumo() or not hasattr(canal, "postar_resumo_cupons"):
+            continue
+        horas = (config.BLUESKY_RESUMO_CUPONS_HORAS if canal.NOME == bluesky_fila.CANAL
+                 else config.CUPOM_RESUMO_HORAS)
+        if agora.hour not in horas:
             continue
         estado = f"resumo_cupons_redes:{canal.NOME}:{chave}"
         if store._estado(estado) == "1":
@@ -2012,6 +2074,8 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
     cliques_periodo = None   # lidos só se aparecer alguma repescagem
     canais_buffer = [n for n in nomes_canais if n in config.BUFFER_CANAIS]
     canais_gerais = [n for n in nomes_canais if n not in config.BUFFER_CANAIS]
+    # O que espera o horário forte do Bluesky não é entrega que falhou.
+    retidas_bluesky = bluesky_fila.ids_retidos()
     candidatos = []
     comerciais = []
     rejeicoes = {
@@ -2087,7 +2151,9 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
         # Uma entrega que falhou continua elegivel mesmo durante o cooldown.
         # Facebook e X só contam como pendentes para as melhores ofertas.
         preco_pendente = None if curada else preco
-        pendente = (store.ha_canal_pendente(oid, canais_gerais, preco_pendente)
+        gerais = ([c for c in canais_gerais if c != bluesky_fila.CANAL]
+                  if str(oid) in retidas_bluesky else canais_gerais)
+        pendente = (store.ha_canal_pendente(oid, gerais, preco_pendente)
                     or (canais_buffer
                         and store.ha_canal_pendente(oid, canais_buffer, preco_pendente)
                         and merece_buffer(oferta)))
@@ -2321,6 +2387,8 @@ def _so_completa_canais_secundarios(oferta):
     curada = (bool(oferta.get("curadoriaManual"))
               and oferta.get("fonte") in {"Amazon", "Mercado Livre"})
     preco = None if curada else float(oferta.get("price") or 0)
+    if str(oferta["oferta_id"]) in bluesky_fila.ids_retidos():
+        principais = [nome for nome in principais if nome != bluesky_fila.CANAL]
     return not store.ha_canal_pendente(oferta["oferta_id"], principais, preco)
 
 
@@ -2727,6 +2795,7 @@ def main():
             print("⏳ Aguardando 5 minutos antes da primeira oferta...")
             time.sleep(300)
         total = rodar_uma_vez()
+        liberar_fila_bluesky_seguro()
         agendar_proxima(tentativa_curta=total == 0)
         # O resumo administrativo pode consultar varias paginas do AliExpress.
         # Ele roda por ultimo para nunca atrasar a publicacao nem o agendamento.
