@@ -61,7 +61,7 @@ class PostDoDiaTest(unittest.TestCase):
         with patch.object(store, "historico_preco", side_effect=historico):
             escolhida = main.escolher_post_do_dia(self.agora)
         self.assertEqual("b", escolhida["oferta_id"])
-        self.assertEqual("🏆 OFERTA DO DIA\nGarrafa térmica 1L\n💰 R$ 49,90 · 40% off na Shopee",
+        self.assertEqual("🏆 OFERTA DO DIA\n\nGarrafa térmica 1L\n\n💰 R$ 49,90 · 40% off na Shopee",
                          main.texto_post_do_dia(escolhida))
 
     def test_titulo_longo_e_cortado_na_palavra(self):
