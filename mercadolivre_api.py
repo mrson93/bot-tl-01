@@ -143,8 +143,19 @@ def categorias_da_rodada() -> list:
     return escolhidas
 
 
+def eh_link_de_anuncio(url: str) -> bool:
+    """Contador de cliques dos patrocinados (click1.mercadolivre.com.br/mclics/...).
+
+    Sem os parâmetros originais ele abre a página inicial, e não o produto."""
+    partes = urlsplit(str(url or ""))
+    return bool(re.match(r"click\d*\.", partes.hostname or "", re.I)
+                or partes.path.lower().startswith("/mclics/"))
+
+
 def link_afiliado(url: str, canal: str = None) -> str:
     url = seguranca.validar_url_https_em_hosts(url, _HOSTS_PRODUTO, "Produto do Mercado Livre")
+    if eh_link_de_anuncio(url):
+        raise ValueError("Link de patrocinado do Mercado Livre não abre o produto")
     partes = urlsplit(url)
     parametros = [(c, v) for c, v in parse_qsl(partes.query) if not c.startswith("matt_")]
     parametros += parametros_afiliado()

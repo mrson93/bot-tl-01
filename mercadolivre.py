@@ -371,6 +371,18 @@ def _url_do_vendedor(url, item_id):
                        urlencode(parametros), partes.fragment))
 
 
+def _link_direto(url, produto_id):
+    """Troca o link de patrocinado pela página do produto no catálogo.
+
+    A página de Ofertas traz os patrocinados com um link que só funciona com os
+    parâmetros originais; sem o código do catálogo, a oferta é recusada adiante.
+    """
+    produto_id = str(produto_id or "").upper()
+    if mercadolivre_api.eh_link_de_anuncio(url) and re.fullmatch(r"MLB\d+", produto_id):
+        return f"https://www.mercadolivre.com.br/p/{produto_id}"
+    return url
+
+
 def _ofertas_da_extensao() -> list:
     """Mais vendidos lidos pela extensão do navegador (cópia no site).
 
@@ -402,7 +414,8 @@ def _ofertas_da_extensao() -> list:
         try:
             oferta = mercadolivre_api._oferta(
                 item.get("product_id") or item["id"], item.get("title"), item.get("price"),
-                item.get("original_price"), _url_do_vendedor(item.get("url"), item.get("id")),
+                item.get("original_price"), _url_do_vendedor(
+                    _link_direto(item.get("url"), item.get("product_id")), item.get("id")),
                 seguranca.validar_url_https_em_hosts(item.get("image"), ("mlstatic.com",),
                                                      "Imagem do Mercado Livre"),
                 item.get("position"))
@@ -515,4 +528,6 @@ def gerar_link(url_produto: str, tracking_id: str = None, etiquetas=None) -> str
     url = seguranca.validar_url_https_em_hosts(
         url_produto, _HOSTS_PAGINA, "Link afiliado do Mercado Livre"
     )
+    if mercadolivre_api.eh_link_de_anuncio(url):
+        raise ValueError("Link de patrocinado do Mercado Livre não abre o produto")
     return mercadolivre_api.etiqueta_do_canal(url, tracking_id)

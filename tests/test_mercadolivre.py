@@ -233,6 +233,33 @@ class MercadoLivreTest(unittest.TestCase):
         self.assertIn("pdp_filters=item_id%3AMLB3392895409", link)
         self.assertIn("matt_tool=71195511", link)
 
+    def test_patrocinado_vira_link_direto_do_produto(self):
+        import time
+        ruim = "https://click1.mercadolivre.com.br/mclics/clicks/external/MLB/count"
+        base = {"title": "Whey", "price": 69.99, "original_price": 104.9, "url": ruim,
+                "image": "https://http2.mlstatic.com/a.webp", "seen_at": time.time() - 300}
+        itens = [dict(base, id="MLB6287367236", product_id="MLB79160251"),
+                 dict(base, id="MLB6287367237", product_id=None)]
+        with patch.object(mercadolivre.site_publisher, "ler_lista_mercadolivre",
+                          return_value=(time.time() - 300, itens)), \
+             patch.object(mercadolivre.monitor, "avisar_copia_mercadolivre"), \
+             patch.object(mercadolivre.mercadolivre_api.config, "MERCADOLIVRE_AFILIADO_PARAMETROS",
+                          "matt_word=canaltabarato&matt_tool=71195511"):
+            ofertas = mercadolivre._ofertas_da_extensao()
+        # Sem o código do catálogo não há link direto: a oferta fica de fora.
+        self.assertEqual(["https://www.mercadolivre.com.br/p/MLB79160251"
+                          "?pdp_filters=item_id%3AMLB6287367236&matt_word=canaltabarato&matt_tool=71195511"],
+                         [o["productUrl"] for o in ofertas])
+
+    def test_link_de_patrocinado_nunca_e_publicado(self):
+        ruim = "https://click1.mercadolivre.com.br/mclics/clicks/external/MLB/count?matt_tool=1"
+        with self.assertRaises(ValueError):
+            mercadolivre.gerar_link(ruim, "bluesky")
+        with self.assertRaises(ValueError):
+            mercadolivre.mercadolivre_api.link_afiliado(ruim)
+        self.assertFalse(mercadolivre.mercadolivre_api.eh_link_de_anuncio(
+            "https://www.mercadolivre.com.br/click-1/p/MLB1"))
+
     def test_anuncio_fora_do_catalogo_e_id_invalido_mantem_o_link(self):
         anuncio = "https://produto.mercadolivre.com.br/MLB-123-fone-_JM"
         self.assertEqual(anuncio, mercadolivre._url_do_vendedor(anuncio, "MLB123"))
