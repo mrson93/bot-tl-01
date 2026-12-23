@@ -12,6 +12,7 @@ from PIL import Image
 
 import config
 import seguranca
+import texto_natural
 import observabilidade
 
 NOME = "Bluesky"
@@ -199,8 +200,9 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
     reputacao = []
     if oferta.get("ratingStar"):
         reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
-    if oferta.get("sales"):
-        reputacao.append(f"🛍️ {fmt._milhar(oferta['sales'])} vendidos")
+    vendidos = texto_natural.item_vendas(oferta)
+    if vendidos:
+        reputacao.append(vendidos)
     loja = fmt.rotulo_loja(oferta, completo=False)
     if loja:
         reputacao.append(loja)
@@ -229,7 +231,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
                   "\n".join(cupom_linhas), rodape]
         return "\n\n".join(bloco for bloco in blocos if bloco)
 
-    titulo = fmt.limpar_titulo(
+    titulo = fmt.titulo_post(oferta) if config.TEXTO_NATURAL else fmt.limpar_titulo(
         oferta.get("productName", "Oferta"), config.TITULO_MAX_CARACTERES
     )
     # O histórico é um bônus: é o primeiro item a sair quando falta espaço.

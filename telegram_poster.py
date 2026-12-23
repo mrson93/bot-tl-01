@@ -9,6 +9,7 @@ import config
 import desempenho
 import experimentos
 import seguranca
+import texto_natural
 import observabilidade
 
 API = "https://api.telegram.org/bot{token}/{metodo}"
@@ -111,6 +112,8 @@ def chamada_inicial(oferta: dict) -> str:
     selo = linha_black_friday(oferta)
     if selo:
         return selo
+    if config.TEXTO_NATURAL:
+        return texto_natural.abertura(oferta)
     if experimentos.usa_formato_fatos(oferta):
         # Fato da oferta primeiro; sem ele, a chamada curta do tipo de produto.
         return chamada_fato(oferta) or desempenho.chamada_curta(oferta)
@@ -321,6 +324,8 @@ def hashtag_categoria(oferta: dict) -> str:
 
 def titulo_post(oferta: dict) -> str:
     """Nome do produto até ~90 caracteres, sem cortar palavra (o completo fica no site)."""
+    if config.TEXTO_NATURAL:
+        return texto_natural.nome_curto(oferta.get("productName"))
     titulo = limpar_titulo(oferta.get("productName", "Oferta"), config.TITULO_MAX_CARACTERES)
     # "Nome do produto | lista de recursos": fica só com o nome.
     titulo = titulo.split(" | ")[0]
@@ -341,6 +346,8 @@ def chamada_compra(oferta: dict) -> str:
     """Identifica a plataforma no CTA com a preposição apropriada."""
     fonte = nome_plataforma(oferta)
     prep = _PREPOSICAO.get(fonte, "na")
+    if config.TEXTO_NATURAL:
+        return f"{'Pegar o cupom' if oferta.get('cupomResgate') else 'Ver'} {prep} {fonte}"
     acao = "RESGATAR CUPOM" if oferta.get("cupomResgate") else "COMPRAR"
     return f"{acao} {prep.upper()} {fonte.upper()}"
 
@@ -474,7 +481,6 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     preco = oferta.get("price") or oferta.get("priceMin")
     desconto = desconto_exibido(oferta)
     rating = oferta.get("ratingStar")
-    vendas = oferta.get("sales")
     loja = html.escape(oferta.get("shopName") or "")
 
     linhas = []
@@ -535,8 +541,9 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     reput = []
     if rating:
         reput.append(f"⭐ {float(rating):.1f}")
-    if vendas:
-        reput.append(f"🛍️ {_milhar(vendas)} vendidos")
+    vendidos = texto_natural.item_vendas(oferta)
+    if vendidos:
+        reput.append(vendidos)
     oficial = linha_loja_oficial(oferta)
     rotulo = rotulo_loja(oferta)
     if loja and rotulo:

@@ -352,7 +352,8 @@ MIN_RATING = _float("MIN_RATING", 4.5)
 MIN_SALES = _int("MIN_SALES", 50)
 # Shopee: o feed da API traz poucos itens com 50+ vendas e a rodada ficava sem
 # oferta; a nota mínima continua valendo.
-SHOPEE_MIN_SALES = _int("SHOPEE_MIN_SALES", 20)
+SHOPEE_MIN_SALES = _int("SHOPEE_MIN_SALES", 100)
+SHOPEE_MIN_RATING = _float("SHOPEE_MIN_RATING", 4.7)
 MIN_PRICE = _float("MIN_PRICE", 10)
 # quanto a venda precisa render de comissao (preco x taxa) para valer o post
 MIN_GANHO = _float("MIN_GANHO", 0)
@@ -398,6 +399,12 @@ AB_TEST_NOME = _get("AB_TEST_NOME") or "chamada_humana_v1"
 # loja oficial, sempre a partir de dados da oferta: "off", "ab" (só a
 # variante B do A/B, com AB_TEST_ATIVO) ou "on" (todas as ofertas).
 FORMATO_FATOS = (_get("FORMATO_FATOS") or "off").strip().lower()
+# Texto com jeito de conversa em todos os posts (texto_natural.py). Ligado,
+# encerra o A/B dos formatos: em 21 dias foram ~10 cliques, sem como comparar.
+TEXTO_NATURAL = _bool("TEXTO_NATURAL", False)
+# "Compras no mês" da Amazon a partir do qual o produto é popular: vem antes
+# dos demais e pode sair com desconto menor que DESCONTO_PREFERIDO.
+COMPRAS_MES_POPULAR = max(1, _int("COMPRAS_MES_POPULAR", 1000))
 
 # --- Ritmo ---
 POLL_INTERVAL_MINUTES = _int("POLL_INTERVAL_MINUTES", 30)

@@ -653,6 +653,9 @@ def _oferta_automatica(item: dict) -> dict:
         "comissao": None,
         "origem": "automatico",
     }
+    # "Mais de X compras no mês passado", lido da página de busca.
+    if isinstance(item.get("sales_month"), int) and item["sales_month"] > 0:
+        oferta["comprasMes"] = item["sales_month"]
     if item.get("black_friday") is True:
         oferta["blackFriday"] = True
     if item.get("prime") is True:

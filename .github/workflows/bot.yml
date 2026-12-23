@@ -235,6 +235,10 @@ jobs:
       AB_TEST_ATIVO: ${{ vars.AB_TEST_ATIVO || 'false' }}
       CHAMADAS_HUMANAS_ATIVAS: ${{ vars.CHAMADAS_HUMANAS_ATIVAS || 'false' }}
       AB_TEST_NOME: ${{ vars.AB_TEST_NOME || 'chamada_humana_v1' }}
+      TEXTO_NATURAL: ${{ vars.TEXTO_NATURAL || 'true' }}
+      COMPRAS_MES_POPULAR: ${{ vars.COMPRAS_MES_POPULAR || '1000' }}
+      SHOPEE_MIN_SALES: ${{ vars.SHOPEE_MIN_SALES || '100' }}
+      SHOPEE_MIN_RATING: ${{ vars.SHOPEE_MIN_RATING || '4.7' }}
       FORMATO_FATOS: ${{ vars.FORMATO_FATOS || 'off' }}
       ALIEXPRESS_FETCH_LIMIT: "50"
       MIN_DISCOUNT: ${{ vars.MIN_DISCOUNT || '15' }}

@@ -13,7 +13,7 @@ def atribuir(oferta: dict) -> str:
 
 
 def aplicar(oferta: dict) -> dict:
-    if not config.AB_TEST_ATIVO:
+    if not config.AB_TEST_ATIVO or config.TEXTO_NATURAL:
         oferta["experimento"] = None
         oferta["variante"] = "controle"
         return oferta
@@ -34,6 +34,8 @@ def usa_chamada_humana(oferta: dict) -> bool:
 
 def usa_formato_fatos(oferta: dict) -> bool:
     """Formato novo (chamada de fato, preço por unidade...): "on" ou variante B do A/B."""
+    if config.TEXTO_NATURAL:
+        return True
     modo = config.FORMATO_FATOS
     if modo == "on":
         return True

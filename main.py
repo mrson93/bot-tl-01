@@ -31,6 +31,7 @@ import desempenho
 import experimentos
 import guias
 import shopee
+import texto_natural
 import aliexpress
 import amazon
 import mercadolivre
@@ -1701,13 +1702,16 @@ def motivo_rejeicao_filtro(oferta: dict):
                           and (not rating or rating >= max(config.MIN_RATING, 4.8)))
                          # Estar entre os mais vendidos da categoria no Mercado
                          # Livre é prova social equivalente.
-                         or bool(oferta.get("_ml_mais_vendido")))
+                         or bool(oferta.get("_ml_mais_vendido"))
+                         or texto_natural.compras_no_mes(oferta) >= config.COMPRAS_MES_POPULAR)
         ganho_forte = (config.MIN_GANHO > 0
                        and ganho_por_venda(oferta) >= config.MIN_GANHO * 2)
         if not (vendas_fortes or ganho_forte):
             return "desconto_preferido"
     # so exige nota se o produto tiver nota (produtos novos podem nao ter)
-    if rating and rating < config.MIN_RATING:
+    nota_minima = (max(config.MIN_RATING, config.SHOPEE_MIN_RATING)
+                   if oferta.get("fonte") == "Shopee" else config.MIN_RATING)
+    if rating and rating < nota_minima:
         return "avaliacao"
     # loja que nao informa numero de vendas (ex: Amazon) fica fora desse filtro
     minimo_vendas = (config.SHOPEE_MIN_SALES if oferta.get("fonte") == "Shopee"
@@ -1860,6 +1864,9 @@ def pontuacao(oferta: dict) -> float:
             nota -= config.NOTA_BAIXA_PENALIDADE
     if vendas:
         nota += min(18, math.log10(vendas + 1) * 4)
+    compras = texto_natural.compras_no_mes(oferta)
+    if compras:
+        nota += min(30, math.log10(compras + 1) * 7)
     nota += min(12, ganho_por_venda(oferta) / 4)
     # Loja oficial passa mais confiança a quem ainda não conhece o canal.
     if desempenho.loja_oficial(oferta):
@@ -2246,6 +2253,16 @@ def _vendedor(oferta) -> str:
     return "" if loja in {str(f.NOME).casefold() for f in FONTES} else loja
 
 
+def faixa_popular(oferta) -> int:
+    """Quanto o produto vende, em faixas: dentro da loja, vem antes do desconto."""
+    compras = texto_natural.compras_no_mes(oferta)
+    if not compras:
+        # Sem o número: a lista escolhida à mão fica no meio; o resto, no fim.
+        return 1 if oferta.get("curadoriaManual") else 0
+    popular = config.COMPRAS_MES_POPULAR
+    return 3 if compras >= 5 * popular else 2 if compras >= popular else 1 if compras >= popular / 5 else 0
+
+
 def _ordenar_candidatos(candidatos):
     candidatos = list(candidatos)
     recentes = store.ofertas_recentes(config.DIVERSIDADE_JANELA_POSTS)
@@ -2351,6 +2368,7 @@ def _ordenar_candidatos(candidatos):
         mais_vendido = oferta.get("_ml_mais_vendido")
         api_ml = (1, -int(mais_vendido or 99)) if mais_vendido else (0, 0)
         return (prioridade.get(motivo, 0), urgencia, api_ml,
+                faixa_popular(oferta) if curada else 0,
                 desconto if curada else 0, cupom, comercial,
                 oferta.get("_diversidade", 2), desconto)
 

@@ -375,6 +375,9 @@ def classificar_produto(produto) -> tuple:
         "infantil", "infantis", "crianca", "criancas", "bebe", "bebes", "kids",
     )):
         return "infantil", 0.9
+    # O tipo diz mais que palavras soltas ("Creatine ... Pote" não é cozinha).
+    if tipo_produto(titulo) in _CATEGORIA_DO_TIPO:
+        return _CATEGORIA_DO_TIPO[tipo_produto(titulo)], 0.95
     if isinstance(produto, dict):
         categoria_pronta = str(produto.get("categoria") or "")
         if categoria_pronta in {regra[0] for regra in _REGRAS}:
@@ -468,8 +471,8 @@ _CHAMADAS_CURTAS = {
 }
 
 
-def chamada_curta(oferta: dict) -> str:
-    """Abertura em maiúsculas pelo tipo de produto; vazia se ele for incerto."""
+def chamadas_curtas(oferta: dict) -> tuple:
+    """Aberturas em maiúsculas para o tipo de produto; vazio se ele for incerto."""
     titulo = str(oferta.get("productName") or oferta.get("titulo") or "")
     normalizado = _normalizar(titulo)
     frases = next((opcoes for termos, opcoes in _CHAMADAS_PRODUTO
@@ -480,6 +483,13 @@ def chamada_curta(oferta: dict) -> str:
         # Só o título: a categoria que vem pronta na oferta pode ser um palpite.
         categoria, confianca = classificar_produto(titulo)
         frases = _CHAMADAS_CURTAS.get(categoria, ()) if confianca >= 0.60 else ()
+    return tuple(frases)
+
+
+def chamada_curta(oferta: dict) -> str:
+    """Uma das aberturas curtas, sempre a mesma para a mesma oferta."""
+    titulo = str(oferta.get("productName") or oferta.get("titulo") or "")
+    frases = chamadas_curtas(oferta)
     if not frases:
         return ""
     chave = str(oferta.get("oferta_id") or titulo)
@@ -489,7 +499,7 @@ def chamada_curta(oferta: dict) -> str:
 # Tipos comuns no canal: títulos de marcas diferentes quase não têm palavras em
 # comum, mas para quem lê são "mais uma creatina".
 _TIPOS_PRODUTO = {
-    "creatina": ("creatina",), "whey": ("whey",),
+    "creatina": ("creatina", "creatine"), "whey": ("whey",),
     "air fryer": ("air fryer", "airfryer", "fritadeira"),
     "panela": ("panela", "panelas", "frigideira"),
     "perfume": ("perfume", "eau de parfum", "eau de toilette", "deo parfum", "edp", "edt"),
@@ -508,6 +518,8 @@ _TIPOS_PRODUTO = {
     "tenis": ("tenis",), "cueca": ("cueca", "cuecas"), "garrafa": ("garrafa",),
     "racao": ("racao",), "protetor solar": ("protetor solar",),
 }
+_CATEGORIA_DO_TIPO = {"creatina": "esporte", "whey": "esporte", "protetor solar": "beleza",
+                      "racao": "pet", "air fryer": "cozinha"}
 # Antes do tipo, indicam peça ou acessório ("Botão compatível Air Fryer").
 _ANTES_DE_ACESSORIO = _TERMOS_ACESSORIO + ("para", "compativeis", "forma", "refil para", "papel")
 
@@ -525,7 +537,7 @@ def tipo_produto(produto) -> str:
         return ""
     posicao, tipo = min(achados)
     # No fim do título é ingrediente ("Hidratação capilar ... com creatina").
-    if tipo in ("creatina", "whey") and len(titulo[:titulo.find(tipo)].split()) > 5:
+    if tipo in ("creatina", "whey") and len(titulo[:posicao].split()) > 5:
         return ""
     antes = [_posicao_termo(titulo, termo) for termo in _ANTES_DE_ACESSORIO
              if termo != "protetor" or tipo != "protetor solar"]

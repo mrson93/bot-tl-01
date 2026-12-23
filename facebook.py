@@ -10,6 +10,7 @@ import buffer_facebook
 import config
 import feed_card
 import seguranca
+import texto_natural
 import store
 import turnos
 import telegram_poster as fmt
@@ -148,8 +149,9 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     reputacao = []
     if oferta.get("ratingStar"):
         reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
-    if oferta.get("sales"):
-        reputacao.append(f"🛍️ {fmt._milhar(oferta['sales'])} vendidos")
+    vendidos = texto_natural.item_vendas(oferta)
+    if vendidos:
+        reputacao.append(vendidos)
     loja = str(oferta.get("shopName") or "").strip()
     oficial = fmt.linha_loja_oficial(oferta)
     rotulo = fmt.rotulo_loja(oferta)

@@ -3,8 +3,10 @@ import os
 import re
 
 import buffer_facebook as buffer_api
+import config
 import feed_card
 import seguranca
+import texto_natural
 import telegram_poster as fmt
 import store
 import turnos
@@ -115,8 +117,9 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     reputacao = []
     if oferta.get("ratingStar"):
         reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
-    if oferta.get("sales"):
-        reputacao.append(f"🛍️ {fmt._milhar(oferta['sales'])} vendidos")
+    vendidos = texto_natural.item_vendas(oferta)
+    if vendidos:
+        reputacao.append(vendidos)
     if fmt.rotulo_loja(oferta, completo=False):
         reputacao.append(fmt.rotulo_loja(oferta, completo=False))
     rodape = (f"🛒 {fmt.rotulo_publicidade(oferta)} · "
@@ -125,6 +128,8 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     prime = fmt.linha_prime(oferta)
     titulo = fmt.limpar_titulo(oferta.get("productName") or "Oferta", 0)
     titulo = re.sub(r"(?:\.{3,}|…)+$", "", titulo).rstrip() or "Oferta"
+    if config.TEXTO_NATURAL:
+        titulo = fmt.titulo_post(oferta)
 
     def montar(titulo_atual):
         return "\n\n".join(parte for parte in (
