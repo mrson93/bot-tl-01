@@ -375,6 +375,9 @@ SIMILARIDADE_MAXIMA = _float("SIMILARIDADE_MAXIMA", 0.55)
 DIAS_BLOQUEIO_PRODUTO_SEMELHANTE = _int(
     "DIAS_BLOQUEIO_PRODUTO_SEMELHANTE", 3
 )
+# Produtos do mesmo tipo (creatina, air fryer...), de qualquer marca ou loja, só
+# voltam depois deste intervalo. Zero desliga.
+HORAS_ENTRE_MESMO_TIPO = max(0, _int("HORAS_ENTRE_MESMO_TIPO", 6))
 # Limites editoriais. Zero desliga o respectivo limite.
 MAX_POSTS_POR_DIA = max(0, _int("MAX_POSTS_POR_DIA", 60))
 MAX_POSTS_POR_LOJA_DIA = max(0, _int("MAX_POSTS_POR_LOJA_DIA", 3))

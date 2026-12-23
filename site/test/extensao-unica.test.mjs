@@ -16,7 +16,7 @@ function chromeFalso(){
   let proximo=1;
   globalThis.chrome={
     alarms:{async get(nome){return alarmes.get(nome);},create(nome,info){alarmes.set(nome,info);},async clear(nome){alarmes.delete(nome);}},
-    tabs:{async query(){return [];},async create(info){const aba={id:proximo++,...info};abas.push(aba);setTimeout(()=>ouvintes.forEach(f=>f(aba.id,{status:'complete'})),0);return aba;},
+    tabs:{async query(){return [];},async get(id){const a=abas.find(x=>x.id===id&&!removidas.includes(id));if(!a)throw new Error('No tab');return a;},async create(info){const aba={id:proximo++,...info};abas.push(aba);setTimeout(()=>ouvintes.forEach(f=>f(aba.id,{status:'complete'})),0);return aba;},
       async remove(id){removidas.push(id);},onUpdated:{addListener(f){ouvintes.add(f);},removeListener(f){ouvintes.delete(f);}}},
     storage:{local:{async get(){return {...local};},async set(v){Object.assign(local,v);}},sync:{async get(){return {};}}},
   };
@@ -138,4 +138,34 @@ test('2.0.2: falha de rede no Mercado Livre tenta de novo na mesma aba e mostra 
   assert.equal(pagina.html,'ok');
   assert.equal(chamadas,2);
   await assert.rejects(baixarNaAba({id:7},'https://www.mercadolivre.com.br/'),/Falha de rede ao ler o Mercado Livre \(Failed to fetch\)/);
+});
+
+test('2.3.2: guia esquecida é fechada; as suas e a que você está usando ficam',async()=>{
+  const {abrirGuia,fecharGuia,fecharEsquecidas,GUIA_ESQUECIDA_MS}=await import('../../extensao/comum.js');
+  const {abas,removidas}=chromeFalso();
+  const ML='https://www.mercadolivre.com.br/',AMZ='https://www.amazon.com.br/deals';
+  const depois=()=>Date.now()+GUIA_ESQUECIDA_MS+1000;
+  await Promise.all([abrirGuia(ML),abrirGuia(AMZ),abrirGuia(AMZ),abrirGuia(AMZ)]);
+  abas.push({id:50,url:AMZ,active:false});            // aberta por você: nunca anotada
+  await fecharGuia(1);
+  assert.equal(await fecharEsquecidas(),0);           // ainda pode estar lendo
+  abas[2].active=true;                                // você passou a usar
+  abas[3].url='https://outro-site.com/';              // número reaproveitado por outra guia
+  assert.equal(await fecharEsquecidas(depois()),1);
+  assert.deepEqual(removidas,[1,2]);
+  assert.equal(await fecharEsquecidas(depois()),0);
+});
+
+test('2.3.2: aba do Mercado Livre que sobrou é reaproveitada e depois fechada; a sua não',async()=>{
+  const {abrirGuia}=await import('../../extensao/comum.js');
+  const {abas,removidas}=chromeFalso();
+  const ML='https://www.mercadolivre.com.br/';
+  const sobrou=await abrirGuia(ML);
+  globalThis.chrome.tabs.query=async()=>[{...sobrou,status:'complete'}];
+  assert.equal(await comAbaDoMl(async aba=>aba.id),sobrou.id);
+  assert.deepEqual(removidas,[sobrou.id]);
+  globalThis.chrome.tabs.query=async()=>[{id:77,url:ML,active:false,status:'complete'}];
+  assert.equal(await comAbaDoMl(async aba=>aba.id),77);
+  assert.deepEqual(removidas,[sobrou.id]);
+  assert.equal(abas.length,1);
 });

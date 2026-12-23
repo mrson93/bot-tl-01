@@ -2255,6 +2255,14 @@ def _ordenar_candidatos(candidatos):
     elegiveis = []
     bloqueadas_loja = 0
     bloqueadas_semelhanca = 0
+    bloqueadas_tipo = 0
+    desde_tipo = time.time() - config.HORAS_ENTRE_MESMO_TIPO * 3600
+    tipos_recentes = {}   # tipo → ids postados na janela
+    for anterior in (store.ofertas_desde(1 + config.HORAS_ENTRE_MESMO_TIPO // 24)
+                     if config.HORAS_ENTRE_MESMO_TIPO else []):
+        tipo = desempenho.tipo_produto(anterior.get("titulo"))
+        if tipo and float(anterior.get("postada_em") or 0) >= desde_tipo:
+            tipos_recentes.setdefault(tipo, set()).add(str(anterior.get("oferta_id")))
     for oferta in candidatos:
         chave_historico = (str(oferta.get("fonte") or ""),
                            str(oferta.get("oferta_id") or ""))
@@ -2275,6 +2283,12 @@ def _ordenar_candidatos(candidatos):
         if (config.MAX_POSTS_POR_LOJA_DIA and loja
                 and lojas_hoje.get(loja, 0) >= config.MAX_POSTS_POR_LOJA_DIA):
             bloqueadas_loja += 1
+            continue
+        # Completar redes de uma oferta que já saiu não conta como repetir o tipo.
+        if (oferta.get("_motivo") != "canal_pendente"
+                and tipos_recentes.get(desempenho.tipo_produto(oferta), set())
+                - {str(oferta.get("oferta_id"))}):
+            bloqueadas_tipo += 1
             continue
         bloqueada = False
         for anterior in historico:
@@ -2301,8 +2315,12 @@ def _ordenar_candidatos(candidatos):
     print(
         "   Diagnostico de variedade: "
         f"entrada={len(candidatos)}, aptas={len(elegiveis)}, "
-        f"limite_loja={bloqueadas_loja}, semelhantes={bloqueadas_semelhanca}."
+        f"limite_loja={bloqueadas_loja}, semelhantes={bloqueadas_semelhanca}, "
+        f"mesmo_tipo={bloqueadas_tipo}."
     )
+    if bloqueadas_tipo:
+        observabilidade.evento("ofertas_rejeitadas", motivo="mesmo_tipo",
+                                quantidade=bloqueadas_tipo)
     if bloqueadas_loja:
         observabilidade.evento("ofertas_rejeitadas", motivo="limite_loja",
                                 quantidade=bloqueadas_loja)
@@ -2342,7 +2360,10 @@ def _ordenar_candidatos(candidatos):
 def _oferta_diversa_da_rodada(oferta, selecionadas):
     """Evita repetir o mesmo tipo de produto na mesma rodada quando há opção."""
     categoria = str(oferta.get("categoria") or "outros")
+    tipo = desempenho.tipo_produto(oferta) if config.HORAS_ENTRE_MESMO_TIPO else ""
     for selecionada in selecionadas:
+        if tipo and tipo == desempenho.tipo_produto(selecionada):
+            return False
         if desempenho.produtos_semelhantes(
             oferta, selecionada.get("productName"), config.SIMILARIDADE_MAXIMA
         ):

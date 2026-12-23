@@ -70,6 +70,30 @@ class EquilibrioLojas(unittest.TestCase):
             # Loja ainda sem histórico: compara com todas.
             self.assertFalse(main.merece_buffer({"fonte": "Mercado Livre", "nota": 25}))
 
+    def test_mesmo_tipo_de_produto_espera_6_horas_em_qualquer_loja(self):
+        agora = main.time.time()
+        store.marcar_postada("a1", 90, 30, "Amazon", titulo="Creatina Nutrata 300g", agora=agora - 3600)
+        store.marcar_postada("a2", 90, 30, "Amazon", titulo="Fritadeira Oster 4,5L", agora=agora - 7 * 3600)
+        fila = [oferta(0, "Shopee", "L1", productName="Vitafor Creatina Monohidratada"),
+                oferta(1, productName="Air Fryer Mondial 5L"),
+                oferta(2, productName="Pasta de amendoim 1kg"),
+                oferta(3, productName="Creatina Nutrata 300g", oferta_id="a1", _motivo="canal_pendente")]
+        self.assertEqual({"Amazon_1", "Amazon_2", "a1"}, {o["oferta_id"] for o in self.ordenar(fila)})
+        with patch.object(main.config, "HORAS_ENTRE_MESMO_TIPO", 0):
+            self.assertEqual(4, len(self.ordenar(fila)))
+
+    def test_tipo_de_produto_ignora_acessorio_e_ingrediente(self):
+        tipo = main.desempenho.tipo_produto
+        self.assertEqual("creatina", tipo("Puravida Suplemento Creatina Pure 100% Creapure 300g"))
+        self.assertEqual("air fryer", tipo("Fritadeira Black Perform 4,5L Oster"))
+        self.assertEqual("panela", tipo("Euro Home - Conjunto de Panelas 4 peças"))
+        self.assertEqual("relogio", tipo("Samsung Galaxy Fit3 Smartwatch Tela Amoled"))
+        self.assertEqual("protetor solar", tipo("Kit Protetor Solar Nivea Sun"))
+        for titulo in ("Botão Timer Termostato Compatível Air Fryer Philco", "Capa para iPhone 16",
+                       "Hidratação De Cabelo Profissional E Recuperação banho de brilho com creatina",
+                       "Tênis de mesa kit raquete", "Vela aromática", ""):
+            self.assertEqual("", tipo(titulo), titulo)
+
     def test_top5_leva_ate_tres_por_loja_quando_ha_opcao(self):
         def escolher(itens):
             por_id = {o["oferta_id"]: o for o in itens}

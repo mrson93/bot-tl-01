@@ -81,6 +81,62 @@ export function esperarCarregar(abaId, limite = 30000, falhar = "") {
   });
 }
 
+// --- Guias abertas pela extensão --------------------------------------------
+// Cada guia aberta fica anotada até ser fechada. Se a leitura for interrompida
+// (Mac dormindo, extensão recarregada ou suspensa), a guia sobra: a próxima
+// rotina fecha as anotadas há mais de GUIA_ESQUECIDA_MS. Guia sua nunca entra
+// na anotação; e uma que você passou a usar (em primeiro plano) fica aberta.
+export const GUIA_ESQUECIDA_MS = 10 * 60 * 1000;
+let filaGuias = Promise.resolve();   // uma alteração da anotação por vez
+
+function anotarGuias(mudar) {
+  const vez = filaGuias.then(async () => {
+    const { guiasAbertas } = await chrome.storage.local.get("guiasAbertas");
+    const guias = { ...guiasAbertas };
+    const saida = await mudar(guias);
+    await chrome.storage.local.set({ guiasAbertas: guias });
+    return saida;
+  });
+  filaGuias = vez.catch(() => {});
+  return vez;
+}
+
+export async function abrirGuia(url) {
+  const aba = await chrome.tabs.create({ url, active: false });
+  await anotarGuias((guias) => { guias[aba.id] = { origem: new URL(url).origin, em: Date.now() }; }).catch(() => {});
+  return aba;
+}
+
+export async function fecharGuia(id) {
+  await chrome.tabs.remove(id).catch(() => {});
+  await anotarGuias((guias) => { delete guias[id]; }).catch(() => {});
+}
+
+// A guia foi aberta pela extensão? Se sim, renova o prazo (vai ser usada agora).
+export function reaproveitarGuia(id) {
+  return anotarGuias((guias) => {
+    if (!guias[id]) return false;
+    guias[id].em = Date.now();
+    return true;
+  }).catch(() => false);
+}
+
+export function fecharEsquecidas(agora = Date.now()) {
+  return anotarGuias(async (guias) => {
+    let fechadas = 0;
+    for (const [id, { origem, em }] of Object.entries(guias)) {
+      if (agora - em < GUIA_ESQUECIDA_MS) continue;
+      delete guias[id];
+      const aba = await chrome.tabs.get(Number(id)).catch(() => null);
+      // Conferir o endereço: depois de reabrir o navegador, o número pode ser de outra guia.
+      if (!aba || aba.active || !String(aba.url || aba.pendingUrl || "").startsWith(`${origem}/`)) continue;
+      await chrome.tabs.remove(aba.id).catch(() => {});
+      fechadas += 1;
+    }
+    return fechadas;
+  }).catch(() => 0);
+}
+
 // O Chrome às vezes perde um alarme (Mac dormindo, extensão suspensa): ao
 // acordar, a rotina que passou do prazo roda de novo.
 export const TRAVA_MS = 5 * 60 * 1000;

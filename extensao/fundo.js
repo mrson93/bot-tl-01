@@ -3,7 +3,7 @@
 // agenda, despacha e recupera o que ficou atrasado.
 import * as ml from "./mercadolivre/rotinas.js";
 import * as amazon from "./amazon/rotinas.js";
-import { conferirToken } from "./comum.js";
+import { conferirToken, fecharEsquecidas } from "./comum.js";
 
 export const LOJAS = [ml, amazon];
 export const ALARMES = Object.assign({}, ...LOJAS.map((loja) => loja.ALARMES));
@@ -27,7 +27,10 @@ if (globalThis.chrome?.runtime?.onInstalled) {
   const iniciar = () => { garantirAgendamento(); amazon.mostrarEstadoDaBusca(); };
   chrome.runtime.onInstalled.addListener(iniciar);
   chrome.runtime.onStartup.addListener(iniciar);
-  chrome.alarms.onAlarm.addListener((alarme) => { ROTINAS[alarme.name]?.(false); });
+  chrome.alarms.onAlarm.addListener(async (alarme) => {
+    await fecharEsquecidas();   // guia que sobrou de uma leitura interrompida
+    ROTINAS[alarme.name]?.(false);
+  });
   // Toda vez que a extensão acorda (alarme, mensagem, aba): os alarmes existem?
   garantirAgendamento();
   // Página da loja carregada com o envio atrasado: envia agora.

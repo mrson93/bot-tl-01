@@ -61,6 +61,9 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
     no Telegram quando ela para.
 - **Menos abas.** As rotinas do Mercado Livre que caem na mesma hora usam a
   mesma aba de segundo plano.
+- **Guia esquecida (2.3.2).** Se a leitura for interrompida (Mac dormindo,
+  extensão recarregada), a guia que sobrou é fechada na rotina seguinte,
+  depois de 10 min. Guias suas nunca são fechadas.
 
 ## Instalar e trocar as antigas (uma vez)
 

@@ -486,6 +486,52 @@ def chamada_curta(oferta: dict) -> str:
     return frases[sum((i + 1) * ord(c) for i, c in enumerate(chave)) % len(frases)]
 
 
+# Tipos comuns no canal: títulos de marcas diferentes quase não têm palavras em
+# comum, mas para quem lê são "mais uma creatina".
+_TIPOS_PRODUTO = {
+    "creatina": ("creatina",), "whey": ("whey",),
+    "air fryer": ("air fryer", "airfryer", "fritadeira"),
+    "panela": ("panela", "panelas", "frigideira"),
+    "perfume": ("perfume", "eau de parfum", "eau de toilette", "deo parfum", "edp", "edt"),
+    "body splash": ("body splash", "body splashes"),
+    "celular": ("celular", "smartphone", "iphone", "galaxy s24", "galaxy s25", "galaxy s26"),
+    "notebook": ("notebook",), "tablet": ("tablet",), "impressora": ("impressora", "multifuncional hp"),
+    "fone": ("fone", "fones", "headphone", "headset"),
+    "caixa de som": ("caixa de som", "caixa amplificada", "smart speaker"),
+    "relogio": ("relogio", "smartwatch", "smart watch"),
+    "camera": ("camera de seguranca", "camera seguranca"),
+    "projetor": ("projetor",), "tv": ("smart tv",),
+    "aspirador": ("aspirador",), "ventilador": ("ventilador", "ventiladores"),
+    "lavadora": ("lavadora de roupas", "maquina de lavar"),
+    "liquidificador": ("liquidificador",), "micro-ondas": ("micro ondas", "microondas"),
+    "furadeira": ("furadeira", "parafusadeira"),
+    "tenis": ("tenis",), "cueca": ("cueca", "cuecas"), "garrafa": ("garrafa",),
+    "racao": ("racao",), "protetor solar": ("protetor solar",),
+}
+# Antes do tipo, indicam peça ou acessório ("Botão compatível Air Fryer").
+_ANTES_DE_ACESSORIO = _TERMOS_ACESSORIO + ("para", "compativeis", "forma", "refil para", "papel")
+
+
+def tipo_produto(produto) -> str:
+    """Tipo que aparece primeiro no título; vazio se desconhecido ou acessório."""
+    if isinstance(produto, dict):
+        produto = produto.get("productName") or produto.get("titulo")
+    titulo = _normalizar(produto)
+    if titulo.startswith(("tenis de mesa", "impressora 3d")):
+        return ""
+    achados = [(posicao, tipo) for tipo, termos in _TIPOS_PRODUTO.items() for termo in termos
+               if (posicao := _posicao_termo(titulo, termo)) is not None]
+    if not achados:
+        return ""
+    posicao, tipo = min(achados)
+    # No fim do título é ingrediente ("Hidratação capilar ... com creatina").
+    if tipo in ("creatina", "whey") and len(titulo[:titulo.find(tipo)].split()) > 5:
+        return ""
+    antes = [_posicao_termo(titulo, termo) for termo in _ANTES_DE_ACESSORIO
+             if termo != "protetor" or tipo != "protetor solar"]
+    return "" if any(p is not None and p < posicao for p in antes) else tipo
+
+
 def tokens_produto(produto) -> set:
     """Palavras úteis para detectar títulos que anunciam essencialmente o mesmo item."""
     if isinstance(produto, dict):

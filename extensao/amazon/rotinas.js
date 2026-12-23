@@ -4,7 +4,8 @@
 // rodam nas próprias páginas da Amazon (listagem.js e limpeza.js).
 import { PADRAO_BUSCA, VENDAS_MIN_BUSCA, ehBusca, escolherOfertas, migrarOpcoesBusca, nomeDaPagina, paginaDaVez } from "./escolha.js";
 import {
-  comLimite, comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar, registrar, tokenDoSite,
+  abrirGuia, comLimite, comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar,
+  fecharGuia, registrar, tokenDoSite,
 } from "../comum.js";
 
 // A vitrine (nome da loja de afiliado na Amazon) vem só da janela da extensão.
@@ -140,7 +141,7 @@ export async function buscarOfertas(forcar = false) {
       await chrome.storage.local.set({ rodizioOfertas: rodizioOfertas + 1 });
       const url = paginaDaVez(rodizioOfertas);
       pagina = nomeDaPagina(url);
-      aba = await chrome.tabs.create({ url, active: false });
+      aba = await abrirGuia(url);
       await esperarCarregar(aba.id, 45000, "A página de ofertas não carregou.");
       await esperar(4000);
       const lidas = await lerNaAba(aba.id);
@@ -162,7 +163,7 @@ export async function buscarOfertas(forcar = false) {
       const motivo = String(erro?.message || erro);
       resultado = { ok: false, pagina, erro: pagina ? `${motivo} (página: ${pagina})` : motivo };
     } finally {
-      if (aba?.id) chrome.tabs.remove(aba.id).catch(() => {});
+      if (aba?.id) await fecharGuia(aba.id);
     }
     return registrar("ultimaBusca", "amazon-busca", resultado);
   });

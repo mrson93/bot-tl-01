@@ -9,8 +9,8 @@ import { lerCupons } from "./cupons.js";
 import { PAGINA_CAMPANHA, horaDeLer, lerCampanha } from "./campanha.js";
 import { lerProduto, paginaDoProduto } from "./monitor.js";
 import {
-  SITE, TRAVA_MS, comLimite, comTrava, deveEnviarAtrasado as atrasado, enviarAoSite,
-  esperar, esperarCarregar, registrar, tokenDoSite,
+  SITE, TRAVA_MS, abrirGuia, comLimite, comTrava, deveEnviarAtrasado as atrasado, enviarAoSite,
+  esperar, esperarCarregar, fecharGuia, reaproveitarGuia, registrar, tokenDoSite,
 } from "../comum.js";
 
 export { reportarStatus } from "../comum.js";
@@ -51,8 +51,8 @@ let compartilhada = null;   // { aba: Promise<{id,temporaria}>, usos }
 async function abrirAba(evitar = null) {
   const abas = await chrome.tabs.query({ url: `${ML}*` });
   const pronta = abas.find((aba) => aba.id !== evitar && aba.status === "complete" && !aba.discarded && !aba.frozen);
-  if (pronta?.id) return { id: pronta.id, temporaria: false };
-  const nova = await chrome.tabs.create({ url: ML, active: false });
+  if (pronta?.id) return { id: pronta.id, temporaria: !pronta.active && await reaproveitarGuia(pronta.id) };
+  const nova = await abrirGuia(ML);
   await esperarCarregar(nova.id);
   return { id: nova.id, temporaria: true };
 }
@@ -68,7 +68,7 @@ export async function comAbaDoMl(rodar) {
     if (!atual.usos) {
       if (compartilhada === atual) compartilhada = null;
       const aba = await atual.aba.catch(() => null);
-      if (aba?.temporaria) await chrome.tabs.remove(aba.id).catch(() => {});
+      if (aba?.temporaria) await fecharGuia(aba.id);
     }
   }
 }
@@ -107,8 +107,8 @@ export async function baixarNaAba(aba, endereco) {
       return comLimite(lerNaAbaDoMl(aba.id, endereco), LIMITE_LEITURA_MS);
     }
     if (!/No tab with id|tab was closed|Frame with ID|No frame|tempo_esgotado|discarded/i.test(String(erro?.message || erro))) throw erro;
-    if (aba.temporaria) await chrome.tabs.remove(aba.id).catch(() => {});
-    const nova = await chrome.tabs.create({ url: ML, active: false });
+    if (aba.temporaria) await fecharGuia(aba.id);
+    const nova = await abrirGuia(ML);
     await esperarCarregar(nova.id);
     Object.assign(aba, { id: nova.id, temporaria: true });
     return comLimite(lerNaAbaDoMl(aba.id, endereco), LIMITE_LEITURA_MS);
