@@ -324,18 +324,24 @@ def _definir_estado(chave, valor):
 _CHAVE_NOTAS = "notas_publicadas"
 
 
-def registrar_nota_publicada(nota, limite=80):
-    """Guarda a nota das últimas ofertas publicadas (janela móvel)."""
-    notas = notas_publicadas()
-    notas.append(round(float(nota), 2))
-    _definir_estado(_CHAVE_NOTAS, json.dumps(notas[-limite:]))
-
-
-def notas_publicadas():
+def _ler_notas(chave):
     try:
-        return [float(n) for n in json.loads(_estado(_CHAVE_NOTAS) or "[]")]
+        return [float(n) for n in json.loads(_estado(chave) or "[]")]
     except (TypeError, ValueError):
         return []
+
+
+def registrar_nota_publicada(nota, limite=80, fonte=None):
+    """Guarda a nota das últimas ofertas publicadas, no geral e por loja."""
+    for chave in [_CHAVE_NOTAS] + ([f"{_CHAVE_NOTAS}:{fonte}"] if fonte else []):
+        notas = _ler_notas(chave) + [round(float(nota), 2)]
+        _definir_estado(chave, json.dumps(notas[-limite:]))
+
+
+def notas_publicadas(fonte=None):
+    """Notas da loja; enquanto ela não tem 20 posts, as de todas."""
+    da_loja = _ler_notas(f"{_CHAVE_NOTAS}:{fonte}") if fonte else []
+    return da_loja if len(da_loja) >= 20 else _ler_notas(_CHAVE_NOTAS)
 
 
 def registrar_estoque_lista(loja, ineditas, total, agora=None):

@@ -74,7 +74,7 @@ def segurar(oferta, nota, restante=None, agora=None) -> bool:
         return False
     if restante is not None and restante <= VALIDADE:
         return False
-    notas = sorted(store.notas_publicadas())
+    notas = sorted(store.notas_publicadas(oferta.get("fonte")))
     if len(notas) < 20 or nota >= notas[len(notas) // 2]:
         return False
     dados = _ler(agora)

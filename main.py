@@ -667,7 +667,8 @@ def escolher_top5(agora):
     except Exception:
         pass
     escolhidas, vistos, consultas = [], set(), 0
-    for dias in (1, 3):   # só amplia a janela se as últimas 24 h não bastarem
+    # Até 3 por loja (são só duas lojas aqui); só amplia a janela (e depois solta esse teto) se faltar oferta.
+    for dias, por_loja in ((1, 3), (3, 3), (3, top5.QUANTIDADE)):
         candidatas = []
         for o in store.candidatas_reel(fim - dias * 86400, fim,
                                        config.CAROSSEL_DESCONTO_MINIMO, limite=200):
@@ -683,6 +684,8 @@ def escolher_top5(agora):
         for oferta in top5.ordenar(candidatas, cliques):
             if len(escolhidas) == top5.QUANTIDADE or consultas >= 25:
                 break
+            if sum(o["fonte"] == oferta["fonte"] for o, _, _ in escolhidas) >= por_loja:
+                continue
             if not carrossel.cabe_na_lista([o for o, _, _ in escolhidas], oferta, top5.TEMA):
                 continue
             vistos.add(oferta["oferta_id"])
@@ -1722,12 +1725,13 @@ def motivo_rejeicao_filtro(oferta: dict):
 def merece_buffer(oferta: dict) -> bool:
     """Facebook e X ficam com as melhores ofertas, dentro da cota do Buffer.
 
-    Compara a nota da oferta com as das últimas publicadas; com pouco
-    histórico (menos de 20), todas passam.
+    Compara a nota com as das últimas publicadas da mesma loja, para cada rede
+    receber as melhores de todas (a nota da Shopee, com comissão, é sempre
+    maior). Com pouco histórico (menos de 20), todas passam.
     """
     if "_buffer" in oferta:
         return oferta["_buffer"]
-    notas = sorted(store.notas_publicadas())
+    notas = sorted(store.notas_publicadas(oferta.get("fonte")))
     percentil = config.BUFFER_NOTA_PERCENTIL
     if percentil <= 0 or len(notas) < 20:
         oferta["_buffer"] = True
@@ -2233,6 +2237,15 @@ def faixa_urgencia(restante) -> int:
     return 1 if restante <= 48 * 3600 else 0
 
 
+def _vendedor(oferta) -> str:
+    """Vendedor ou marca para o limite diário por loja.
+
+    Vazio quando o campo só repete a plataforma ("Amazon", nas buscas da
+    extensão): senão todos os produtos dela dividiriam 3 vagas por dia."""
+    loja = str(oferta.get("shopName") or "").strip().casefold()
+    return "" if loja in {str(f.NOME).casefold() for f in FONTES} else loja
+
+
 def _ordenar_candidatos(candidatos):
     candidatos = list(candidatos)
     recentes = store.ofertas_recentes(config.DIVERSIDADE_JANELA_POSTS)
@@ -2258,7 +2271,7 @@ def _ordenar_candidatos(candidatos):
             0 if oferta["_semelhante_recente"] else
             1 if oferta.get("categoria") in categorias_recentes else 2
         )
-        loja = str(oferta.get("shopName") or "").strip().casefold()
+        loja = _vendedor(oferta)
         if (config.MAX_POSTS_POR_LOJA_DIA and loja
                 and lojas_hoje.get(loja, 0) >= config.MAX_POSTS_POR_LOJA_DIA):
             bloqueadas_loja += 1
@@ -2422,8 +2435,8 @@ def _publicar_fila(fila, limite):
             (i, oferta) for i, oferta in enumerate(pendentes)
              if _oferta_diversa_da_rodada(oferta, selecionadas)
              and (not config.MAX_POSTS_POR_LOJA_DIA
-                  or not str(oferta.get("shopName") or "").strip()
-                  or lojas_hoje.get(str(oferta.get("shopName") or "").strip().casefold(), 0)
+                  or not _vendedor(oferta)
+                  or lojas_hoje.get(_vendedor(oferta), 0)
                   < config.MAX_POSTS_POR_LOJA_DIA)
         ]
         if not elegiveis:
@@ -2513,7 +2526,7 @@ def _publicar_fila(fila, limite):
             store._definir_estado(f"repost_clicadas:{hoje}",
                                   int(store._estado(f"repost_clicadas:{hoje}") or 0) + 1)
             print(f"   🔁 Repostada por ter sido bem clicada ({oferta.get('_cliques')} cliques).")
-        store.registrar_nota_publicada(pontuacao(oferta))
+        store.registrar_nota_publicada(pontuacao(oferta), fonte=fonte.NOME)
         fontes_hoje[fonte.NOME] = fontes_hoje.get(fonte.NOME, 0) + 1
         if fonte.NOME == ultima_fonte:
             fontes_consecutivas += 1
@@ -2522,7 +2535,7 @@ def _publicar_fila(fila, limite):
         selecionadas.append(oferta)
         categorias_recentes.append(str(oferta.get("categoria") or "outros"))
         categorias_recentes = categorias_recentes[-config.DIVERSIDADE_JANELA_POSTS:]
-        loja = str(oferta.get("shopName") or "").strip().casefold()
+        loja = _vendedor(oferta)
         if loja:
             lojas_hoje[loja] = lojas_hoje.get(loja, 0) + 1
         nome = (oferta.get("productName") or "")[:50]
