@@ -48,18 +48,23 @@ export function cleanDeal(raw){
   return deal;
 }
 
-const JANELA_SEGUNDOS=3*3600;
+// Reserva para quando o Mac fica fechado: 3 h esvaziava tudo na primeira
+// leitura depois de um cochilo (23/12/2026: 162 ofertas viraram 16).
+const JANELA_SEGUNDOS=12*3600;
+const MAX_RESERVA=400;
 
-// Novas primeiro (seen_at agora); das antigas, só as vistas há até 3 h.
+// Novas primeiro (seen_at agora); das antigas, só as vistas há até 12 h. Da
+// página que acabou de ser relida, a antiga que sumiu sai: o preço pode ter mudado.
 export function juntarOfertas(novas,antigas,now){
   const vistas=new Set();
+  const relidas=new Set(novas.map(d=>d.pagina).filter(Boolean));
   const saida=[];
   for(const d of novas){ if(!vistas.has(d.asin)){vistas.add(d.asin);saida.push({...d,seen_at:now});} }
   for(const d of Array.isArray(antigas)?antigas:[]){
-    if(!d?.asin||vistas.has(d.asin)||now-(Number(d.seen_at)||0)>JANELA_SEGUNDOS) continue;
+    if(!d?.asin||vistas.has(d.asin)||now-(Number(d.seen_at)||0)>JANELA_SEGUNDOS||relidas.has(d.pagina)) continue;
     vistas.add(d.asin);saida.push(d);
   }
-  return saida.slice(0,300);
+  return saida.slice(0,MAX_RESERVA);
 }
 
 async function ensureTable(env){
@@ -95,7 +100,7 @@ export async function onRequestPost({request,env}){
   // Lista vazia vale: a busca rodou e nada passou nos filtros (mostra que está viva).
   const now=Math.floor(Date.now()/1000);
   await ensureTable(env);
-  // Cada busca lê uma categoria: junta com as das últimas 3 h.
+  // Cada busca lê uma categoria: junta com as das últimas 12 h.
   const anterior=await env.DB.prepare('SELECT deals FROM amazon_deals WHERE id=1').first();
   const juntas=juntarOfertas(deals,anterior?JSON.parse(anterior.deals||'[]'):[],now);
   await env.DB.prepare('INSERT INTO amazon_deals(id,deals,captured_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET deals=excluded.deals,captured_at=excluded.captured_at')

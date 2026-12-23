@@ -10,6 +10,7 @@ export const ROTINAS = [
   ["enviar-monitor", "ML · monitor de preços", "ultimoEnvioMonitor", (r) => `${r.produtos} produto(s)`],
   ["enviar-lista", "Amazon · lista de ofertas", "ultimoEnvioAmazon", (r) => `${r.produtos} produtos em ${r.paginas} página(s)`],
   ["buscar-ofertas", "Amazon · busca automática", "ultimaBusca", (r) => `${r.lidas} lidas, ${r.enviadas} enviadas`],
+  ["encher-reserva", "Amazon · encher reserva (antes de fechar o Mac)", "ultimaReserva", (r) => `${r.paginas} de ${r.total} páginas, ${r.enviadas} ofertas`],
   [null, "Amazon · limpeza da lista", "ultimaLimpeza", (r) => `${r.removidos} removido(s) de ${r.lidos}`],
 ];
 
@@ -46,7 +47,7 @@ async function montarResumo() {
       botao.textContent = "Agora";
       botao.addEventListener("click", async () => {
         botao.disabled = true;
-        estado.textContent = "rodando…";
+        estado.textContent = tipo === "encher-reserva" ? "lendo as páginas… (uns 3 min, deixe o Mac aberto)" : "rodando…";
         await chrome.runtime.sendMessage({ tipo });
         await montarResumo();
       });

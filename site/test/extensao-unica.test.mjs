@@ -38,17 +38,18 @@ test('extensão única: todo alarme tem rotina, e os botões da janela chamam ro
   for(const nome of Object.keys(ALARMES))assert.equal(typeof ROTINAS[nome],'function',nome);
   const janela=ler('janela.js');
   const tipos=[...janela.matchAll(/^\s*\["([a-z-]+)",/gm)].map(m=>m[1]);
-  assert.equal(tipos.length,6);
+  assert.equal(tipos.length,7);
   for(const tipo of tipos)assert.ok(ROTINAS[tipo],tipo);
   assert.match(janela,/sendMessage\(\{ tipo: "conferir-token" \}\)/);
 });
 
 test('extensão única: cada rotina guarda o resultado numa chave própria (sem colisão entre lojas)',()=>{
   const chaves=[...ler('mercadolivre/rotinas.js').matchAll(/registrar\("(\w+)"/g),...ler('amazon/rotinas.js').matchAll(/registrar\("(\w+)"/g)].map(m=>m[1]);
-  assert.equal(chaves.length,6);
+  assert.equal(chaves.length,7);
   assert.equal(new Set(chaves).size,chaves.length);
   const travas=[...ler('mercadolivre/rotinas.js').matchAll(/comTrava\("(\w+)"/g),...ler('amazon/rotinas.js').matchAll(/comTrava\("(\w+)"/g)].map(m=>m[1]);
-  assert.equal(new Set(travas).size,travas.length);
+  // Só a busca da Amazon e o botão da reserva dividem a trava (leem as mesmas páginas).
+  assert.deepEqual(travas.filter((t,i)=>travas.indexOf(t)!==i),['buscaAmazonDesde']);
 });
 
 test('extensão única: agenda o que falta, não mexe no que existe e para a campanha no fim',async()=>{
@@ -189,4 +190,30 @@ test('2.3.3: Mac dorme no meio da leitura e a guia em uso não é fechada ao aco
   await abrirGuia('https://www.amazon.com.br/deals');
   assert.equal(await fecharEsquecidas(Date.now()+GUIA_ESQUECIDA_MS+1),0);
   assert.equal(await aposReiniciar(Date.now()+GUIA_ESQUECIDA_MS+1000),1);
+});
+
+test('2.4.0: encher reserva lê todas as páginas, tolera falha e para se a Amazon não abre',async()=>{
+  const {encherReserva,RESERVA_LIMITE_MS}=await import('../../extensao/amazon/rotinas.js');
+  const {PAGINAS_OFERTAS}=await import('../../extensao/amazon/escolha.js');
+  chromeFalso();
+  globalThis.chrome.storage.sync.set=async()=>{};
+  const fetchReal=globalThis.fetch;
+  globalThis.fetch=async()=>new Response('{}',{status:200});
+  try{
+    let n=0;
+    const comFalha=async()=>(++n===3?{ok:false,erro:'x'}:{ok:true,enviadas:10});
+    const r=await encherReserva(comFalha,0);
+    assert.equal(n,PAGINAS_OFERTAS.length);
+    assert.deepEqual([r.ok,r.paginas,r.total,r.enviadas],[true,11,12,110]);
+    n=0;
+    const fora=await encherReserva(async()=>{n+=1;return {ok:false,erro:'A página de ofertas não carregou.'};},0);
+    assert.equal(n,3);
+    assert.deepEqual([fora.ok,fora.erro],[false,'A página de ofertas não carregou.']);
+    // Para antes do limite de 5 min do Chrome; o próximo clique continua.
+    let relogio=0;
+    const lenta=await encherReserva(async()=>{relogio+=RESERVA_LIMITE_MS/4;return {ok:true,enviadas:1};},0,()=>relogio);
+    assert.equal(lenta.paginas,4);
+    const {ROTINAS:JANELA}=await import('../../extensao/amazon/rotinas.js');
+    assert.equal(typeof JANELA['encher-reserva'],'function');
+  }finally{globalThis.fetch=fetchReal;}
 });

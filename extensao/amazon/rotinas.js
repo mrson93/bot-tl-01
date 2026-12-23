@@ -2,7 +2,7 @@
 // Dia, lidas deste navegador (IP de casa, que a Amazon não recusa como faz
 // com o GitHub). O checkbox "Adicionar às Ofertas" e a limpeza da lista
 // rodam nas próprias páginas da Amazon (listagem.js e limpeza.js).
-import { PADRAO_BUSCA, VENDAS_MIN_BUSCA, ehBusca, escolherOfertas, migrarOpcoesBusca, nomeDaPagina, paginaDaVez } from "./escolha.js";
+import { PADRAO_BUSCA, PAGINAS_OFERTAS, VENDAS_MIN_BUSCA, ehBusca, escolherOfertas, migrarOpcoesBusca, nomeDaPagina, paginaDaVez } from "./escolha.js";
 import {
   abrirGuia, comLimite, comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar,
   fecharGuia, registrar, tokenDoSite,
@@ -125,47 +125,78 @@ async function lerNaAba(abaId) {
   throw new Error("Não consegui ler a página de ofertas.");
 }
 
-export async function buscarOfertas(forcar = false) {
+async function opcoesDaBusca() {
   const salvas = await chrome.storage.sync.get(["buscaAuto", "descontoAuto", "maxAuto"]);
   const migradas = migrarOpcoesBusca(salvas);
   if (Object.keys(migradas).length) await chrome.storage.sync.set(migradas);
-  const opcoes = { buscaAuto: false, ...PADRAO_BUSCA, ...salvas, ...migradas };
+  return { buscaAuto: false, ...PADRAO_BUSCA, ...salvas, ...migradas };
+}
+
+// Lê a próxima página do rodízio em uma guia de segundo plano e envia ao site.
+async function lerProximaPagina(opcoes) {
+  let aba;
+  let pagina = "";
+  try {
+    const token = await tokenDoSite();
+    const { rodizioOfertas = 0 } = await chrome.storage.local.get("rodizioOfertas");
+    await chrome.storage.local.set({ rodizioOfertas: rodizioOfertas + 1 });
+    const url = paginaDaVez(rodizioOfertas);
+    pagina = nomeDaPagina(url);
+    aba = await abrirGuia(url);
+    await esperarCarregar(aba.id, 45000, "A página de ofertas não carregou.");
+    await esperar(4000);
+    const lidas = await lerNaAba(aba.id);
+    if (!lidas.length) throw new Error("A página de ofertas veio sem produtos.");
+    const ofertas = escolherOfertas(lidas, {
+      descontoMin: Number(opcoes.descontoAuto) || PADRAO_BUSCA.descontoAuto,
+      // Os cartões das Ofertas do Dia não mostram "compras no mês" (o filtro
+      // descartaria tudo); os da página de busca mostram.
+      vendasMin: ehBusca(url) ? VENDAS_MIN_BUSCA : 0,
+      max: Number(opcoes.maxAuto) || PADRAO_BUSCA.maxAuto,
+    });
+    // A página de origem e o total lido mostram, no site, quais páginas rendem.
+    await enviarAoSite("/api/amazon-deals", {
+      deals: ofertas.map((o) => ({ ...o, pagina })), leitura: { pagina, lidas: lidas.length },
+    }, token);
+    return { ok: true, pagina, lidas: lidas.length, enviadas: ofertas.length };
+  } catch (erro) {
+    // O nome da página vai junto ("(página: moda)") para saber se é sempre a mesma.
+    const motivo = String(erro?.message || erro);
+    return { ok: false, pagina, erro: pagina ? `${motivo} (página: ${pagina})` : motivo };
+  } finally {
+    if (aba?.id) await fecharGuia(aba.id);
+  }
+}
+
+export async function buscarOfertas(forcar = false) {
+  const opcoes = await opcoesDaBusca();
   if (!opcoes.buscaAuto && !forcar) return null;
+  return comTrava("buscaAmazonDesde", async () => (
+    registrar("ultimaBusca", "amazon-busca", await lerProximaPagina(opcoes))));
+}
+
+// --- Encher a reserva (botão, antes de fechar o Mac) -----------------------
+// Lê as páginas do rodízio em sequência, uma guia por vez. O Chrome encerra a
+// extensão depois de 5 min na mesma tarefa: para antes, e um novo clique
+// continua da página seguinte. Três falhas seguidas = a Amazon não está abrindo.
+export const RESERVA_LIMITE_MS = 200 * 1000;
+export const PAUSA_RESERVA_MS = 2000;
+
+export async function encherReserva(ler = lerProximaPagina, pausa = PAUSA_RESERVA_MS, agora = Date.now) {
+  const opcoes = await opcoesDaBusca();
   return comTrava("buscaAmazonDesde", async () => {
-    let resultado;
-    let aba;
-    let pagina = "";
-    try {
-      const token = await tokenDoSite();
-      const { rodizioOfertas = 0 } = await chrome.storage.local.get("rodizioOfertas");
-      await chrome.storage.local.set({ rodizioOfertas: rodizioOfertas + 1 });
-      const url = paginaDaVez(rodizioOfertas);
-      pagina = nomeDaPagina(url);
-      aba = await abrirGuia(url);
-      await esperarCarregar(aba.id, 45000, "A página de ofertas não carregou.");
-      await esperar(4000);
-      const lidas = await lerNaAba(aba.id);
-      if (!lidas.length) throw new Error("A página de ofertas veio sem produtos.");
-      const ofertas = escolherOfertas(lidas, {
-        descontoMin: Number(opcoes.descontoAuto) || PADRAO_BUSCA.descontoAuto,
-        // Os cartões das Ofertas do Dia não mostram "compras no mês" (o filtro
-        // descartaria tudo); os da página de busca mostram.
-        vendasMin: ehBusca(url) ? VENDAS_MIN_BUSCA : 0,
-        max: Number(opcoes.maxAuto) || PADRAO_BUSCA.maxAuto,
-      });
-      // A página de origem e o total lido mostram, no site, quais páginas rendem.
-      await enviarAoSite("/api/amazon-deals", {
-        deals: ofertas.map((o) => ({ ...o, pagina })), leitura: { pagina, lidas: lidas.length },
-      }, token);
-      resultado = { ok: true, pagina, lidas: lidas.length, enviadas: ofertas.length };
-    } catch (erro) {
-      // O nome da página vai junto ("(página: moda)") para saber se é sempre a mesma.
-      const motivo = String(erro?.message || erro);
-      resultado = { ok: false, pagina, erro: pagina ? `${motivo} (página: ${pagina})` : motivo };
-    } finally {
-      if (aba?.id) await fecharGuia(aba.id);
+    const inicio = agora();
+    const total = PAGINAS_OFERTAS.length;
+    let paginas = 0, enviadas = 0, seguidas = 0, feitas = 0, erro = "";
+    while (feitas < total && seguidas < 3 && agora() - inicio < RESERVA_LIMITE_MS) {
+      if (feitas) await esperar(pausa);
+      const r = await ler(opcoes);
+      feitas += 1;
+      if (r.ok) { paginas += 1; enviadas += r.enviadas; seguidas = 0; } else { seguidas += 1; erro = r.erro; }
+      await chrome.storage.local.set({ andamentoReserva: { feitas, total } });
     }
-    return registrar("ultimaBusca", "amazon-busca", resultado);
+    const resultado = paginas ? { ok: true, paginas, total, enviadas } : { ok: false, erro: erro || "Nenhuma página foi lida." };
+    return registrar("ultimaReserva", "amazon-busca", resultado);
   });
 }
 
@@ -179,6 +210,7 @@ export async function mostrarEstadoDaBusca() {
 export const ROTINAS = {
   "enviar-lista": () => enviarLista(),
   "buscar-ofertas": (botao) => buscarOfertas(botao),
+  "encher-reserva": () => encherReserva(),
 };
 
 export const eDaAmazon = (url) => String(url || "").startsWith(AMAZON);

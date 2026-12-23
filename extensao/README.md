@@ -61,6 +61,10 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
     no Telegram quando ela para.
 - **Menos abas.** As rotinas do Mercado Livre que caem na mesma hora usam a
   mesma aba de segundo plano.
+- **Encher reserva (2.4.0).** Antes de fechar o Mac, o botão "Agora" da linha
+  "Amazon · encher reserva" lê as 12 páginas em sequência (uns 3 min). O site
+  guarda as ofertas por 12 h e o bot as usa por até 24 h com o Mac fechado. Se
+  parar antes do fim, um novo clique continua da página seguinte.
 - **Guia esquecida (2.3.2).** Se a leitura for interrompida (Mac dormindo,
   extensão recarregada), a guia que sobrou é fechada na rotina seguinte,
   depois de 10 min. Guias suas nunca são fechadas, nem (2.3.3) uma guia que

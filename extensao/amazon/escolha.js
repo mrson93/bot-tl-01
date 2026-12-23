@@ -60,7 +60,7 @@ export function escolherOfertas(itens, { descontoMin = 30, vendasMin = 0, max = 
 // por palavra. Até 21/12/2026 eram 12 categorias das Ofertas do Dia, mas a
 // Amazon ignora a categoria do endereço (bubble-id) e mostrava sempre os
 // mesmos 16 produtos; a busca mostra 48. Tipos parecidos ficam separados para
-// a reserva (3 h, umas 9 páginas) ter sempre produtos variados.
+// a reserva (até 12 h no site) ter sempre produtos variados.
 const BUSCAS = ["perfume", "air fryer", "tenis", "racao", "creatina", "organizador",
   "maquiagem", "panela", "mochila", "whey", "protetor solar"];
 export const PAGINAS_OFERTAS = [

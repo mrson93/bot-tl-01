@@ -18,9 +18,9 @@ test('ML: junta as categorias das últimas 3 h; o produto relido fica com o pre�
   assert.equal(juntos[0].seen_at,now);
 });
 
-test('Amazon: junta as ofertas das categorias das últimas 3 h', () => {
+test('Amazon: junta as ofertas das páginas das últimas 12 h', () => {
   const now=1_800_000_000;
-  const juntas=juntarOfertas([{asin:'B000000001',price:10}],[{asin:'B000000001',price:12,seen_at:now-100},{asin:'B000000002',seen_at:now-100},{asin:'B000000003',seen_at:now-4*3600}],now);
+  const juntas=juntarOfertas([{asin:'B000000001',price:10}],[{asin:'B000000001',price:12,seen_at:now-100},{asin:'B000000002',seen_at:now-100},{asin:'B000000003',seen_at:now-13*3600}],now);
   assert.deepEqual(juntas.map(d=>d.asin),['B000000001','B000000002']);
   assert.equal(juntas[0].price,10);
 });
@@ -79,4 +79,17 @@ test('Amazon: busca exige 50+ compras no mês e tira "Anúncio patrocinado" do n
   const item=(asin,vendas)=>({asin,title:'Anúncio patrocinado – Perfume Teste 100ml',price_text:'R$ 60,00',original_text:'R$ 100,00',image:'https://m.media-amazon.com/images/I/x.jpg',vendas});
   const boas=escolherOfertas([item('B000000001',50),item('B000000002',0)],{descontoMin:20,vendasMin:VENDAS_MIN_BUSCA,max:40});
   assert.deepEqual(boas.map(o=>[o.asin,o.title]),[['B000000001','Perfume Teste 100ml']]);
+});
+
+test('Amazon: a reserva dura 12 h e a página relida troca as ofertas dela', () => {
+  const now=1_800_000_000;
+  const antigas=[
+    {asin:'B000000001',pagina:'busca-whey',seen_at:now-600},      // sumiu da página relida
+    {asin:'B000000002',pagina:'busca-perfume',seen_at:now-11*3600},
+    {asin:'B000000003',seen_at:now-11*3600},
+  ];
+  const juntas=juntarOfertas([{asin:'B000000009',pagina:'busca-whey'}],antigas,now);
+  assert.deepEqual(juntas.map(d=>d.asin),['B000000009','B000000002','B000000003']);
+  // Leitura que não trouxe nada não apaga a reserva da página.
+  assert.equal(juntarOfertas([],antigas,now).length,3);
 });
