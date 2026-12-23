@@ -70,9 +70,13 @@ def _limite_agora(limite, agora=None):
 def pode_publicar(agora=None) -> bool:
     limite = config.FACEBOOK_MAX_POSTS_DIA
     turno, inicio, fim = turnos.janela(agora)
+    # Direto na Graph API e com FACEBOOK_MAX_POSTS_DIA=0, acompanha todas as
+    # ofertas; a cota por turno existia para caber no Buffer.
+    sem_teto = limite == 0 and _direto()
     return (esta_configurada()
             and (limite == 0 or store.posts_canal_hoje(NOME) < _limite_agora(limite, agora))
-            and store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[NOME][turno]
+            and (sem_teto or store.posts_canal_entre(NOME, inicio, fim)
+                 < turnos.COTAS[NOME][turno])
             and (_direto() or not buffer_facebook.esta_configurado()
                  or (store.posts_canal_desde(NOME, time.time() - 86400) < 30
                      and buffer_facebook.pode_chamar())))

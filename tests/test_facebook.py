@@ -222,6 +222,19 @@ class FacebookTest(unittest.TestCase):
         buffer.assert_called_once()
         graph.assert_not_called()
 
+    def test_sem_teto_diario_a_cota_do_turno_so_vale_pelo_buffer(self):
+        for teto, direto, esperado in ((0, True, True), (30, True, False), (0, False, False)):
+            with self.subTest(teto=teto, direto=direto), \
+                 patch.object(facebook, "esta_configurada", return_value=True), \
+                 patch.object(facebook, "_direto", return_value=direto), \
+                 patch.object(facebook.config, "FACEBOOK_MAX_POSTS_DIA", teto), \
+                 patch.object(facebook.turnos, "janela", return_value=("noite", 100, 200)), \
+                 patch.object(facebook.buffer_facebook, "esta_configurado", return_value=False), \
+                 patch.object(facebook.store, "posts_canal_hoje", return_value=15), \
+                 patch.object(facebook.store, "posts_canal_entre", return_value=15):
+                self.assertEqual(esperado, facebook.pode_publicar(
+                    facebook.datetime(2026, 12, 22, 21, 0, tzinfo=facebook.turnos._FUSO)))
+
     def test_cota_do_buffer_nao_trava_o_facebook_direto(self):
         with self.configuracao(), \
              patch.object(facebook.buffer_facebook, "esta_configurado", return_value=True), \
