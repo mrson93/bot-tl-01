@@ -87,6 +87,10 @@ export function esperarCarregar(abaId, limite = 30000, falhar = "") {
 // rotina fecha as anotadas há mais de GUIA_ESQUECIDA_MS. Guia sua nunca entra
 // na anotação; e uma que você passou a usar (em primeiro plano) fica aberta.
 export const GUIA_ESQUECIDA_MS = 10 * 60 * 1000;
+// Guias que uma leitura desta execução ainda usa. Fica só na memória: se o Mac
+// dormir no meio, a leitura continua ao acordar e a guia não pode ser fechada;
+// se a extensão for reiniciada, a lista some e a guia vira esquecida.
+const emUso = new Set();
 let filaGuias = Promise.resolve();   // uma alteração da anotação por vez
 
 function anotarGuias(mudar) {
@@ -103,12 +107,14 @@ function anotarGuias(mudar) {
 
 export async function abrirGuia(url) {
   const aba = await chrome.tabs.create({ url, active: false });
+  emUso.add(aba.id);
   await anotarGuias((guias) => { guias[aba.id] = { origem: new URL(url).origin, em: Date.now() }; }).catch(() => {});
   return aba;
 }
 
 export async function fecharGuia(id) {
   await chrome.tabs.remove(id).catch(() => {});
+  emUso.delete(id);
   await anotarGuias((guias) => { delete guias[id]; }).catch(() => {});
 }
 
@@ -116,6 +122,7 @@ export async function fecharGuia(id) {
 export function reaproveitarGuia(id) {
   return anotarGuias((guias) => {
     if (!guias[id]) return false;
+    emUso.add(id);
     guias[id].em = Date.now();
     return true;
   }).catch(() => false);
@@ -125,7 +132,7 @@ export function fecharEsquecidas(agora = Date.now()) {
   return anotarGuias(async (guias) => {
     let fechadas = 0;
     for (const [id, { origem, em }] of Object.entries(guias)) {
-      if (agora - em < GUIA_ESQUECIDA_MS) continue;
+      if (agora - em < GUIA_ESQUECIDA_MS || emUso.has(Number(id))) continue;
       delete guias[id];
       const aba = await chrome.tabs.get(Number(id)).catch(() => null);
       // Conferir o endereço: depois de reabrir o navegador, o número pode ser de outra guia.

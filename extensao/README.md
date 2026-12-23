@@ -63,7 +63,8 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
   mesma aba de segundo plano.
 - **Guia esquecida (2.3.2).** Se a leitura for interrompida (Mac dormindo,
   extensão recarregada), a guia que sobrou é fechada na rotina seguinte,
-  depois de 10 min. Guias suas nunca são fechadas.
+  depois de 10 min. Guias suas nunca são fechadas, nem (2.3.3) uma guia que
+  uma leitura ainda esteja usando quando o Mac acorda.
 
 ## Instalar e trocar as antigas (uma vez)
 

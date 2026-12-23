@@ -141,7 +141,9 @@ test('2.0.2: falha de rede no Mercado Livre tenta de novo na mesma aba e mostra 
 });
 
 test('2.3.2: guia esquecida é fechada; as suas e a que você está usando ficam',async()=>{
-  const {abrirGuia,fecharGuia,fecharEsquecidas,GUIA_ESQUECIDA_MS}=await import('../../extensao/comum.js');
+  const {abrirGuia,fecharGuia,GUIA_ESQUECIDA_MS}=await import('../../extensao/comum.js');
+  // Outra cópia do módulo = extensão reiniciada (a lista "em uso" some).
+  const {fecharEsquecidas}=await import('../../extensao/comum.js?reiniciada');
   const {abas,removidas}=chromeFalso();
   const ML='https://www.mercadolivre.com.br/',AMZ='https://www.amazon.com.br/deals';
   const depois=()=>Date.now()+GUIA_ESQUECIDA_MS+1000;
@@ -168,4 +170,23 @@ test('2.3.2: aba do Mercado Livre que sobrou é reaproveitada e depois fechada; 
   assert.equal(await comAbaDoMl(async aba=>aba.id),77);
   assert.deepEqual(removidas,[sobrou.id]);
   assert.equal(abas.length,1);
+});
+
+test('2.3.3: Mac dorme no meio da leitura e a guia em uso não é fechada ao acordar',async()=>{
+  const {fecharEsquecidas,GUIA_ESQUECIDA_MS}=await import('../../extensao/comum.js');
+  const {fecharEsquecidas:aposReiniciar}=await import('../../extensao/comum.js?reiniciada2');
+  const {abas,removidas}=chromeFalso();
+  const tresHoras=Date.now()+3*3600*1000;
+  await comAbaDoMl(async()=>{
+    assert.equal(await fecharEsquecidas(tresHoras),0);
+    assert.deepEqual(removidas,[]);
+  });
+  assert.deepEqual(removidas,[abas[0].id]);           // fechada só no fim da leitura
+  const {abrirGuia}=await import('../../extensao/comum.js');
+  const sobrou=await abrirGuia('https://www.mercadolivre.com.br/');
+  globalThis.chrome.tabs.query=async()=>[{...sobrou,status:'complete'}];
+  await comAbaDoMl(async()=>{assert.equal(await fecharEsquecidas(tresHoras),0);});   // reaproveitada também
+  await abrirGuia('https://www.amazon.com.br/deals');
+  assert.equal(await fecharEsquecidas(Date.now()+GUIA_ESQUECIDA_MS+1),0);
+  assert.equal(await aposReiniciar(Date.now()+GUIA_ESQUECIDA_MS+1000),1);
 });
