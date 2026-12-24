@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import facebook
+import design
 import feed_card
 from PIL import Image
 
@@ -84,13 +85,12 @@ class FacebookTest(unittest.TestCase):
         self.assertEqual((1080, 1350), imagem.size)
         self.assertLessEqual(len(conteudo), feed_card.MAX_JPEG)
 
-        draw = feed_card.ImageDraw.Draw(imagem)
-        layout = feed_card._layout(draw, {"price": 1234.56, "priceDiscountRate": 45}, titulo)
-        self.assertGreaterEqual(len(layout["linhas"]), 3)
-        self.assertEqual(titulo, " ".join(layout["linhas"]))
-        self.assertGreaterEqual(layout["preco_topo"] - layout["titulo_fim"], 22)
-        self.assertGreater(layout["cta_topo"], layout["preco_topo"])
+        nome = feed_card._titulo({"productName": titulo})
+        layout = feed_card._layout(nome)
+        self.assertEqual(nome, " ".join(layout["linhas"]))
+        self.assertLessEqual(len(layout["linhas"]), 3)
         self.assertGreaterEqual(layout["foto"][3] - layout["foto"][1], feed_card.FOTO_MINIMA)
+        self.assertLess(layout["foto"][3], layout["loja_base"] - 34)
 
     def test_facebook_nao_corta_titulo_com_reticencias(self):
         titulo = "Conjunto completo para cozinha com vários acessórios úteis"
@@ -110,23 +110,23 @@ class FacebookTest(unittest.TestCase):
         self.assertNotIn("...", texto_catalogo)
 
     def test_card_remove_reticencias_que_ja_vieram_do_catalogo(self):
-        titulo = "Produto completo enviado pelo catálogo..."
-        with patch.object(feed_card.base, "_baixar_imagem", return_value=None), \
-             patch.object(feed_card, "_ajustar_titulo",
-                          wraps=feed_card._ajustar_titulo) as ajustar:
-            feed_card.gerar({"productName": titulo, "price": 50})
-        self.assertEqual("Produto completo enviado pelo catálogo",
-                         ajustar.call_args.args[1])
+        nome = feed_card._titulo({"productName": "Produto completo enviado pelo catálogo..."})
+        self.assertEqual("Produto completo enviado pelo catálogo", nome)
 
-    def test_nome_da_plataforma_fica_centralizado_acima_da_foto(self):
-        with patch.object(feed_card.base, "_baixar_imagem", return_value=None), \
-             patch.object(feed_card.ImageDraw.ImageDraw, "text") as escrever:
-            feed_card.gerar({"fonte": "Amazon", "productName": "Produto", "price": 50})
-        etiqueta = next(call for call in escrever.call_args_list
-                        if call.args[1] == "AMAZON")
-        self.assertEqual("mm", etiqueta.kwargs["anchor"])
-        self.assertEqual("#FFFFFF", etiqueta.kwargs["fill"])
-        self.assertLess(etiqueta.args[0][1], 300)
+    def test_card_mostra_loja_aviso_e_so_fatos_informados(self):
+        def textos(oferta):
+            with patch.object(feed_card.base, "_baixar_imagem", return_value=None), \
+                 patch.object(design, "escrever_junto", wraps=design.escrever_junto) as escrever:
+                feed_card.gerar(oferta)
+            return [c.args[3] for c in escrever.call_args_list]
+        simples = textos({"fonte": "Amazon", "productName": "Produto", "price": 50})
+        self.assertEqual(["Amazon", "Produto", "R$ 50,00", "#ad · preço pode mudar"], simples)
+        completa = textos({"fonte": "Shopee", "productName": "Produto", "price": 50,
+                           "sales": 3368, "ratingStar": 4.8})
+        self.assertIn("Mais de 3 mil vendidos · nota 4,8", completa)
+        amazon = textos({"fonte": "Amazon", "productName": "Produto", "price": 50,
+                         "comprasMes": 1000})
+        self.assertIn("Mais de mil compras no último mês", amazon)
 
     def test_foto_recusada_cai_para_post_de_link(self):
         oferta = {"fonte": "Shopee", "productName": "Produto", "price": 50,

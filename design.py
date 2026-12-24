@@ -24,12 +24,18 @@ FONTES = {
     "regular": "Barlow-Regular.ttf",
     "semi": "Barlow-SemiBold.ttf",
     "forte": "Barlow-ExtraBold.ttf",
+    # Cartão do feed (X e Facebook): Inter, latim, licença em OFL-Inter.txt.
+    "inter": "Inter-Medium.ttf",
+    "inter_semi": "Inter-SemiBold.ttf",
+    "inter_forte": "Inter-Bold.ttf",
 }
 
 AMARELO = "#FFC400"
 VERMELHO = "#E3161E"
 TINTA = "#161616"
 CINZA = "#4D4D4D"
+CINZA_TEXTO = "#6E6E73"
+CINZA_FUNDO = "#F5F5F7"
 BRANCO = "#FFFFFF"
 
 TEXTO_MINIMO = 28
@@ -80,6 +86,23 @@ def quebrar(draw, texto, fonte_, largura):
     if atual:
         linhas.append(atual)
     return linhas
+
+
+def largura_junta(texto, fonte_, aperto=0.0):
+    """Largura do texto com o espaço entre letras alterado (fração do corpo)."""
+    return fonte_.getlength(texto) + aperto * fonte_.size * max(0, len(texto) - 1)
+
+
+def escrever_junto(draw, x, base, texto, fonte_, cor=TINTA, aperto=0.0):
+    """Escreve a partir da linha de base, letra a letra; devolve o fim em x.
+
+    Letra grande pede menos espaço entre as letras, e o Pillow não tem isso.
+    """
+    for i, letra in enumerate(texto):
+        inicio = fonte_.getlength(texto[:i + 1]) - fonte_.getlength(letra)
+        draw.text((x + inicio + aperto * fonte_.size * i, base), letra,
+                  font=fonte_, fill=cor, anchor="ls")
+    return x + largura_junta(texto, fonte_, aperto)
 
 
 def entrelinha(fonte_):
@@ -154,20 +177,21 @@ _SIGLAS = {
 }
 
 
-@lru_cache(maxsize=1)
-def _caixa_vazia():
-    return bytes(fonte(40, "semi").getmask("\uE000"))
+@lru_cache(maxsize=8)
+def _caixa_vazia(peso="semi"):
+    return bytes(fonte(40, peso).getmask("\uE000"))
 
 
 @lru_cache(maxsize=4096)
-def tem_glifo(caractere):
-    """A Barlow desenha esse caractere? (emoji e símbolos raros viram caixa)."""
-    return caractere.isspace() or bytes(fonte(40, "semi").getmask(caractere)) != _caixa_vazia()
+def tem_glifo(caractere, peso="semi"):
+    """A fonte desenha esse caractere? (emoji e símbolos raros viram caixa)."""
+    return (caractere.isspace()
+            or bytes(fonte(40, peso).getmask(caractere)) != _caixa_vazia(peso))
 
 
-def so_glifos(texto):
+def so_glifos(texto, peso="semi"):
     """Tira do texto o que a fonte não desenha (emoji, ideogramas, setas)."""
-    return " ".join("".join(c for c in str(texto or "") if tem_glifo(c)).split())
+    return " ".join("".join(c for c in str(texto or "") if tem_glifo(c, peso)).split())
 
 
 def titulo_legivel(texto):
@@ -226,7 +250,12 @@ def queda(oferta):
                 "pct": round((1 - hoje / mediana) * 100)}
     desconto = fmt.desconto_exibido(oferta)
     if 5 <= desconto < 95:
-        return {"rotulo": "antes", "antes": hoje / (1 - desconto / 100), "hoje": hoje,
+        # O "de" da própria loja quando ela informa; a conta pela porcentagem
+        # arredondada erra alguns reais.
+        original = _numero(fmt.preco_de_exibido(oferta))
+        if original <= hoje or abs((1 - hoje / original) * 100 - desconto) > 1.5:
+            original = hoje / (1 - desconto / 100)
+        return {"rotulo": "antes", "antes": original, "hoje": hoje,
                 "pct": round(desconto)}
     return None
 

@@ -94,7 +94,8 @@ class RegrasDasArtesTest(unittest.TestCase):
         for nome, textos in self.casos():
             for texto, *_ in textos:
                 with self.subTest(arte=nome, texto=texto[:30]):
-                    self.assertTrue(all(design.tem_glifo(c) for c in texto), texto)
+                    peso = "inter_semi" if nome == "feed" else "semi"
+                    self.assertTrue(all(design.tem_glifo(c, peso) for c in texto), texto)
 
     def test_mesmo_desconto_em_todas_as_artes(self):
         for nome, textos in gerar_tudo(NORMAL, foto()):
@@ -122,6 +123,12 @@ class DescontoTest(unittest.TestCase):
         self.assertEqual("antes", design.queda({"price": 60, "priceDiscountRate": 40})["rotulo"])
         self.assertIsNone(design.queda({"price": 60, "priceDiscountRate": 2}))
         self.assertIsNone(design.queda({"price": 0, "priceDiscountRate": 40}))
+
+    def test_preco_anterior_e_o_que_a_loja_informa(self):
+        oferta = {"price": 62.07, "priceDiscountRate": 76, "precoOriginal": 259.99}
+        self.assertEqual(259.99, design.queda(oferta)["antes"])
+        # Sem relação com o desconto anunciado: vale a conta pela porcentagem.
+        self.assertAlmostEqual(258.625, design.queda({**oferta, "precoOriginal": 900})["antes"])
 
     def test_desconto_inflado_da_loja_nao_aparece(self):
         inflado = {"price": 99, "priceDiscountRate": 60,
