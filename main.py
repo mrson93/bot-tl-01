@@ -1134,10 +1134,10 @@ def liberar_fila_bluesky(agora=None) -> int:
     for guardada in bluesky_fila.esperando(agora)[:vagas + 4]:
         if feitas >= vagas:
             break
-        atual = _conferir_na_loja(guardada, {})
-        if atual is None:
+        conferido = _conferir_na_loja(guardada, {})
+        if conferido is None:
             continue
-        fonte = next(f for f in FONTES if f.NOME == guardada["fonte"])
+        atual, fonte = conferido
         oferta = {**guardada, **atual}
         if motivo_rejeicao_filtro(oferta):
             continue

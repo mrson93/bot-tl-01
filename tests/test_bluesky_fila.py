@@ -76,10 +76,17 @@ class FilaBluesky(unittest.TestCase):
             fila.segurar(oferta("sumiu"), 9, agora=hora(15))
             fila.segurar(oferta("boa"), 5, agora=hora(15))
 
-        def conferir(guardada, _):
-            return None if guardada["oferta_id"] == "sumiu" else {**guardada, "price": 49.0}
+        class Loja:
+            NOME = "Shopee"
+
+            @staticmethod
+            def consultar_produtos(ids):
+                return {i: {"price": 49.0, "imageUrl": "https://foto.test",
+                            "productUrl": "https://produto.test"}
+                        for i in ids if i != "sumiu"}
+        # Só a loja é falsa: a conferência real roda e o formato dela é testado.
         with patch.object(main, "canais_ativos", return_value=[bluesky]), \
-             patch.object(main, "_conferir_na_loja", side_effect=conferir), \
+             patch.object(main, "FONTES", [Loja]), \
              patch.object(main, "motivo_rejeicao_filtro", return_value=None), \
              patch.object(main, "publicar", return_value=1) as publicar:
             self.assertEqual(1, main.liberar_fila_bluesky(hora(20)))
