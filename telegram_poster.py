@@ -83,7 +83,7 @@ def linha_black_friday(oferta: dict) -> str:
     """Selo "Oferta Black Friday" que a própria Amazon mostra no produto."""
     if not oferta.get("blackFriday"):
         return ""
-    return f"🖤 Oferta Black Friday da {nome_plataforma(oferta)}"
+    return f"🖤 Oferta Black Friday {desempenho.com_artigo('d', nome_plataforma(oferta))}"
 
 
 def link_teste_prime(oferta: dict) -> str:

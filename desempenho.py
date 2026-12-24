@@ -288,6 +288,12 @@ _TERMOS_ACESSORIO = ("capa", "capinha", "case", "pelicula", "pulseira", "suporte
 _TERMOS_LOJA_OFICIAL = ("oficial", "official", "officialstore")
 
 
+def com_artigo(preposicao: str, loja) -> str:
+    """"na Shopee", "no Mercado Livre", "da Amazon", "do AliExpress"."""
+    masculina = str(loja) in ("Mercado Livre", "AliExpress")
+    return f"{preposicao}{'o' if masculina else 'a'} {loja}"
+
+
 def loja_oficial(oferta: dict) -> bool:
     """Loja que se identifica como oficial no nome exibido pela plataforma."""
     loja = _normalizar(oferta.get("shopName"))

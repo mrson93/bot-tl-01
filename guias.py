@@ -500,7 +500,7 @@ def montar_guia(pauta, produtos, links, agora=None) -> dict:
         if produto.get("shopName"):
             ficha["Loja"] = str(produto["shopName"])[:60]
         loja = produto.get("fonte") or "Loja"
-        rotulo = "Ver no AliExpress" if loja == "AliExpress" else f"Ver na {loja}"
+        rotulo = f"Ver {desempenho.com_artigo('n', loja)}"
         produtos_site.append({
             "id": ids[id(produto)], "name": _titulo_curto(produto, 170),
             "summary": f"{_avaliacao_texto(produto)} · {_milhar(produto.get('sales'))} vendidos.",

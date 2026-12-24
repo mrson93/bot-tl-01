@@ -10,6 +10,7 @@ import requests
 
 import config
 import instagram_stories
+import desempenho
 import seguranca
 
 NOME_INSTAGRAM = "Instagram Reels"
@@ -135,7 +136,7 @@ def legenda(oferta: dict, link: str, gancho: str, valores=None) -> str:
     exibivel = link_clicavel(link).removeprefix("https://")
     linhas += ["", f"🔗 Link no perfil ou digite: {exibivel}",
                "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
-               f"#ad · Preço da {oferta.get('fonte') or 'loja'} pode mudar.", "",
+               f"#ad · Preço {desempenho.com_artigo('d', oferta.get('fonte') or 'loja')} pode mudar.", "",
                config.REELS_HASHTAGS]
     return "\n".join(linha for linha in linhas if linha is not None).strip()[:2100]
 
@@ -144,7 +145,7 @@ def legenda_facebook(oferta: dict, link: str, gancho: str, valores=None) -> str:
     """Facebook: o link completo na primeira linha (aparece antes do "ver mais")."""
     linhas = [f"🛒 Compre aqui: {link_clicavel(link)}", "", gancho, *_linhas_produto(oferta, valores),
               "", "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
-              f"#ad · Preço da {oferta.get('fonte') or 'loja'} pode mudar.", "",
+              f"#ad · Preço {desempenho.com_artigo('d', oferta.get('fonte') or 'loja')} pode mudar.", "",
               config.REELS_HASHTAGS]
     return "\n".join(linha for linha in linhas if linha is not None).strip()[:2100]
 

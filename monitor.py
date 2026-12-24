@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import requests
 
 import config
+import desempenho
 import seguranca
 import store
 
@@ -175,7 +176,7 @@ def avisar_falha_lista(loja, erro, sessao=requests,
     if falhas < limite:
         return False
     detalhe = seguranca.redigir_segredos(erro)[:200]
-    if _enviar_privado(f"⚠️ A lista da {loja} falhou em {falhas} rodadas "
+    if _enviar_privado(f"⚠️ A lista {desempenho.com_artigo('d', loja)} falhou em {falhas} rodadas "
                       f"consecutivas. {impacto} {detalhe}", sessao):
         store._definir_estado(chave, "alertada")
         return True
@@ -224,8 +225,8 @@ def registrar_api_fora(loja, erro, agora=None, sessao=requests) -> bool:
         return False
     horas = (agora - desde) / 3600
     detalhe = seguranca.redigir_segredos(erro)[:160]
-    if _enviar_privado(f"⚠️ API da {loja} fora do ar desde {_hora_brasilia(desde)} "
-                      f"({horas:.0f} h). Sem ofertas da {loja} até ela voltar; o bot "
+    if _enviar_privado(f"⚠️ API {desempenho.com_artigo('d', loja)} fora do ar desde {_hora_brasilia(desde)} "
+                      f"({horas:.0f} h). Sem ofertas {desempenho.com_artigo('d', loja)} até a API voltar; o bot "
                       f"tenta de novo a cada 30 min. Erro: {detalhe}", sessao):
         store._definir_estado(_chave_api(loja), f"{desde:.0f},{agora:.0f},1")
         return True
@@ -241,7 +242,7 @@ def registrar_api_ok(loja, agora=None, sessao=requests) -> bool:
     desde, _, alertada = estado
     if not alertada or not config.AVISOS_LEITURA_LOJAS:
         return False
-    return _enviar_privado(f"✅ API da {loja} voltou às {_hora_brasilia(agora)} "
+    return _enviar_privado(f"✅ API {desempenho.com_artigo('d', loja)} voltou às {_hora_brasilia(agora)} "
                           f"(ficou fora {(agora - desde) / 3600:.1f} h).", sessao)
 
 

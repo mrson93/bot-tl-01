@@ -668,7 +668,7 @@ export function formatPriceNotice(aviso,alerta={},extra={}) {
   linhas.push(`💰 ${precoComVariacoes(preco,alerta.preco_max)}${detalhe}`);
   const cupom=linhaCupom(alerta,extra.now);
   if(cupom) linhas.push(cupom);
-  else if(extra.voucher) linhas.push(`🎟 Voucher da ${html(FONTE_CUPOM[alerta.loja]||'loja')} ativo: <a href="${html(extra.voucher.destino)}">${html(extra.voucher.titulo)}</a>`);
+  else if(extra.voucher) linhas.push(`🎟 Voucher ${alerta.loja==='shopee'||!FONTE_CUPOM[alerta.loja]?'da':'do'} ${html(FONTE_CUPOM[alerta.loja]||'loja')} ativo: <a href="${html(extra.voucher.destino)}">${html(extra.voucher.titulo)}</a>`);
   if(extra.outraLoja) linhas.push(extra.outraLoja.linha);
   if(alerta.preco_base>preco) linhas.push(`📉 Caiu ${Math.round((1-preco/alerta.preco_base)*100)}% desde ${html(money(alerta.preco_base))}`);
   else if(Number(aviso.abaixo)>=1) linhas.push(`📉 ${Math.round(Number(aviso.abaixo))}% abaixo da média`);
