@@ -86,6 +86,21 @@ class TextoCurtoTest(unittest.TestCase):
         self.assertEqual(sorted(ordem), ordem)
         self.assertIn("R$ 1.999,90 no Pix", facebook.montar_texto(oferta(precoNoPix=True), LINK))
 
+    def test_facebook_abre_com_produto_e_preco_sem_frase(self):
+        texto = facebook.montar_texto(oferta(precoNoPix=True), LINK)
+        self.assertTrue(texto.startswith(
+            "Smart TV Samsung 50 Polegadas Crystal UHD 4K com Gaming Hub e Alexa por R$ 1.999,90 no Pix (-42%)\n\n"
+            "💰 Preço anterior na loja: R$ 3.499,90\n"), texto)
+        self.assertNotIn(FRASE, texto)
+        self.assertIn("#ad", texto)
+        self.assertIn(LINK, texto)
+        sem_de = facebook.montar_texto(oferta(precoOriginal=None, priceDiscountRate=78), LINK)
+        self.assertIn("por R$ 1.999,90 (78% OFF)\n", sem_de)
+        self.assertNotIn("💰", sem_de)
+        menor = oferta(menorPrecoLojaDias=30)
+        with patch.object(fmt, "chamada_inicial", return_value=fmt._texto_historico(menor)):
+            self.assertEqual(1, facebook.montar_texto(menor, LINK).count("Menor preço em 30 dias"))
+
     def test_passo_a_passo_mantem_a_condicao_do_cupom(self):
         with patch.object(config, "FORMATO_FATOS", "on"), \
              patch.object(fmt.experimentos, "usa_formato_fatos", return_value=True):

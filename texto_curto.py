@@ -52,6 +52,23 @@ def linha_preco(oferta: dict) -> str:
     return f"💰 R$ {fmt._preco(preco)}{onde}" + (f" · {desconto}% OFF" if desconto else "")
 
 
+def titulo_com_preco(oferta: dict) -> str:
+    """Primeira linha do Facebook: "Produto por R$ 21,99 (78% OFF)"."""
+    titulo = fmt.titulo_post(oferta)
+    preco = fmt._numero(oferta.get("price") or oferta.get("priceMin"))
+    if not preco:
+        return titulo
+    desconto = int(round(fmt.desconto_exibido(oferta)))
+    queda = fmt.sufixo_desconto(oferta) or (f" ({desconto}% OFF)" if desconto else "")
+    return f"{titulo} por R$ {fmt._preco(preco)}{fmt.sufixo_preco(oferta)}{queda}"
+
+
+def abertura_e_fato(oferta: dict, abertura: str) -> bool:
+    """Menor preço ou selo da loja, e não uma frase como "Hora de se cuidar"."""
+    return bool(abertura) and (
+        bool(oferta.get("blackFriday")) or abertura == fmt._texto_historico(oferta))
+
+
 def condicao_cupom(oferta: dict, limite: int) -> str:
     """Condição do cupom; se for longa, corta em palavra inteira e avisa com "…"."""
     texto = " ".join(str(oferta.get("cupomCondicao") or "").split())
@@ -66,8 +83,7 @@ def montar(oferta: dict, link: str, limite: int, medir, ordem,
     abertura = fmt.chamada_inicial(oferta)
     historico = fmt.linha_historico(oferta)
     # Fato que ajuda a decidir (menor preço, selo da loja) vale mais que a frase.
-    abre_com_fato = bool(abertura) and (
-        bool(oferta.get("blackFriday")) or abertura == fmt._texto_historico(oferta))
+    abre_com_fato = abertura_e_fato(oferta, abertura)
     cupom = str(oferta.get("cupom") or "").strip()
     prime_curto = "👑 Exclusivo para membros Prime" if oferta.get("exclusivoPrime") else ""
     itens = {

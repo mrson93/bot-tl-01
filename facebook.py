@@ -98,9 +98,15 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     link_afiliado = seguranca.validar_url_https_publica(
         link_afiliado, "Link de afiliado"
     )
-    # O Facebook comporta tudo, mas esconde o fim atrás do "ver mais": produto,
-    # preço, cupom e link vêm primeiro; os detalhes ficam depois do link.
+    # O Facebook mostra só a primeira linha antes do "Ver mais" (visto em
+    # 24/12/2026): ela leva produto e preço, sem frase de abertura. Cupom e
+    # link vêm em seguida; os detalhes ficam depois do link.
     abertura = fmt.chamada_inicial(oferta)
+    fato = abertura if texto_curto.abertura_e_fato(oferta, abertura) else ""
+    historico = fmt.linha_historico(oferta)
+    anterior = fmt._numero(fmt.preco_de_exibido(oferta))
+    if anterior <= fmt._numero(oferta.get("price") or oferta.get("priceMin")):
+        anterior = 0
     passos = fmt.passos_para_o_valor(oferta)
     cupom = str(oferta.get("cupom") or "").strip()
     condicao = texto_curto.condicao_cupom(oferta, 180) if cupom else ""
@@ -115,11 +121,12 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     reputacao += [texto_natural.item_vendas(oferta), fmt.rotulo_loja(oferta)]
 
     return texto_natural.arejar((
-        abertura, fmt.titulo_post(oferta),
-        texto_curto.linha_preco(oferta), fmt.linha_prazo(oferta),
+        texto_curto.titulo_com_preco(oferta),
+        f"💰 Preço anterior na loja: R$ {fmt._preco(anterior)}" if anterior else "",
+        fato, fmt.linha_prazo(oferta),
         *como_pagar,
         f"🛒 {fmt.rotulo_publicidade(oferta)} · {fmt.chamada_compra(oferta)}: {link_afiliado}",
-        fmt.linha_historico(oferta), fmt.linha_parcelas(oferta), fmt.linha_preco_unidade(oferta),
+        "" if historico == fato else historico, fmt.linha_parcelas(oferta), fmt.linha_preco_unidade(oferta),
         " · ".join(item for item in reputacao if item), fmt.linha_loja_oficial(oferta),
         fmt.hashtags_post(oferta),
     ))
