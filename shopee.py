@@ -357,6 +357,9 @@ def _decimal(valor) -> Decimal:
         return Decimal("0")
 
 
+_ORIGENS_TRACKING = {"x", "instagram", "reels", "carrossel", "site", "alerta"}
+
+
 def _origem_tracking(utm_content) -> str:
     """Reduz o UTM da Shopee ao canal, evitando dezenas de etiquetas no resumo."""
     texto = str(utm_content or "").lower()
@@ -366,6 +369,10 @@ def _origem_tracking(utm_content) -> str:
         return "bsky"
     if "facebook" in texto:
         return "facebook"
+    # Os demais vêm no primeiro trecho ("x-queda-..."); "x" solto casaria com tudo.
+    origem = texto.split("-")[0].strip()
+    if origem in _ORIGENS_TRACKING:
+        return origem
     if not any(c.isalnum() for c in texto):
         return "sem_tracking"
     return "outros"

@@ -29,6 +29,8 @@ _CHAVE_EXPIRA = "ml_access_expira"
 _CHAVE_RODIZIO = "ml_categoria_rodizio"
 _CHAVE_PRAZO_BLOQUEADO = "ml_prazo_bloqueado_ate"
 _CHAVE_ESCOPOS = "ml_escopos"
+_CHAVE_BUSCA_PAUSADA = "ml_mais_vendidos_pausados_ate"
+_PAUSA_BUSCA = 24 * 3600
 _CHAVE_ORIGEM = "ml_refresh_origem"
 
 
@@ -352,7 +354,18 @@ def buscar_mais_vendidos() -> list:
                 f"{type(erro).__name__}: {erro}")[:120])
     validas = [o for o in ofertas if o["productName"] and o["price"] > 0]
     _anotar("ofertas", len(validas))
+    recusas = diagnostico.get("produto_http_403", 0)
+    if not validas and recusas >= 10 and recusas * 2 > diagnostico.get("destaques", 0):
+        store._definir_estado(_CHAVE_BUSCA_PAUSADA, int(time.time()) + _PAUSA_BUSCA)
     return validas
+
+
+def busca_pausada() -> bool:
+    """O Mercado Livre recusou (403) quase todos os produtos: nova tentativa só em 24 h.
+
+    Vale para a busca automática de cada rodada; a campanha pedida à mão tenta sempre.
+    """
+    return int(store._estado(_CHAVE_BUSCA_PAUSADA) or 0) > time.time()
 
 
 def _escopos_resumidos() -> str:

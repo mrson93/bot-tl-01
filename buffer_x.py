@@ -3,7 +3,6 @@ import os
 import re
 
 import buffer_facebook as buffer_api
-import config
 import feed_card
 import seguranca
 import texto_curto

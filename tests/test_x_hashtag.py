@@ -17,6 +17,7 @@ class HashtagXTest(unittest.TestCase):
              patch.object(buffer_x.buffer_api, "publicar_no_canal") as no_canal:
             buffer_x.postar(oferta, "https://go.canaltabarato.com.br/abcdefgh")
             buffer_x.postar_post_do_dia("🏆 OFERTA DO DIA\nX", "https://t.me/CanalTaBarato", "o1")
+        self.assertEqual(2, no_canal.call_count)
         for chamada in no_canal.call_args_list:
             texto = chamada.args[0]
             self.assertTrue(texto.endswith("\n\n#SDV #ofertas"))

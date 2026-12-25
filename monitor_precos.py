@@ -22,6 +22,7 @@ import aliexpress
 import amazon
 import config
 import mercadolivre_api
+import rede
 import seguranca
 import shopee
 import shortlinks
@@ -157,10 +158,11 @@ def _cabecalho():
 
 def carregar(agora):
     inicio_do_dia = datetime.fromtimestamp(agora, FUSO).replace(hour=0, minute=0, second=0, microsecond=0)
-    resposta = requests.get(_url_api(), headers=_cabecalho(), timeout=30, allow_redirects=False, params={
-        "dias": max(config.MONITOR_DIAS_MINIMO, config.MONITOR_DIAS_MEDIA),
-        "posts_desde": int(inicio_do_dia.timestamp()),
-    })
+    resposta = rede.ler(lambda: requests.get(
+        _url_api(), headers=_cabecalho(), timeout=30, allow_redirects=False, params={
+            "dias": max(config.MONITOR_DIAS_MINIMO, config.MONITOR_DIAS_MEDIA),
+            "posts_desde": int(inicio_do_dia.timestamp()),
+        }))
     if resposta.status_code != 200:
         raise RuntimeError(f"Site recusou a leitura do monitor ({resposta.status_code})")
     return resposta.json() or {}

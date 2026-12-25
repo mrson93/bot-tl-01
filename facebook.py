@@ -9,6 +9,7 @@ import requests
 import buffer_facebook
 import config
 import feed_card
+import rede
 import seguranca
 import texto_curto
 import texto_natural
@@ -147,7 +148,8 @@ def _publicar(recurso: str, dados: dict, arquivo=None) -> dict:
             resposta = requests.post(url, **argumentos)
         except requests.RequestException as erro:
             ultimo = erro
-            if tentativa + 1 < config.HTTP_MAX_TENTATIVAS:
+            if ((recurso != "feed" or rede.antes_do_envio(erro))
+                    and tentativa + 1 < config.HTTP_MAX_TENTATIVAS):
                 time.sleep(tentativa + 1)
                 continue
             raise RuntimeError(seguranca.redigir_segredos(
@@ -165,6 +167,11 @@ def _publicar(recurso: str, dados: dict, arquivo=None) -> dict:
         erro = RespostaFacebookError(seguranca.redigir_segredos(
             f"Facebook recusou a publicacao ({resposta.status_code}): {detalhe}"
         ))
+        if recurso == "feed" and resposta.status_code >= 500:
+            # O post pode ter saído mesmo com o erro: repetir duplicaria.
+            raise RuntimeError(seguranca.redigir_segredos(
+                f"Facebook sem confirmacao da publicacao ({resposta.status_code}): {detalhe}"
+            ))
         if resposta.status_code == 429 or resposta.status_code >= 500:
             ultimo = erro
             if tentativa + 1 < config.HTTP_MAX_TENTATIVAS:

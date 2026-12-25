@@ -16,16 +16,6 @@ ALTURA = 1920
 MAX_DOWNLOAD = 5_000_000
 
 
-def _fonte(tamanho, negrito=False):
-    """Compatibilidade: a Barlow das regras de design."""
-    return design.fonte(tamanho, "forte" if negrito else "regular")
-
-
-def _quebrar_completo(draw, texto, fonte, largura):
-    """Quebra todo o texto sem omitir palavras nem acrescentar reticências."""
-    return design.quebrar(draw, texto, fonte, largura)
-
-
 # Zona segura do Story: o Instagram cobre o topo (barra de progresso e nome
 # do perfil) e a base (caixa de resposta). Nada importante fora dela.
 ZONA_TOPO = 230

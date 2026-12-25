@@ -58,10 +58,16 @@ class SitePublisherTest(unittest.TestCase):
             "iter_content": lambda self, _tamanho: iter([b"\xff\xd8\xffjpeg"]),
             "close": lambda self: None,
         })()
-        with patch.object(site_publisher.requests, "get", return_value=resposta):
-            site_publisher.verificar_imagem_publica_story(
-                "https://canaltabarato.pages.dev/story-assets/abc.jpg", 7
-            )
+        url = "https://canaltabarato.pages.dev/story-assets/abc.jpg"
+        with patch.object(site_publisher.requests, "get", return_value=resposta) as get, \
+             patch.object(site_publisher.time, "sleep"):
+            site_publisher.verificar_imagem_publica_story(url, 7)
+            get.assert_called_once()
+            with self.assertRaisesRegex(RuntimeError, "tamanho inesperado"):
+                site_publisher.verificar_imagem_publica_story(url, 8)
+            resposta.headers["Content-Type"] = "text/html"
+            with self.assertRaisesRegex(RuntimeError, "image/jpeg"):
+                site_publisher.verificar_imagem_publica_story(url, 7)
 
     def test_registra_story_para_resposta_no_direct(self):
         resposta = type("Resposta", (), {"status_code": 201})()

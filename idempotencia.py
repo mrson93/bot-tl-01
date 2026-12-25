@@ -11,6 +11,7 @@ import time
 
 import requests
 
+import rede
 import store
 
 MAX_OFERTAS = 180
@@ -55,8 +56,9 @@ def _ler(sessao=requests):
     if configuracao is None:
         return None, None
     repositorio, token, issue = configuracao
-    resposta = sessao.get(_url(repositorio, issue), headers=_headers(token),
-                          timeout=20, allow_redirects=False)
+    resposta = rede.ler(lambda: sessao.get(
+        _url(repositorio, issue), headers=_headers(token),
+        timeout=20, allow_redirects=False))
     resposta.raise_for_status()
     try:
         diario = json.loads(resposta.json().get("body") or "{}")

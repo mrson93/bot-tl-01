@@ -241,7 +241,9 @@ def buscar_ofertas() -> list:
             store._definir_estado(_CHAVE_FALHA_LISTA, "normal")
         except Exception as erro:
             erro_lista = erro
-    if mercadolivre_api.pode_publicar():
+    if mercadolivre_api.pode_publicar() and mercadolivre_api.busca_pausada():
+        print("   Mercado Livre (API): mais vendidos em pausa de 24 h (acesso recusado pelo ML).")
+    elif mercadolivre_api.pode_publicar():
         try:
             mais_vendidos = mercadolivre_api.buscar_mais_vendidos()
             print(f"   Mercado Livre (API): {len(mais_vendidos)} mais vendido(s) nas categorias "
