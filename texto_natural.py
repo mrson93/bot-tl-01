@@ -1,27 +1,13 @@
 """Texto dos posts com jeito de conversa, feito só de fatos da oferta.
 
 Nada aqui dá opinião nem finge experiência ("comprei e amei"): a abertura usa
-preço, desconto, compras informadas pela loja ou uma pergunta sobre o tipo de
-produto. A escolha depende da oferta, para sair igual em todas as redes.
+preço, desconto, compras informadas pela loja ou para que serve o produto
+(catalogo_chamadas.py). A escolha depende da oferta, para sair igual em todas as redes.
 """
 import re
 
-import desempenho
+import catalogo_chamadas
 
-# Tipo (desempenho.tipo_produto) → nome na frase e se é feminino.
-_NOMES = {
-    "creatina": ("Creatina", True), "whey": ("Whey", False), "air fryer": ("Air fryer", True),
-    "perfume": ("Perfume", False), "body splash": ("Body splash", False),
-    "celular": ("Celular", False), "notebook": ("Notebook", False), "tablet": ("Tablet", False),
-    "impressora": ("Impressora", True), "fone": ("Fone", False),
-    "caixa de som": ("Caixa de som", True), "relogio": ("Relógio", False),
-    "camera": ("Câmera de segurança", True), "projetor": ("Projetor", False),
-    "tv": ("Smart TV", True), "aspirador": ("Aspirador", False),
-    "ventilador": ("Ventilador", False), "lavadora": ("Máquina de lavar", True),
-    "liquidificador": ("Liquidificador", False), "micro-ondas": ("Micro-ondas", False),
-    "tenis": ("Tênis", False), "garrafa": ("Garrafa", True), "racao": ("Ração", True),
-    "protetor solar": ("Protetor solar", False),
-}
 _SOBRAS = {"a", "o", "e", "de", "da", "do", "das", "dos", "com", "c/", "para", "p/", "por", "em",
            "no", "na", "ou", "fps", "sem", "um", "uma", "+", "&"}
 _TAMANHO = re.compile(
@@ -93,33 +79,28 @@ def abertura(oferta: dict) -> str:
     historico = fmt._texto_historico(oferta)
     if historico:
         return historico
-    titulo = str(oferta.get("productName") or "")
-    nome, feminino = _NOMES.get(desempenho.tipo_produto(oferta), ("", False))
+    tipo = catalogo_chamadas.reconhecer(oferta)
+    if tipo is None:
+        # Sem saber o que é, uma frase genérica sai errada: começa no nome do produto.
+        return ""
+    nome = tipo.nome[0].upper() + tipo.nome[1:]
     opcoes = []
     preco = fmt._numero(oferta.get("price"))
     patamar = next((p for p in fmt._PATAMARES if preco < p), 0)
     if patamar and preco >= patamar * 0.85:
         valor = f"por menos de R$ {fmt._milhar(patamar)}{fmt.sufixo_preco(oferta)}"
-        opcoes += ([f"{nome} {valor} 👀", f"{nome} saindo {valor}"] if nome
-                   else [f"P{valor[1:]} 👀", f"Esse tá {valor}"])
+        opcoes += [f"{nome} {valor} 👀", f"{nome} saindo {valor}"]
     desconto = fmt.desconto_real(oferta)
     if desconto >= 50:
         metade = "pela metade do preço" if desconto == 50 else "por menos da metade do preço"
-        opcoes += ([f"{nome} {metade}", f"Achei {nome[0].lower() + nome[1:]} {metade}"]
-                   if nome and nome != "Smart TV" else [f"Saindo {metade}", f"Esse tá {metade}"])
+        opcoes += [f"{nome} {metade}", f"Achei {tipo.nome} {metade}"]
     if compras_no_mes(oferta) >= 1000:
-        compras = texto_compras(oferta)
-        if nome and nome != "Smart TV":
-            opcoes.append(f"{'Essa' if feminino else 'Esse'} {nome[0].lower() + nome[1:]} teve {compras}")
-        else:
-            opcoes += [compras[0].upper() + compras[1:], f"Esse aqui teve {compras}"]
-    # Pergunta ou frase sobre o tipo: só sem fato, senão as mesmas duas de
-    # cada categoria se repetem. A de esporte não serve para suplemento.
-    if not opcoes and (nome or desempenho.classificar_produto(oferta)[0] != "esporte"):
-        opcoes = [f.capitalize() for f in desempenho.chamadas_curtas(oferta)]
+        opcoes.append(f"{'Essa' if tipo.genero == 'f' else 'Esse'} {tipo.nome} teve {texto_compras(oferta)}")
+    # Para que serve: só sem fato, senão as mesmas frases se repetem no canal.
+    opcoes = opcoes or list(tipo.chamadas)
     if not opcoes:
         return ""
-    chave = str(oferta.get("oferta_id") or titulo)
+    chave = str(oferta.get("oferta_id") or oferta.get("productName") or "")
     return opcoes[sum((i + 1) * ord(c) for i, c in enumerate(chave)) % len(opcoes)]
 
 

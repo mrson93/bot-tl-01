@@ -26,6 +26,7 @@ except (AttributeError, ValueError):
 import re
 import requests
 
+import catalogo_chamadas
 import config
 import desempenho
 import experimentos
@@ -996,6 +997,9 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
     preco = float(oferta.get("price") or 0)
     preco_pendencia = None if oferta.get("curadoriaManual") and fonte.NOME in {"Amazon", "Mercado Livre"} else preco
     resultados = {}
+    if catalogo_chamadas.sem_tipo(oferta):
+        print("   🏷️  Sem tipo no catálogo de chamadas: "
+              f"{str(oferta.get('productName') or '')[:80]}")
     repeticao = ({"repetir_apos_dias": config.DIAS_ANTES_DE_REPETIR}
                  if oferta.get("_motivo") == "repescagem" else
                  {"repetir_apos_dias": config.REPESCAGEM_BOA_DIAS}
