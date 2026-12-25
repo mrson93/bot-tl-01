@@ -8,6 +8,7 @@ import requests
 import config
 import desempenho
 import experimentos
+import rede
 import seguranca
 import texto_natural
 import observabilidade
@@ -597,6 +598,12 @@ def link_alerta(oferta: dict) -> str:
     return f"https://t.me/{config.ALERTA_BOT_USUARIO}?start={payload}" if len(payload) <= 64 else ""
 
 
+def _sem_confirmacao(item, erro) -> RuntimeError:
+    """A mensagem pode já estar no canal: não se repete nem se envia de outro jeito."""
+    return RuntimeError(seguranca.redigir_segredos(
+        f"Telegram sem confirmacao ao enviar {item}: {erro}"))
+
+
 def postar(oferta: dict, link_afiliado: str) -> None:
     """Envia a oferta para o canal, com foto, texto e botao de compra."""
     link_afiliado = seguranca.validar_url_https_publica(
@@ -627,6 +634,8 @@ def postar(oferta: dict, link_afiliado: str) -> None:
             ultimo = RuntimeError(f"Telegram recusou a foto: {corpo}")
             break
         except requests.RequestException as exc:
+            if not rede.antes_do_envio(exc):
+                raise _sem_confirmacao("a foto", exc) from None
             ultimo = exc
             if tentativa + 1 < config.HTTP_MAX_TENTATIVAS:
                 time.sleep(tentativa + 1)
@@ -670,6 +679,8 @@ def postar_bom_dia(mensagem: str) -> None:
                 return
             ultimo = RuntimeError(f"Telegram recusou o bom dia: {corpo}")
         except requests.RequestException as erro:
+            if not rede.antes_do_envio(erro):
+                raise _sem_confirmacao("o bom dia", erro) from None
             ultimo = erro
         if tentativa + 1 < config.HTTP_MAX_TENTATIVAS:
             time.sleep(tentativa + 1)
@@ -759,6 +770,8 @@ def postar_assinatura(link_afiliado: str, mensagens, beneficios, botao,
                 return
             ultimo = RuntimeError(f"Telegram recusou {nome}: {corpo}")
         except requests.RequestException as erro:
+            if not rede.antes_do_envio(erro):
+                raise _sem_confirmacao(nome, erro) from None
             ultimo = erro
         if tentativa + 1 < config.HTTP_MAX_TENTATIVAS:
             time.sleep(tentativa + 1)

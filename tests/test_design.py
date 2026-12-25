@@ -68,7 +68,9 @@ class RegrasDasArtesTest(unittest.TestCase):
     def casos(self):
         for oferta in (NORMAL, PIOR):
             for imagem in (foto(), None):
-                yield from gerar_tudo(oferta, imagem)
+                for nome, textos in gerar_tudo(oferta, imagem):
+                    self.assertTrue(textos, f"nenhum texto registrado na arte {nome}")
+                    yield nome, textos
 
     def test_nenhum_texto_menor_que_o_minimo_nem_fora_da_margem(self):
         for nome, textos in self.casos():

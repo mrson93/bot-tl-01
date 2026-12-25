@@ -181,6 +181,36 @@ class MercadoLivreApiTest(unittest.TestCase):
         self.assertEqual(21, ofertas[0]["priceDiscountRate"])
         self.assertIn("produto_preco_por_anuncio=1", api.resumo_diagnostico())
 
+    def _buscar_com_recusa(self, produtos, recusados):
+        def ler(caminho, *_, **__):
+            if caminho.startswith("/highlights"):
+                return {"content": [{"id": f"MLB{n}", "type": "PRODUCT", "position": n}
+                                    for n in range(produtos)]}
+            if int(caminho.rsplit("MLB", 1)[1]) < recusados:
+                raise api.requests.HTTPError("403", response=Mock(status_code=403))
+            return {}
+        with patch.object(api, "categorias_da_rodada", return_value=["MLB1"]), \
+             patch.object(api, "_produto_catalogo", side_effect=lambda pid, _: ler(f"/products/{pid}") and None), \
+             patch.object(api, "_get", side_effect=ler):
+            return api.buscar_mais_vendidos()
+
+    def test_recusa_em_massa_pausa_a_busca_automatica_por_24_horas(self):
+        self.assertEqual([], self._buscar_com_recusa(20, 20))
+        self.assertTrue(api.busca_pausada())
+        with patch.object(mercadolivre.config, "MERCADOLIVRE_LIST_URL", ""), \
+             patch.object(mercadolivre, "_ofertas_da_extensao", return_value=[{"oferta_id": "m1"}]) as extensao, \
+             patch.object(api, "buscar_mais_vendidos", return_value=[]) as busca:
+            mercadolivre.buscar_ofertas()
+            busca.assert_not_called()
+            extensao.assert_called_once()   # a extensão continua valendo na pausa
+            with patch.object(api.time, "time", return_value=api.time.time() + 25 * 3600):
+                mercadolivre.buscar_ofertas()
+            busca.assert_called_once()
+
+    def test_poucas_recusas_nao_pausam_a_busca(self):
+        self._buscar_com_recusa(20, 9)
+        self.assertFalse(api.busca_pausada())
+
     def test_revalidacao_reaproveita_leitura_da_rodada(self):
         mercadolivre._ultima_leitura.update(em=0.0, ofertas=None)
         lista = [{"oferta_id": "mercadolivre_MLB9", "productName": "Item", "price": 10}]
