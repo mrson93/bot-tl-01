@@ -93,9 +93,14 @@ export async function telegram(env,metodo,corpo,fetcher=fetch) {
   return resposta.status;
 }
 
+const DIAS_AVISOS=30;
+
 export function deleteStatements(env,chatId) {
   return [env.DB.prepare('DELETE FROM alerta_precos WHERE chat_id=?').bind(chatId),
-    env.DB.prepare('DELETE FROM alerta_pessoas WHERE chat_id=?').bind(chatId)];
+    env.DB.prepare('DELETE FROM alerta_pessoas WHERE chat_id=?').bind(chatId),
+    env.DB.prepare('DELETE FROM alerta_avisos WHERE chat_id=?').bind(chatId),
+    // Quem indicou fica anotado na linha do amigo: sai de lá também.
+    env.DB.prepare('UPDATE alerta_pessoas SET indicado_por=NULL WHERE indicado_por=?').bind(chatId)];
 }
 
 export function apagarPessoa(env,chatId) {
@@ -834,6 +839,17 @@ export async function avisarSemLeitura(env,now=Math.floor(Date.now()/1000),fetch
     }catch{ /* registrado: não insiste */ }
   }
   return enviados;
+}
+
+// A página de privacidade promete eliminar o histórico de avisos após 30 dias.
+// A marca 'sem_leitura' de um alerta que ainda existe fica: sem ela, o aviso
+// "não consegui ler o preço" seria repetido todo mês.
+export async function limparAvisosAntigos(env,now=Math.floor(Date.now()/1000)) {
+  const resultado=await env.DB.prepare(
+    `DELETE FROM alerta_avisos WHERE enviado_em<? AND NOT (motivo='sem_leitura'
+       AND EXISTS(SELECT 1 FROM alerta_precos a WHERE a.id=alerta_avisos.alerta_id))`,
+  ).bind(now-DIAS_AVISOS*86400).run();
+  return Number(resultado?.meta?.changes||0);
 }
 
 export async function expirePriceAlerts(env,now=Math.floor(Date.now()/1000),fetcher=fetch) {
