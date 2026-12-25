@@ -91,12 +91,12 @@ def montar(oferta: dict, link: str, limite: int, medir, ordem,
         if cupom_com_preco:
             preco[1:1], desconto = desconto, []
         blocos = (
-            itens["abertura"], itens["titulo"], "\n".join(p for p in preco if p),
+            itens["abertura"], itens["titulo"], *preco,
             " · ".join(itens[k] for k in ("nota", "vendas", "loja") if itens[k]),
-            "\n".join(p for p in desconto if p),
+            *desconto,
             f"🛒 {fmt.rotulo_publicidade(oferta)} · {fmt.chamada_compra(oferta)}:\n\n{itens['link']}",
         )
-        return "\n\n".join(b for b in blocos if b)
+        return texto_natural.arejar(blocos)
 
     def encurtar_titulo(minimo):
         excesso = medir(texto()) - limite

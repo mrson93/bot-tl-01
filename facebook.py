@@ -114,18 +114,15 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
         reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
     reputacao += [texto_natural.item_vendas(oferta), fmt.rotulo_loja(oferta)]
 
-    blocos = (
-        [abertura],
-        [fmt.titulo_post(oferta)],
-        [texto_curto.linha_preco(oferta), fmt.linha_prazo(oferta)],
-        como_pagar,
-        [f"🛒 {fmt.rotulo_publicidade(oferta)} · {fmt.chamada_compra(oferta)}: {link_afiliado}"],
-        [fmt.linha_historico(oferta), fmt.linha_parcelas(oferta), fmt.linha_preco_unidade(oferta),
-         " · ".join(item for item in reputacao if item), fmt.linha_loja_oficial(oferta)],
-        [fmt.hashtags_post(oferta)],
-    )
-    return "\n\n".join(texto for bloco in blocos
-                       if (texto := "\n".join(linha for linha in bloco if linha)))
+    return texto_natural.arejar((
+        abertura, fmt.titulo_post(oferta),
+        texto_curto.linha_preco(oferta), fmt.linha_prazo(oferta),
+        *como_pagar,
+        f"🛒 {fmt.rotulo_publicidade(oferta)} · {fmt.chamada_compra(oferta)}: {link_afiliado}",
+        fmt.linha_historico(oferta), fmt.linha_parcelas(oferta), fmt.linha_preco_unidade(oferta),
+        " · ".join(item for item in reputacao if item), fmt.linha_loja_oficial(oferta),
+        fmt.hashtags_post(oferta),
+    ))
 
 
 def _publicar(recurso: str, dados: dict, arquivo=None) -> dict:

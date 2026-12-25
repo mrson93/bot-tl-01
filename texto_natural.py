@@ -29,6 +29,15 @@ _TAMANHO = re.compile(
 _VOLTAGEM = re.compile(r"\b(?:110|127|220)\s?v\b|\bbivolt\b", re.I)
 
 
+def arejar(linhas) -> str:
+    """Uma linha em branco entre as informações; só os passos numerados ficam juntos."""
+    texto = ""
+    for linha in (str(item) for item in linhas if item):
+        separador = "\n" if re.match(r"\d+\. ", linha) else "\n\n"
+        texto += (separador if texto else "") + linha
+    return texto
+
+
 def compras_no_mes(oferta: dict) -> int:
     """"Compras no mês passado" que a própria Amazon mostra (já é um piso)."""
     try:

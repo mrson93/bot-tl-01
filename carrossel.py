@@ -197,13 +197,14 @@ def legenda(titulo_tema, ofertas, pergunta=""):
         valores = video_reel.precos(oferta)
         queda = f" (-{valores[3]}%)" if valores else ""
         linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{_condicoes(oferta)}{queda}")
+        linhas.append("")
     # No máximo 2 emojis na legenda (👇 e 🔗): mais que isso tem cara de spam.
-    linhas += ["", *([pergunta] if pergunta else []),
+    rodape = [*([pergunta] if pergunta else []),
                "Salva pra não perder e manda pra quem precisa.",
                "🔗 Links no perfil: canaltabarato.com.br/achados",
                "Mais ofertas todo dia no canal Tá Barato no Telegram.",
-               "#ad · Preços podem mudar.", "", config.CAROSSEL_HASHTAGS]
-    return "\n".join(linhas).strip()[:2100]
+               "#ad · Preços podem mudar.", config.CAROSSEL_HASHTAGS]
+    return ("\n".join(linhas) + "\n" + "\n\n".join(rodape)).strip()[:2100]
 
 
 def legenda_facebook(titulo_tema, ofertas, itens, pergunta=""):
@@ -215,10 +216,11 @@ def legenda_facebook(titulo_tema, ofertas, itens, pergunta=""):
         queda = f" (-{valores[3]}%)" if valores else ""
         linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{_condicoes(oferta)}{queda}")
         linhas.append(f"👉 {reels.link_clicavel(item['link'], 'Link do carrossel')}")
-    linhas += ["", *([pergunta] if pergunta else []), "💾 Salva pra não perder e manda pra quem precisa.",
+        linhas.append("")
+    rodape = [*([pergunta] if pergunta else []), "💾 Salva pra não perder e manda pra quem precisa.",
                "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
-               "#ad · Preços podem mudar.", "", config.CAROSSEL_HASHTAGS]
-    return "\n".join(linhas).strip()[:2100]
+               "#ad · Preços podem mudar.", config.CAROSSEL_HASHTAGS]
+    return ("\n".join(linhas) + "\n" + "\n\n".join(rodape)).strip()[:2100]
 
 
 def _hospedar(slides):

@@ -572,7 +572,7 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     if tag:
         linhas.append(tag)
 
-    return "\n".join(linhas)
+    return texto_natural.arejar(linhas)
 
 
 def link_alerta(oferta: dict) -> str:

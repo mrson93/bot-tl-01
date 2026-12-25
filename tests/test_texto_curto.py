@@ -61,7 +61,7 @@ class TextoCurtoTest(unittest.TestCase):
     def test_x_mostra_o_prazo_e_o_cupom_junto_do_preco(self):
         texto = buffer_x.montar_texto(oferta(expira_em=time.time() + 7300, exclusivoPrime=False), LINK)
         self.assertIn("⏰ Termina em 2 h", texto)
-        self.assertIn("(-42%)\n🎟 Cupom: SUPERNATAL2026", texto)
+        self.assertIn("(-42%)\n\n🎟 Cupom: SUPERNATAL2026", texto)
 
     def test_nome_so_encurta_depois_de_frase_loja_e_vendas(self):
         texto, _ = bluesky.montar_texto(oferta(exclusivoPrime=False), LINK)
@@ -93,11 +93,20 @@ class TextoCurtoTest(unittest.TestCase):
                 self.assertIn("PRA CHEGAR NO VALOR:", texto)
                 self.assertIn("Válido em compras acima de R$ 1.500", texto)
 
+    def test_linha_em_branco_entre_as_informacoes(self):
+        o = oferta(expira_em=time.time() + 7300, parcelas={"n": 12, "valor": 166.66})
+        for texto in (buffer_x.montar_texto(o, LINK), bluesky.montar_texto(o, LINK)[0],
+                      facebook.montar_texto(o, LINK), fmt.montar_legenda(o, LINK), reels.legenda(o, LINK, "ACHADO")):
+            linhas = texto.split("\n")
+            for antes, depois in zip(linhas, linhas[1:]):
+                self.assertTrue(not antes or not depois or depois[:2] in ("1.", "2."), texto)
+            self.assertNotIn("\n\n\n", texto)
+
     def test_instagram_mostra_preco_cedo_e_o_que_ele_exige(self):
         longo = oferta(productName="Smart TV Samsung 50 Polegadas Crystal UHD 4K com Gaming Hub e Alexa " * 3)
         texto = reels.legenda(longo, LINK, "ACHADO DO DIA")
         self.assertLess(texto.index("R$ 1.999,90"), 125)
-        self.assertIn("Cupom: SUPERNATAL2026\nExclusivo para membros Prime", texto)
+        self.assertIn("Cupom: SUPERNATAL2026\n\nExclusivo para membros Prime", texto)
         lista = carrossel.legenda("ACHADOS", [oferta(precoNoPix=True)])
         self.assertIn("R$ 1.999,90 no Pix, cupom: SUPERNATAL2026, membros Prime", lista)
 

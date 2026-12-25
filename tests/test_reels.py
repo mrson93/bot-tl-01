@@ -157,7 +157,7 @@ class PublicacaoReelsTest(unittest.TestCase):
     def test_legenda(self):
         texto = reels.legenda(oferta(), LINK, "ACHADO DE CASA",
                               ("MÉDIA DE 30 DIAS", 41.5, 29.89, 28))
-        self.assertTrue(texto.startswith("ACHADO DE CASA\nConjunto Potes"))
+        self.assertTrue(texto.startswith("ACHADO DE CASA\n\nConjunto Potes"))
         self.assertIn("💰 R$ 29,89 (média de 30 dias: R$ 41,50 · -28%)", texto)
         self.assertIn("digite: canaltabarato.com.br/a1b2c3", texto)
         self.assertIn("#ad", texto)
@@ -168,8 +168,8 @@ class PublicacaoReelsTest(unittest.TestCase):
     def test_legenda_facebook_com_link_clicavel_na_primeira_linha(self):
         texto = reels.legenda_facebook(oferta(), LINK, "ACHADO DE CASA",
                                        ("MÉDIA DE 30 DIAS", 41.5, 29.89, 28))
-        self.assertTrue(texto.startswith("🛒 Compre aqui: https://canaltabarato.com.br/a1b2c3\n"))
-        self.assertIn("ACHADO DE CASA\nConjunto Potes", texto)
+        self.assertTrue(texto.startswith("🛒 Compre aqui: https://canaltabarato.com.br/a1b2c3\n\n"))
+        self.assertIn("ACHADO DE CASA\n\nConjunto Potes", texto)
         self.assertIn("💰 R$ 29,89 (média de 30 dias: R$ 41,50 · -28%)", texto)
         self.assertNotIn("digite", texto)
         self.assertIn("#ad", texto)

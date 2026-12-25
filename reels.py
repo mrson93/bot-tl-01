@@ -147,7 +147,7 @@ def legenda(oferta: dict, link: str, gancho: str, valores=None) -> str:
                "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
                f"#ad · Preço {desempenho.com_artigo('d', oferta.get('fonte') or 'loja')} pode mudar.", "",
                config.REELS_HASHTAGS]
-    return "\n".join(linha for linha in linhas if linha is not None).strip()[:2100]
+    return fmt.texto_natural.arejar(linhas)[:2100]
 
 
 def legenda_facebook(oferta: dict, link: str, gancho: str, valores=None) -> str:
@@ -156,7 +156,7 @@ def legenda_facebook(oferta: dict, link: str, gancho: str, valores=None) -> str:
               "", "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
               f"#ad · Preço {desempenho.com_artigo('d', oferta.get('fonte') or 'loja')} pode mudar.", "",
               config.REELS_HASHTAGS]
-    return "\n".join(linha for linha in linhas if linha is not None).strip()[:2100]
+    return fmt.texto_natural.arejar(linhas)[:2100]
 
 
 def _preco(valor):
