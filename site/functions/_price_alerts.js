@@ -95,7 +95,10 @@ export async function telegram(env,metodo,corpo,fetcher=fetch) {
 
 export function deleteStatements(env,chatId) {
   return [env.DB.prepare('DELETE FROM alerta_precos WHERE chat_id=?').bind(chatId),
-    env.DB.prepare('DELETE FROM alerta_pessoas WHERE chat_id=?').bind(chatId)];
+    env.DB.prepare('DELETE FROM alerta_pessoas WHERE chat_id=?').bind(chatId),
+    env.DB.prepare('DELETE FROM alerta_avisos WHERE chat_id=?').bind(chatId),
+    // Quem indicou fica anotado na linha do amigo: sai de lá também.
+    env.DB.prepare('UPDATE alerta_pessoas SET indicado_por=NULL WHERE indicado_por=?').bind(chatId)];
 }
 
 export function apagarPessoa(env,chatId) {
