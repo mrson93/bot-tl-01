@@ -1341,7 +1341,8 @@ export async function runDailyPrices(controller, env, fetchImpl = fetch) {
 }
 
 export async function runScheduledTasks(controller, env, fetchImpl = fetch) {
-  await Promise.all([
+  // Espera todas: falha do GitHub não pode encerrar o radar e o monitor no meio.
+  const resultados = await Promise.allSettled([
     runScheduledReport(controller, env, fetchImpl),
     runScheduledAutomation(controller, env, fetchImpl),
     runScheduledMonitor(controller, env, fetchImpl).catch((error) => {
@@ -1355,6 +1356,8 @@ export async function runScheduledTasks(controller, env, fetchImpl = fetch) {
       console.error(JSON.stringify({ event: "radar_cupons_failed", reason: String(error?.message || error).slice(0, 80) }));
     }),
   ]);
+  const falha = resultados.find((resultado) => resultado.status === "rejected");
+  if (falha) throw falha.reason;
 }
 
 export default {

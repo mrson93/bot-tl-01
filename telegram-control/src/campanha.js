@@ -117,6 +117,11 @@ async function telegram(env, metodo, corpo, fetchImpl) {
   return dados.result;
 }
 
+function registrarFalhaDeEnvio(error) {
+  console.error(JSON.stringify({ event: "campanha_envio_failed", reason: String(error?.message || error).slice(0, 80) }));
+  return null;
+}
+
 // Botão: página da campanha com o nosso código de afiliado (cupons-natal);
 // sem ela, a página de cupons do Mercado Livre.
 async function linkDaCampanha(db) {
@@ -179,7 +184,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
     await gravarMeta(db, "agenda", hoje);
     if (doDia.length) {
       await telegram(env, "sendMessage", { chat_id: canal, text: textoDaAgenda(doDia, agora), parse_mode: "HTML",
-        disable_web_page_preview: true, reply_markup: botao(`🎟 Ver cupons ${nomeDaCampanha(agora)}`) }, fetchImpl).catch(() => null);
+        disable_web_page_preview: true, reply_markup: botao(`🎟 Ver cupons ${nomeDaCampanha(agora)}`) }, fetchImpl).catch(registrarFalhaDeEnvio);
       feito.agenda = 1;
     }
   }
@@ -189,9 +194,9 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
     if (c.lembrete_msg == null && c.resgate_em > agora && c.resgate_em <= agora + LEMBRETE_ANTES_S && !ENCERRADO.has(c.status)) {
       const corpo = { text: textoDoLembrete(c), parse_mode: "HTML", disable_web_page_preview: true,
         reply_markup: botao("🎟 Abrir página de cupons") };
-      const post = await telegram(env, "sendMessage", { chat_id: canal, ...corpo }, fetchImpl).catch(() => null);
+      const post = await telegram(env, "sendMessage", { chat_id: canal, ...corpo }, fetchImpl).catch(registrarFalhaDeEnvio);
       const noPrincipal = vaiNoPrincipal(c, env)
-        ? await telegram(env, "sendMessage", { chat_id: principal, ...corpo }, fetchImpl).catch(() => null) : null;
+        ? await telegram(env, "sendMessage", { chat_id: principal, ...corpo }, fetchImpl).catch(registrarFalhaDeEnvio) : null;
       await db.prepare("UPDATE ml_campanha SET lembrete_msg=?,principal_msg=? WHERE id=?")
         .bind(post?.message_id || -1, noPrincipal?.message_id || null, c.id).run();
       c.lembrete_msg = post?.message_id || -1;
@@ -204,7 +209,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
         const corpo = { text: textoDoLiberou(c, { agora }), parse_mode: "HTML", disable_web_page_preview: true,
           reply_markup: botao("🛒 Resgatar agora") };
         const post = await telegram(env, "sendMessage", { chat_id: canal, ...corpo,
-          ...(c.lembrete_msg > 0 ? { reply_to_message_id: c.lembrete_msg } : {}) }, fetchImpl).catch(() => null);
+          ...(c.lembrete_msg > 0 ? { reply_to_message_id: c.lembrete_msg } : {}) }, fetchImpl).catch(registrarFalhaDeEnvio);
         if (post?.message_id) {
           await db.prepare("UPDATE ml_campanha SET liberou_msg=? WHERE id=?").bind(post.message_id, c.id).run();
           c.liberou_msg = post.message_id;
@@ -212,7 +217,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
         // Cupom de todo o site que não teve lembrete no canal principal (apareceu
         // na página em cima da hora): o LIBEROU vai para lá também.
         if (vaiNoPrincipal(c, env) && !(c.principal_msg > 0)) {
-          const noPrincipal = await telegram(env, "sendMessage", { chat_id: principal, ...corpo }, fetchImpl).catch(() => null);
+          const noPrincipal = await telegram(env, "sendMessage", { chat_id: principal, ...corpo }, fetchImpl).catch(registrarFalhaDeEnvio);
           if (noPrincipal?.message_id) {
             await db.prepare("UPDATE ml_campanha SET principal_liberou=? WHERE id=?").bind(noPrincipal.message_id, c.id).run();
             c.principal_liberou = noPrincipal.message_id;
@@ -234,7 +239,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
       for (const [chat, msg, texto] of edicoes) {
         if (!(msg > 0)) continue;
         await telegram(env, "editMessageText", { chat_id: chat, message_id: msg, text: texto, parse_mode: "HTML",
-          disable_web_page_preview: true, reply_markup: botao(`🎟 Ver cupons ${nomeDaCampanha(c.resgate_em)}`) }, fetchImpl).catch(() => null);
+          disable_web_page_preview: true, reply_markup: botao(`🎟 Ver cupons ${nomeDaCampanha(c.resgate_em)}`) }, fetchImpl).catch(registrarFalhaDeEnvio);
       }
       feito.esgotados += 1;
     }
@@ -250,7 +255,7 @@ export async function runCampanha(env, agora, fetchImpl = fetch) {
         for (const [chat, responder] of destinos) {
           await telegram(env, "sendMessage", { chat_id: chat, text: texto, parse_mode: "HTML", disable_web_page_preview: true,
             ...(responder > 0 ? { reply_to_message_id: responder } : {}),
-            reply_markup: botao(`🛒 Comprar com o cupom`) }, fetchImpl).catch(() => null);
+            reply_markup: botao(`🛒 Comprar com o cupom`) }, fetchImpl).catch(registrarFalhaDeEnvio);
         }
         feito.usos += 1;
       }
@@ -277,5 +282,5 @@ async function avisarLeituraParada(env, db, agora, fetchImpl) {
   await telegram(env, "sendMessage", { chat_id: env.TELEGRAM_ADMIN_ID, disable_web_page_preview: true,
     text: `🎄 Cupons ${nomeDaCampanha(agora)}: a extensão do Mercado Livre não lê a página há ${horas} h. `
       + "Abra o Chrome logado no Mercado Livre (ou clique em \"Enviar cupons do 12.12 agora\" na extensão). "
-      + "Enquanto isso, o radar segue avisando pelos canais de origem." }, fetchImpl).catch(() => null);
+      + "Enquanto isso, o radar segue avisando pelos canais de origem." }, fetchImpl).catch(registrarFalhaDeEnvio);
 }

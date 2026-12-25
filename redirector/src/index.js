@@ -159,6 +159,13 @@ async function droppedBetween(env, start, end) {
   }
 }
 
+async function recordVisit(request,env,slug) {
+  const decision=await clickDecision(request,env,slug);
+  if(decision!=='ok') return recordDrop(env,decision);
+  return env.DB.prepare("INSERT INTO clicks(slug,clicked_at) VALUES(?,?)")
+    .bind(slug, Math.floor(Date.now() / 1000)).run();
+}
+
 async function redirect(request, pathname, env, ctx) {
   const slug = pathname.slice(1);
   // Mantém funcionando tudo o que já foi publicado com o formato antigo.
@@ -171,15 +178,11 @@ async function redirect(request, pathname, env, ctx) {
   if (!link || !allowedDestination(link.destination, env)) {
     return new Response("Not found", { status: 404 });
   }
-  const decision=await clickDecision(request,env,slug);
-  if(decision==='ok'){
-    await env.DB.prepare("INSERT INTO clicks(slug,clicked_at) VALUES(?,?)")
-      .bind(slug, Math.floor(Date.now() / 1000)).run();
-  }else{
-    // A medição do descarte nunca atrasa nem derruba o redirecionamento.
-    const pending=recordDrop(env,decision).catch(()=>null);
-    if(ctx?.waitUntil) ctx.waitUntil(pending); else await pending;
-  }
+  // A medição do clique nunca atrasa nem derruba o redirecionamento.
+  const pending=recordVisit(request,env,slug).catch(error=>{
+    console.error(JSON.stringify({event:'click_record_failed',reason:String(error?.message||error).slice(0,80)}));
+  });
+  if(ctx?.waitUntil) ctx.waitUntil(pending); else await pending;
   return new Response(null,{status:302,headers:{Location:link.destination,
     'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
     'Strict-Transport-Security':'max-age=31536000','X-Content-Type-Options':'nosniff'}});

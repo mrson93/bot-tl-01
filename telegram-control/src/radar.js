@@ -154,8 +154,18 @@ async function telegram(env, metodo, corpo, fetchImpl) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo),
   });
   const dados = await resposta.json().catch(() => ({}));
-  if (!dados.ok) throw new Error(`telegram_${metodo}_${dados.error_code || resposta.status}`);
+  if (!dados.ok) {
+    const erro = new Error(`telegram_${metodo}_${dados.error_code || resposta.status}`);
+    // Recusa explícita: a mensagem com certeza não saiu. Rede ou resposta sem corpo fica em dúvida.
+    erro.recusado = dados.ok === false && Boolean(dados.error_code);
+    throw erro;
+  }
   return dados.result;
+}
+
+function registrarFalhaDeEnvio(error) {
+  console.error(JSON.stringify({ event: "radar_envio_failed", reason: String(error?.message || error).slice(0, 80) }));
+  return null;
 }
 
 // Post com foto (logo da loja): a edição vai na legenda; post antigo, só
@@ -167,7 +177,7 @@ async function editarPost(env, mensagem, texto, marcacao, fetchImpl, chat = null
       parse_mode: "HTML", reply_markup: marcacao }, fetchImpl);
   } catch {
     return telegram(env, "editMessageText", { chat_id: canal, message_id: mensagem, text: texto, parse_mode: "HTML",
-      disable_web_page_preview: true, reply_markup: marcacao }, fetchImpl).catch(() => null);
+      disable_web_page_preview: true, reply_markup: marcacao }, fetchImpl).catch(registrarFalhaDeEnvio);
   }
 }
 
@@ -265,7 +275,7 @@ async function liberarHorarios(env, agora, fetchImpl) {
       chat_id: canal, text: textoDoHorario({ nome: linha.loja, slug: linha.slug }, linha.alvo), parse_mode: "HTML",
       disable_web_page_preview: true,
       reply_markup: { inline_keyboard: [[{ text: `🛒 Abrir cupons do ${linha.loja}`, url: `${SITE}/loja/cupons-${linha.slug}?c=telegram` }]] },
-    }, fetchImpl).catch(() => null);
+    }, fetchImpl).catch(registrarFalhaDeEnvio);
     await env.MONITOR_DB.prepare("UPDATE radar_horarios SET aviso=? WHERE chave=?").bind(post?.message_id || -1, linha.chave).run();
   }
   const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,loja,slug,alvo,aviso FROM radar_horarios WHERE liberado=0 AND alvo<=?")
@@ -279,7 +289,7 @@ async function liberarHorarios(env, agora, fetchImpl) {
       text: `🚨 <b>LIBEROU AGORA · CUPOM DO ${escaparHtml(String(linha.loja).toUpperCase())} DAS ${hora}H</b>\n\nCorra para resgatar: costuma acabar rápido.`,
       ...(linha.aviso > 0 ? { reply_to_message_id: linha.aviso } : {}),
       reply_markup: { inline_keyboard: [[{ text: "🛒 Resgatar agora", url: `${SITE}/loja/cupons-${linha.slug}?c=telegram` }]] },
-    }, fetchImpl).catch(() => null);
+    }, fetchImpl).catch(registrarFalhaDeEnvio);
   }
 }
 
@@ -346,10 +356,13 @@ async function publicar(env, cupom, agora, fetchImpl) {
   const post = await telegram(env, "sendPhoto", {
     chat_id: canal, photo: imagemDaLoja(cupom.slug), caption: textoDoPost(cupom), parse_mode: "HTML",
     reply_markup: botoesDoPost(cupom),
-  }, fetchImpl).catch(() => telegram(env, "sendMessage", {
+  }, fetchImpl).catch((erroDaFoto) => telegram(env, "sendMessage", {
     chat_id: canal, text: textoDoPost(cupom), parse_mode: "HTML", disable_web_page_preview: true,
     reply_markup: botoesDoPost(cupom),
-  }, fetchImpl));
+  }, fetchImpl).catch((erro) => {
+    erro.naoPublicado = Boolean(erroDaFoto?.recusado && erro.recusado);
+    throw erro;
+  }));
   const cupomId = idDoCupom(cupom);
   if (destino) {
     await env.MONITOR_DB.prepare(`INSERT INTO coupons(id,source,code,title,kind,condition,destination,active_at,expires_at,published_at)
@@ -465,9 +478,17 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   const agora = Math.floor(agoraMs / 1000);
   let publicados = 0, encerrados = 0;
   for (const canal of lista) {
-    const resposta = await fetchImpl(`https://t.me/s/${canal}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; radar-cupons)" } });
-    if (!resposta.ok) continue;
-    const todas = mensagensDaPagina(await resposta.text());
+    let pagina;
+    try {
+      const resposta = await fetchImpl(`https://t.me/s/${canal}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; radar-cupons)" } });
+      if (!resposta.ok) continue;
+      pagina = await resposta.text();
+    } catch (error) {
+      // Um canal fora do ar não pode parar os outros nem os avisos de horário.
+      console.error(JSON.stringify({ event: "radar_canal_failed", canal, reason: String(error?.message || error).slice(0, 80) }));
+      continue;
+    }
+    const todas = mensagensDaPagina(pagina);
     const assinatura = assinaturaDaPagina(todas);
     if (!dezEmDez && ultimaPagina.get(canal) === assinatura) continue; // nada novo no canal
     ultimaPagina.set(canal, assinatura);
@@ -536,6 +557,10 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
         publicados += 1;
       } catch (error) {
         console.error(JSON.stringify({ event: "radar_publish_failed", chave: cupom.chave, reason: String(error?.message || error).slice(0, 80) }));
+        // O Telegram recusou foto e texto: solta o cupom para a próxima leitura.
+        if (error?.naoPublicado) {
+          await env.MONITOR_DB.prepare("DELETE FROM radar_cupons WHERE chave=? AND status='novo'").bind(cupom.chave).run().catch(() => {});
+        }
       }
     }
     // Esgotou? Os publicados que o canal de origem disse que acabaram.

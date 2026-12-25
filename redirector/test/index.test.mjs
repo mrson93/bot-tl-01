@@ -203,3 +203,19 @@ test('relatório mostra posts e cliques pela hora do post em Brasília',async()=
   const body=await (await worker.fetch(request,env({DB}))).json();
   assert.deepEqual(body.by_post_hour,{9:{links:1,clicks:0},19:{links:2,clicks:3}});
 });
+
+for(const tabela of ['INTO abuse_events','INTO clicks']){
+  test(`falha ao gravar (${tabela}) não derruba o link do visitante`,async()=>{
+    const pendentes=[];
+    const DB={prepare(sql){return {bind(){return this;},
+      async first(){return {destination:'https://shopee.com.br/oferta'};},
+      async run(){if(sql.includes(tabela)) throw new Error('D1_ERROR: exceeded write limit');return {meta:{changes:1}};}};}};
+    const request=()=>new Request('https://go.canaltabarato.com.br/abcdefgh',{headers:{'CF-Connecting-IP':'203.0.113.10','User-Agent':'test'}});
+    for(const ctx of [undefined,{waitUntil:p=>pendentes.push(p)}]){
+      const response=await worker.fetch(request(),env({DB}),ctx);
+      assert.equal(response.status,302);
+      assert.equal(response.headers.get('Location'),'https://shopee.com.br/oferta');
+    }
+    await Promise.all(pendentes);
+  });
+}

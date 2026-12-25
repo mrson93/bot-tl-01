@@ -35,6 +35,7 @@ function fakeDb() {
       if (sql.startsWith("UPDATE radar_cupons SET regra=?,nota=?,regra_unica=1")) Object.assign(radar.get(this.args[2]), { regra: this.args[0], nota: this.args[1], regra_unica: 1 });
       if (sql.includes("INSERT INTO coupons")) coupons.set(this.args[0], { id: this.args[0], code: this.args[2], expires_at: this.args[7] });
       if (sql.startsWith("UPDATE coupons SET expires_at")) coupons.get(this.args[2]).expires_at = this.args[1];
+      if (sql.startsWith("DELETE FROM radar_cupons") && radar.get(this.args[0])?.status === "novo") radar.delete(this.args[0]);
       if (sql.startsWith("DELETE FROM coupons")) coupons.delete(this.args[0]);
       if (sql.startsWith("INSERT OR IGNORE INTO radar_horarios")) { const [chave, loja, slug, alvo] = this.args; if (!horarios.has(chave)) horarios.set(chave, { chave, loja, slug, alvo, aviso: null, liberado: 0 }); }
       if (sql.startsWith("UPDATE radar_horarios SET aviso")) horarios.get(this.args[1]).aviso = this.args[0];
@@ -262,4 +263,49 @@ test("radar: cupom com hora marcada só ganha lembrete 5 min antes e LIBEROU na 
   assert.equal(telegram.length, 2);
   assert.match(telegram[1][1].text, /LIBEROU AGORA/);
   assert.equal(telegram[1][1].reply_to_message_id, 41);
+});
+
+const CUPOM_NOVO = msg("🚨 CUPOM SHOPEE: 🎟️ BLACK20 R$20 OFF acima de R$99", "2026-11-27T15:58:00+00:00");
+const envRadar = (db, canais = "sddescontos") => ({ MONITOR_DB: db, TELEGRAM_BOT_TOKEN: "t", TELEGRAM_ADMIN_ID: "999", RADAR_CUPONS_CANAIS: canais });
+const as = (hora) => ({ scheduledTime: Date.parse(`2026-11-27T${hora}:00Z`) });
+
+test("radar: cupom recusado pelo Telegram é tentado de novo na próxima leitura", async () => {
+  const db = fakeDb(), { impl, telegram } = fakeFetch([CUPOM_NOVO]);
+  const recusa = async (url, init) => String(url).includes("api.telegram.org")
+    ? Response.json({ ok: false, error_code: 429 }, { status: 429 }) : impl(url, init);
+  assert.equal((await runRadarCupons(as("16:00"), envRadar(db), recusa)).publicados, 0);
+  assert.equal((await runRadarCupons(as("16:10"), envRadar(db), impl)).publicados, 1);
+  assert.equal(telegram[0][0], "sendPhoto");
+  assert.equal(db.radar.get("shopee:BLACK20").status, "publicado");
+});
+
+test("radar: envio sem resposta clara não é repetido (o post pode ter saído)", async () => {
+  const db = fakeDb(), { impl, telegram } = fakeFetch([CUPOM_NOVO]);
+  const duvida = async (url, init) => {
+    if (String(url).endsWith("/sendPhoto")) throw new Error("rede");
+    return String(url).includes("api.telegram.org") ? Response.json({ ok: false, error_code: 429 }, { status: 429 }) : impl(url, init);
+  };
+  await runRadarCupons(as("16:00"), envRadar(db), duvida);
+  await runRadarCupons(as("16:10"), envRadar(db), impl);
+  assert.equal(telegram.filter(([metodo]) => metodo.startsWith("send")).length, 0);
+});
+
+test("radar: canal de origem fora do ar não impede a leitura dos outros", async () => {
+  const db = fakeDb(), { impl } = fakeFetch([CUPOM_NOVO]);
+  const umFora = async (url, init) => {
+    if (String(url) === "https://t.me/s/canalum") throw new Error("rede");
+    return impl(url, init);
+  };
+  assert.equal((await runRadarCupons(as("16:00"), envRadar(db, "canalum,canaldois"), umFora)).publicados, 1);
+});
+
+test("radar: falha no aviso LIBEROU fica registrada no log", async () => {
+  const db = fakeDb(), linhas = [], original = console.error;
+  db.horarios.set("h", { chave: "h", loja: "Shopee", slug: "shopee", alvo: as("16:00").scheduledTime / 1000, aviso: null, liberado: 0 });
+  console.error = (linha) => linhas.push(linha);
+  try {
+    await runRadarCupons(as("16:00"), envRadar(db), async (url) => String(url).includes("api.telegram.org")
+      ? Response.json({ ok: false, error_code: 403 }) : new Response(""));
+  } finally { console.error = original; }
+  assert.ok(linhas.some((linha) => linha.includes("radar_envio_failed") && linha.includes("telegram_sendMessage_403")));
 });
