@@ -1,5 +1,5 @@
 import {authorized,json,readJsonLimited} from '../_lib.js';
-import {avisarSemLeitura,deliverPriceAlerts,expirePriceAlerts} from '../_price_alerts.js';
+import {avisarSemLeitura,deliverPriceAlerts,expirePriceAlerts,limparAvisosAntigos} from '../_price_alerts.js';
 import {garantirConfiguracao} from '../_alert_bot_setup.js';
 import {enviarResumos} from '../_weekly_summary.js';
 
@@ -194,6 +194,8 @@ export async function onRequestPost({request,env,waitUntil}) {
     if(typeof waitUntil==='function') waitUntil(semLeitura); else await semLeitura;
     const vencer=expirePriceAlerts(env,agora).catch(error=>console.error(JSON.stringify({event:'price_alert_expire',result:'failed',reason:String(error?.message||error).slice(0,80)})));
     if(typeof waitUntil==='function') waitUntil(vencer); else await vencer;
+    const limpar=limparAvisosAntigos(env,agora).catch(error=>console.error(JSON.stringify({event:'avisos_limpeza',result:'failed',reason:String(error?.message||error).slice(0,80)})));
+    if(typeof waitUntil==='function') waitUntil(limpar); else await limpar;
     const resumo=enviarResumos(env,agora).catch(error=>console.error(JSON.stringify({event:'resumo_semanal',result:'failed',reason:String(error?.message||error).slice(0,80)})));
     if(typeof waitUntil==='function') waitUntil(resumo); else await resumo;
   }
