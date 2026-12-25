@@ -12,6 +12,7 @@ import config
 import instagram_stories
 import desempenho
 import seguranca
+import telegram_poster as fmt
 
 NOME_INSTAGRAM = "Instagram Reels"
 NOME_FACEBOOK = "Facebook Reels"
@@ -121,13 +122,21 @@ def link_clicavel(link: str, nome="Link do Reel") -> str:
     return url.replace("https://go.canaltabarato.com.br/", "https://canaltabarato.com.br/", 1)
 
 
+def condicoes_preco(oferta) -> list:
+    """O que a pessoa precisa para pagar o preço mostrado: cupom e Prime."""
+    cupom = str(oferta.get("cupom") or "").strip()
+    return [*([f"Cupom: {cupom}"] if cupom else []),
+            *(["Exclusivo para membros Prime"] if oferta.get("exclusivoPrime") else [])]
+
+
 def _linhas_produto(oferta, valores):
-    titulo = " ".join(str(oferta.get("productName") or "Oferta").split())[:150]
+    # Nome curto: o preço precisa aparecer antes do "ver mais" (cerca de 125 caracteres).
+    titulo, onde, condicoes = fmt.titulo_post(oferta), fmt.sufixo_preco(oferta), condicoes_preco(oferta)
     if valores:
         rotulo, antes, hoje, queda = valores
         referencia = "média de 30 dias" if rotulo.startswith("MÉDIA") else "antes"
-        return [titulo, f"💰 {_preco(hoje)} ({referencia}: {_preco(antes)} · -{queda}%)"]
-    return [titulo, f"💰 {_preco(oferta.get('price'))}"]
+        return [titulo, f"💰 {_preco(hoje)}{onde} ({referencia}: {_preco(antes)} · -{queda}%)", *condicoes]
+    return [titulo, f"💰 {_preco(oferta.get('price'))}{onde}", *condicoes]
 
 
 def legenda(oferta: dict, link: str, gancho: str, valores=None) -> str:

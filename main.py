@@ -300,7 +300,7 @@ def texto_post_do_dia(oferta, limite_titulo=110):
         titulo = titulo[:limite_titulo - 1].rsplit(" ", 1)[0].rstrip(" ,.-:") + "…"
     desconto = float(oferta.get("priceDiscountRate") or 0)
     return (f"🏆 OFERTA DO DIA\n\n{titulo}\n\n"
-            f"💰 R$ {bluesky._preco(oferta.get('price'))} · {desconto:.0f}% off "
+            f"💰 R$ {telegram_poster._preco(oferta.get('price'))} · {desconto:.0f}% off "
             f"{desempenho.com_artigo('n', oferta.get('fonte'))}")
 
 

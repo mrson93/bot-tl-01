@@ -6,7 +6,7 @@ import buffer_facebook as buffer_api
 import config
 import feed_card
 import seguranca
-import texto_natural
+import texto_curto
 import telegram_poster as fmt
 import store
 import turnos
@@ -77,93 +77,11 @@ def pode_publicar() -> bool:
             and buffer_api.pode_chamar())
 
 
-def _preco(valor) -> str:
-    try:
-        numero = float(valor)
-    except (TypeError, ValueError):
-        return str(valor)
-    return f"{numero:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
-
-def _cortar_palavras(texto: str, limite: int) -> str:
-    """Encurta sem cortar palavra e sem acrescentar reticências."""
-    texto = " ".join(str(texto).split())
-    if len(texto) <= limite:
-        return texto
-    trecho = texto[:limite + 1]
-    if " " in trecho:
-        trecho = trecho.rsplit(" ", 1)[0]
-    return trecho.rstrip(" ,;:-–—|/.")
-
-
 def montar_texto(oferta: dict, link_afiliado: str) -> str:
+    """Direto ao ponto: a frase de abertura sai primeiro; o cupom nunca sai."""
     link = seguranca.validar_url_https_publica(link_afiliado, "Link de afiliado")
-    preco = oferta.get("price") or oferta.get("priceMin")
-    desconto = fmt.desconto_exibido(oferta)
-    linha_preco = f"💰 R$ {_preco(preco)}" if preco else ""
-    original = fmt.preco_de_exibido(oferta)
-    try:
-        if original and preco and float(original) > float(preco):
-            linha_preco = f"💰 De R$ {_preco(original)} por R$ {_preco(preco)}{fmt.sufixo_desconto(oferta)}"
-        elif desconto:
-            linha_preco += f" · {int(round(desconto))}% OFF"
-    except (TypeError, ValueError):
-        linha_preco += f" · {int(round(desconto))}% OFF"
-
-    cupom = str(oferta.get("cupom") or "").strip()
-    linha_cupom = f"🎟 Cupom: {cupom}" if cupom else ""
-    condicao = str(oferta.get("cupomCondicao") or "").strip()[:80]
-    linha_condicao = f"ℹ️ {condicao}" if cupom and condicao else ""
-    reputacao = []
-    if oferta.get("ratingStar"):
-        reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
-    vendidos = texto_natural.item_vendas(oferta)
-    if vendidos:
-        reputacao.append(vendidos)
-    if fmt.rotulo_loja(oferta, completo=False):
-        reputacao.append(fmt.rotulo_loja(oferta, completo=False))
-    rodape = (f"🛒 {fmt.rotulo_publicidade(oferta)} · "
-              f"{fmt.chamada_compra(oferta)}:\n\n{link}")
-    selo = fmt.chamada_inicial(oferta)
-    prime = fmt.linha_prime(oferta)
-    titulo = fmt.limpar_titulo(oferta.get("productName") or "Oferta", 0)
-    titulo = re.sub(r"(?:\.{3,}|…)+$", "", titulo).rstrip() or "Oferta"
-    if config.TEXTO_NATURAL:
-        titulo = fmt.titulo_post(oferta)
-
-    def montar(titulo_atual):
-        return "\n\n".join(parte for parte in (
-            selo, titulo_atual, "\n".join(p for p in (linha_preco, prime) if p), " · ".join(reputacao),
-            "\n".join(parte for parte in (linha_cupom, linha_condicao) if parte),
-            rodape,
-        ) if parte)
-
-    texto = montar(titulo)
-    for reduzir in ("vendedor", "vendas", "avaliacao", "condicao", "cupom", "prime"):
-        if _comprimento_x(texto) <= _LIMITE_TEXTO:
-            break
-        if reduzir == "vendedor":
-            reputacao = [item for item in reputacao if not item.startswith(("🏬", "🏷"))]
-        elif reduzir == "vendas":
-            reputacao = [item for item in reputacao if not item.startswith("🛍️")]
-        elif reduzir == "avaliacao":
-            reputacao = [item for item in reputacao if not item.startswith("⭐")]
-        elif reduzir == "condicao":
-            linha_condicao = ""
-        elif reduzir == "cupom":
-            linha_cupom = ""
-        elif prime:
-            prime = "👑 Exclusivo para membros Prime"
-        texto = montar(titulo)
-    if _comprimento_x(texto) > _LIMITE_TEXTO:
-        fixos = montar("")
-        titulo = _cortar_palavras(
-            titulo, max(1, _LIMITE_TEXTO - _comprimento_x(fixos) - 2),
-        ) or "Oferta"
-        texto = montar(titulo)
-    if _comprimento_x(texto) > _LIMITE_TEXTO:
-        raise RuntimeError("Não foi possível ajustar o texto do X ao limite")
-    return texto
+    return texto_curto.montar(oferta, link, _LIMITE_TEXTO, _comprimento_x, texto_curto.ORDEM_X,
+                              cupom_com_preco=True, prime_com_link=True)
 
 
 def postar(oferta: dict, link_afiliado: str) -> None:

@@ -10,6 +10,7 @@ import buffer_facebook
 import config
 import feed_card
 import seguranca
+import texto_curto
 import texto_natural
 import store
 import turnos
@@ -93,87 +94,38 @@ def _endpoint(recurso: str) -> str:
     return f"https://graph.facebook.com/{versao}/{pagina}/{recurso}"
 
 
-def _preco(valor) -> str:
-    try:
-        numero = float(valor)
-    except (TypeError, ValueError):
-        return str(valor)
-    return f"{numero:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
-
 def montar_texto(oferta: dict, link_afiliado: str) -> str:
     link_afiliado = seguranca.validar_url_https_publica(
         link_afiliado, "Link de afiliado"
     )
-    # O Facebook comporta a legenda completa; limitar aqui criava reticências
-    # desnecessárias mesmo quando o card ainda tinha espaço para o título.
-    titulo = fmt.titulo_post(oferta)
-    preco = oferta.get("price") or oferta.get("priceMin")
-    desconto = fmt.desconto_exibido(oferta)
-    original = fmt.preco_de_exibido(oferta)
-    humana = fmt.chamada_inicial(oferta)
-    linhas = []
-    if humana:
-        linhas.extend((humana, ""))
-    linhas.append(titulo)
-    linhas.append("")
-    try:
-        if original and preco and float(original) > float(preco):
-            linhas.append(f"💰 De R$ {_preco(original)} por R$ {_preco(preco)}{fmt.sufixo_desconto(oferta)}")
-        elif preco:
-            sufixo = f" · {int(round(desconto))}% OFF" if desconto else ""
-            linhas.append(f"💰 R$ {_preco(preco)}{sufixo}")
-    except (TypeError, ValueError):
-        if preco:
-            linhas.append(f"💰 R$ {_preco(preco)}")
-    historico = fmt.linha_historico(oferta)
-    if historico:
-        linhas.append(historico)
-    prazo = fmt.linha_prazo(oferta)
-    if prazo:
-        linhas.append(prazo)
-    parcelas = fmt.linha_parcelas(oferta)
-    if parcelas:
-        linhas.append(parcelas)
-    unidade = fmt.linha_preco_unidade(oferta)
-    if unidade:
-        linhas.append(unidade)
+    # O Facebook comporta tudo, mas esconde o fim atrás do "ver mais": produto,
+    # preço, cupom e link vêm primeiro; os detalhes ficam depois do link.
+    abertura = fmt.chamada_inicial(oferta)
     passos = fmt.passos_para_o_valor(oferta)
+    cupom = str(oferta.get("cupom") or "").strip()
+    condicao = texto_curto.condicao_cupom(oferta, 180) if cupom else ""
     if passos:
-        linhas.extend(("", "PRA CHEGAR NO VALOR:"))
-        linhas.extend(f"{i}. {passo}" for i, passo in enumerate(passos, 1))
-    prime = fmt.linha_prime(oferta)
-    if prime and not passos:
-        linhas.append(prime)
+        como_pagar = ["PRA CHEGAR NO VALOR:", *(f"{i}. {p}" for i, p in enumerate(passos, 1)), condicao]
+    else:
+        como_pagar = [f"🎟 Cupom: {cupom}" if cupom else "", condicao, fmt.linha_prime(oferta)]
 
     reputacao = []
     if oferta.get("ratingStar"):
         reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
-    vendidos = texto_natural.item_vendas(oferta)
-    if vendidos:
-        reputacao.append(vendidos)
-    loja = str(oferta.get("shopName") or "").strip()
-    oficial = fmt.linha_loja_oficial(oferta)
-    rotulo = fmt.rotulo_loja(oferta)
-    if loja and rotulo:
-        reputacao.append(rotulo)
-    if reputacao:
-        linhas.extend(("", " · ".join(reputacao)))
-    if oficial:
-        linhas.append(oficial)
+    reputacao += [texto_natural.item_vendas(oferta), fmt.rotulo_loja(oferta)]
 
-    cupom = str(oferta.get("cupom") or "").strip()
-    if cupom and not passos:
-        linhas.extend(("", f"🎟 Cupom: {cupom}"))
-        condicao = str(oferta.get("cupomCondicao") or "").strip()
-        if condicao:
-            linhas.append("ℹ️ " + condicao[:180])
-    linhas.extend(("", f"🛒 {fmt.rotulo_publicidade(oferta)} · "
-                   f"{fmt.chamada_compra(oferta)}: {link_afiliado}"))
-    tag = fmt.hashtags_post(oferta)
-    if tag:
-        linhas.append(tag)
-    return "\n".join(linhas)
+    blocos = (
+        [abertura],
+        [fmt.titulo_post(oferta)],
+        [texto_curto.linha_preco(oferta), fmt.linha_prazo(oferta)],
+        como_pagar,
+        [f"🛒 {fmt.rotulo_publicidade(oferta)} · {fmt.chamada_compra(oferta)}: {link_afiliado}"],
+        [fmt.linha_historico(oferta), fmt.linha_parcelas(oferta), fmt.linha_preco_unidade(oferta),
+         " · ".join(item for item in reputacao if item), fmt.linha_loja_oficial(oferta)],
+        [fmt.hashtags_post(oferta)],
+    )
+    return "\n\n".join(texto for bloco in blocos
+                       if (texto := "\n".join(linha for linha in bloco if linha)))
 
 
 def _publicar(recurso: str, dados: dict, arquivo=None) -> dict:

@@ -14,6 +14,7 @@ import instagram_stories
 import reels
 import seguranca
 import site_publisher
+import telegram_poster as fmt
 import video_reel
 
 NOME_INSTAGRAM = "Instagram Carrossel"
@@ -183,13 +184,19 @@ def _nome_curto(oferta, limite=60):
     return video_reel._titulo_curto(oferta, limite)
 
 
+def _condicoes(oferta):
+    """" no Pix, cupom X": o que o preço exige, ao lado dele."""
+    extras = [("cupom" + c[5:]) if c.startswith("Cupom:") else "membros Prime" for c in reels.condicoes_preco(oferta)]
+    return fmt.sufixo_preco(oferta) + "".join(f", {e}" for e in extras)
+
+
 def legenda(titulo_tema, ofertas, pergunta=""):
     frase = titulo_tema.capitalize().replace("r$", "R$")
     linhas = [f"{frase} 👇", ""]
     for i, oferta in enumerate(ofertas, 1):
         valores = video_reel.precos(oferta)
         queda = f" (-{valores[3]}%)" if valores else ""
-        linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{queda}")
+        linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{_condicoes(oferta)}{queda}")
     # No máximo 2 emojis na legenda (👇 e 🔗): mais que isso tem cara de spam.
     linhas += ["", *([pergunta] if pergunta else []),
                "Salva pra não perder e manda pra quem precisa.",
@@ -206,7 +213,7 @@ def legenda_facebook(titulo_tema, ofertas, itens, pergunta=""):
     for i, (oferta, item) in enumerate(zip(ofertas, itens), 1):
         valores = video_reel.precos(oferta)
         queda = f" (-{valores[3]}%)" if valores else ""
-        linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{queda}")
+        linhas.append(f"{i}. {_nome_curto(oferta)}: {reels._preco(oferta.get('price'))}{_condicoes(oferta)}{queda}")
         linhas.append(f"👉 {reels.link_clicavel(item['link'], 'Link do carrossel')}")
     linhas += ["", *([pergunta] if pergunta else []), "💾 Salva pra não perder e manda pra quem precisa.",
                "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",

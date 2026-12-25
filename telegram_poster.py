@@ -555,12 +555,16 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
         linhas.append(html.escape(oficial))
 
     cupom = str(oferta.get("cupom") or "").strip()
-    if cupom and not passos:
-        linhas.append("")
-        linhas.append(f"🎟 Cupom: <code>{html.escape(cupom)}</code>")
+    if cupom:
         condicao = str(oferta.get("cupomCondicao") or "").strip()
+        if len(condicao) > 140:  # nunca corta no meio de um valor
+            condicao = condicao[:140].rsplit(" ", 1)[0] + "…"
+        if condicao or not passos:
+            linhas.append("")
+        if not passos:
+            linhas.append(f"🎟 Cupom: <code>{html.escape(cupom)}</code>")
         if condicao:
-            linhas.append("ℹ️ " + html.escape(condicao[:140]))
+            linhas.append(("ℹ️ Cupom: " if passos else "ℹ️ ") + html.escape(condicao))
     linhas.append("")
     linhas.append(f'🛒 {rotulo_publicidade(oferta)} · <a href="{link_html}">'
                   f'{html.escape(chamada_compra(oferta))}</a>')

@@ -12,7 +12,7 @@ from PIL import Image
 
 import config
 import seguranca
-import texto_natural
+import texto_curto
 import observabilidade
 
 NOME = "Bluesky"
@@ -56,14 +56,6 @@ def _pds() -> str:
     return seguranca.validar_origem_https_publica(
         config.BLUESKY_PDS, "PDS do Bluesky"
     )
-
-
-def _preco(valor) -> str:
-    try:
-        n = float(valor)
-    except (TypeError, ValueError):
-        return str(valor)
-    return f"{n:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def _sessao() -> dict:
@@ -175,136 +167,16 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
     link_afiliado = seguranca.validar_url_https_publica(
         link_afiliado, "Link de afiliado"
     )
-    link_exibido = _link_exibivel(link_afiliado)
-    preco = oferta.get("price") or oferta.get("priceMin")
-    import telegram_poster as fmt  # reaproveita a formatacao do texto
-
-    desconto = fmt.desconto_exibido(oferta)
-    # o "de" preferido e o que a loja informa, igual ao Telegram
-    original = fmt.preco_de_exibido(oferta)
-    linha_preco = ""
-    sufixo_app = fmt.sufixo_preco(oferta)
-    if original and preco:
-        try:
-            if float(original) > float(preco):
-                linha_preco = (f"💰 De R$ {_preco(original)} por "
-                               f"R$ {_preco(preco)}{sufixo_app}{fmt.sufixo_desconto(oferta)}")
-            else:
-                linha_preco = f"💰 R$ {_preco(preco)}{sufixo_app}" + (f" · {int(round(desconto))}% OFF" if desconto else "")
-        except (ValueError, TypeError):
-            linha_preco = f"💰 R$ {_preco(preco)}{sufixo_app}"
-    elif preco:
-        linha_preco = f"💰 R$ {_preco(preco)}{sufixo_app}" + (f" · {int(round(desconto))}% OFF" if desconto else "")
-
-    humana = fmt.chamada_inicial(oferta)
-    reputacao = []
-    if oferta.get("ratingStar"):
-        reputacao.append(f"⭐ {float(oferta['ratingStar']):.1f}")
-    vendidos = texto_natural.item_vendas(oferta)
-    if vendidos:
-        reputacao.append(vendidos)
-    loja = fmt.rotulo_loja(oferta, completo=False)
-    if loja:
-        reputacao.append(loja)
-    cupom = str(oferta.get("cupom") or "").strip()
-    condicao = str(oferta.get("cupomCondicao") or "").strip()[:80]
-    rodape_prefixo = (f"🛒 {fmt.rotulo_publicidade(oferta)} · "
-                      f"{fmt.chamada_compra(oferta)}:\n\n")
-    if _eh_link_mercado_livre(link_afiliado):
-        essenciais_com_link_completo = "\n\n".join(
-            parte for parte in (linha_preco, rodape_prefixo + link_afiliado)
-            if parte
-        )
-        if len(essenciais_com_link_completo) <= 300:
-            link_exibido = link_afiliado
-    rodape = rodape_prefixo + link_exibido
-
-    def montar(titulo, chamada=humana, itens_reputacao=reputacao,
-               detalhe_cupom=condicao, incluir_cupom=True):
-        cabecalho = f"{chamada}\n\n{titulo}" if chamada else titulo
-        cupom_linhas = []
-        if cupom and incluir_cupom:
-            cupom_linhas.append(f"🎟 Cupom: {cupom}")
-            if detalhe_cupom:
-                cupom_linhas.append(f"ℹ️ {detalhe_cupom}")
-        blocos = [cabecalho, linha_preco, " · ".join(itens_reputacao),
-                  "\n".join(cupom_linhas), rodape]
-        return "\n\n".join(bloco for bloco in blocos if bloco)
-
-    titulo = fmt.titulo_post(oferta) if config.TEXTO_NATURAL else fmt.limpar_titulo(
-        oferta.get("productName", "Oferta"), config.TITULO_MAX_CARACTERES
-    )
-    # O histórico é um bônus: é o primeiro item a sair quando falta espaço.
-    linha_preco_base = linha_preco
-    historico = fmt.linha_historico(oferta)
-    prazo = fmt.linha_prazo(oferta)
-    # Sem o link do teste: o Bluesky só torna clicável o link da oferta.
-    prime = "👑 Exclusivo para membros Prime" if oferta.get("exclusivoPrime") else ""
-    extras = "\n".join(parte for parte in (prazo, prime, historico) if parte)
-    if extras:
-        linha_preco = f"{linha_preco}\n{extras}" if linha_preco else extras
-    texto = montar(titulo)
-    if len(texto) > 300 and link_exibido != _link_exibivel(link_afiliado):
-        # O link do Mercado Livre por extenso ocupa até 200 dos 300 caracteres
-        # e cortava o título ("Smart Tv Samsung 32''…"). Mostra só o domínio:
-        # o clique continua abrindo o link inteiro, com o código de afiliado.
-        link_exibido = _link_exibivel(link_afiliado)
-        rodape = rodape_prefixo + link_exibido
-        texto = montar(titulo)
-    if len(texto) > 300 and extras:
-        # O prazo é mais importante que o histórico: tenta manter só ele.
-        linha_preco = f"{linha_preco_base}\n{prazo}" if prazo and linha_preco_base else linha_preco_base
-        texto = montar(titulo)
-    if len(texto) > 300 and extras:
-        linha_preco = linha_preco_base
-        texto = montar(titulo)
-    if len(texto) > 300 and humana:
-        humana = ""
-        texto = montar(titulo, chamada="")
-    if len(texto) > 300:
-        excesso = len(texto) - 300
-        titulo = fmt.limpar_titulo(titulo, max(50, len(titulo) - excesso - 1))
-        texto = montar(titulo, chamada=humana)
-    if len(texto) > 300 and loja:
-        reputacao = [item for item in reputacao if not item.startswith(("🏬", "🏷"))]
-        texto = montar(titulo, chamada=humana, itens_reputacao=reputacao)
-    if len(texto) > 300:
-        excesso = len(texto) - 300
-        titulo = fmt.limpar_titulo(titulo, max(15, len(titulo) - excesso - 1))
-        texto = montar(titulo, chamada=humana, itens_reputacao=reputacao)
-    if len(texto) > 300 and reputacao:
-        reputacao = []
-        texto = montar(titulo, chamada=humana, itens_reputacao=[])
-    if len(texto) > 300 and condicao:
-        limite = max(0, len(condicao) - (len(texto) - 300) - 1)
-        condicao = fmt.limpar_titulo(condicao, limite) if limite else ""
-        texto = montar(titulo, chamada=humana, itens_reputacao=reputacao,
-                       detalhe_cupom=condicao)
-    if len(texto) > 300:
-        excesso = len(texto) - 300
-        titulo = fmt.limpar_titulo(titulo, max(5, len(titulo) - excesso - 1))
-        texto = montar(titulo, chamada=humana, itens_reputacao=reputacao,
-                       detalhe_cupom=condicao)
-    if len(texto) > 300 and cupom:
-        texto = montar(titulo, chamada=humana, itens_reputacao=reputacao,
-                       incluir_cupom=False)
-    if len(texto) > 300:
-        excesso = len(texto) - 300
-        titulo = fmt.limpar_titulo(titulo, max(1, len(titulo) - excesso - 1))
-        texto = montar(titulo, chamada="", itens_reputacao=[],
-                       incluir_cupom=False)
-    if len(texto) > 300:
-        # O link nunca é cortado. Mantemos preço, chamada de compra e o
-        # máximo de título que ainda cabe no limite da rede.
-        essenciais = "\n\n".join(parte for parte in (linha_preco, rodape) if parte)
-        espaco = 300 - len(essenciais) - 2
-        titulo = fmt.limpar_titulo(oferta.get("productName", "Oferta"), 0)
-        titulo = titulo[:max(0, espaco)].rsplit(" ", 1)[0].rstrip(" ,;:-–—|/.")
-        texto = "\n\n".join(parte for parte in (titulo, essenciais) if parte)
-    if len(texto) > 300:
-        raise RuntimeError("O link da oferta é longo demais para o Bluesky")
-    inicio_link = len(texto[: texto.rindex(link_exibido)].encode("utf-8"))
-    return texto, inicio_link
+    # O link do Mercado Livre por extenso ocupa até 200 dos 300 caracteres: só
+    # aparece inteiro se couber tudo. Senão mostra o domínio, e o clique
+    # continua abrindo o link inteiro, com o código de afiliado.
+    curto = _link_exibivel(link_afiliado)
+    exibido = link_afiliado if _eh_link_mercado_livre(link_afiliado) else curto
+    texto = texto_curto.montar(oferta, exibido, 300, len, texto_curto.ORDEM_BLUESKY,
+                               link_curto=curto)
+    if not texto.endswith(exibido):
+        exibido = curto
+    return texto, len(texto[: texto.rindex(exibido)].encode("utf-8"))
 
 
 def postar(oferta: dict, link_afiliado: str) -> None:
