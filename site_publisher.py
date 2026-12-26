@@ -361,6 +361,23 @@ def verificar_imagem_publica_story(url: str, tamanho_esperado: int) -> None:
     raise ultimo or RuntimeError("Não foi possível validar a imagem pública do Story")
 
 
+def reservar_numero_story(oferta: dict, link_afiliado: str) -> int:
+    """Número de 3 algarismos que o site abre em canaltabarato.com.br/<número>."""
+    link_afiliado = seguranca.validar_url_https_publica(link_afiliado, "Link do Story")
+    resposta = requests.post(
+        _api_path("/api/story-numeros"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        json={"offer_id": str(oferta.get("oferta_id") or "")[:100], "link": link_afiliado},
+        timeout=15, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou o número do Story ({resposta.status_code})")
+    numero = (resposta.json() or {}).get("numero")
+    if not isinstance(numero, int) or not 100 <= numero <= 999:
+        raise RuntimeError("Site devolveu um número de Story inválido")
+    return numero
+
+
 def registrar_story_instagram(media_id, container_id, oferta: dict,
                               link_afiliado: str) -> None:
     """Associa o Story à oferta usada pela resposta automática no Direct."""

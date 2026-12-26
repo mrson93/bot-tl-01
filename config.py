@@ -240,6 +240,9 @@ CAROSSEL_HASHTAGS = " ".join((_get("CAROSSEL_HASHTAGS")
 # Top 5 numerado nos Stories. Ligado, substitui os Stories avulsos.
 TOP5_ATIVO = _bool("TOP5_ATIVO", False)
 TOP5_HORAS = _horas("TOP5_HORAS", "12,19")
+# Com o Top 5 ligado, volta também o Story de cada oferta, só junto com o post
+# do Telegram e com o link curto (canaltabarato.com.br/237) na arte.
+STORIES_OFERTAS_ATIVO = _bool("STORIES_OFERTAS_ATIVO", False)
 
 # Story de cada oferta no privado do dono, para postar com a figurinha de link.
 STORY_PRONTO_ATIVO = _bool("STORY_PRONTO_ATIVO", False)

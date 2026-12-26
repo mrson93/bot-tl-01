@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -101,6 +101,8 @@ class InstagramStoriesTest(unittest.TestCase):
              patch.object(instagram_stories.requests, "get", side_effect=gets) as get, \
              patch.object(instagram_stories.requests, "post", side_effect=posts) as post, \
              patch.object(instagram_stories.story_card, "gerar", return_value=b"jpeg") as gerar, \
+             patch.object(instagram_stories.site_publisher, "reservar_numero_story",
+                          return_value=237), \
              patch.object(instagram_stories.site_publisher, "publicar_imagem_story",
                           return_value="https://canaltabarato.pages.dev/story-assets/a.jpg"), \
              patch.object(instagram_stories.site_publisher, "verificar_imagem_publica_story"), \
@@ -130,7 +132,7 @@ class InstagramStoriesTest(unittest.TestCase):
             "Bearer token-meta-secreto", publicar.kwargs["headers"]["Authorization"]
         )
         # Direct ativo: o cartão chama para responder QUERO.
-        self.assertEqual({"direct_ativo": True}, gerar.call_args.kwargs)
+        self.assertEqual({"direct_ativo": True, "numero": 237}, gerar.call_args.kwargs)
         registrar.assert_called_once()
         self.assertEqual("17900000000000001", registrar.call_args.args[0])
 
@@ -198,6 +200,43 @@ class InstagramStoriesTest(unittest.TestCase):
             story_card._link_exibivel(link),
         )
 
+    def test_sem_numero_o_story_sai_com_o_link_inteiro(self):
+        with self.configuracao(), patch.object(instagram_stories.time, "sleep"), \
+             contextlib.redirect_stdout(io.StringIO()), \
+             patch.object(instagram_stories, "_conta_instagram", return_value="1"), \
+             patch.object(instagram_stories, "_assinar_webhook_mensagens"), \
+             patch.object(instagram_stories, "_aguardar_container"), \
+             patch.object(instagram_stories, "_post", return_value={"id": "17900000000000001"}) as post, \
+             patch.object(instagram_stories.story_card, "gerar", return_value=b"jpeg") as gerar, \
+             patch.multiple(instagram_stories.site_publisher, publicar_imagem_story=Mock(
+                 return_value="https://canaltabarato.com.br/a.jpg"),
+                 verificar_imagem_publica_story=Mock(), registrar_story_instagram=Mock(),
+                 reservar_numero_story=Mock(side_effect=RuntimeError("fora"))):
+            instagram_stories.postar({"oferta_id": "x"}, "https://s.shopee.com.br/link")
+        self.assertIsNone(gerar.call_args.kwargs["numero"])
+        self.assertEqual(2, post.call_count)
+
+    def test_cartao_com_numero_mostra_o_endereco_curto_e_grande(self):
+        oferta = {"productName": "Panela", "price": 79.9, "fonte": "Shopee", "precoNoPix": True}
+        for direct, titulo in ((True, "Digite no navegador ou responda QUERO"),
+                               (False, "Digite no navegador")):
+            with patch.object(story_card, "_baixar_imagem", return_value=None), \
+                 patch.object(story_card.design, "centro_junto",
+                              wraps=story_card.design.centro_junto) as escrever:
+                arte = story_card.gerar(oferta, "https://go.canaltabarato.com.br/a7kp3mq9",
+                                        direct_ativo=direct, numero=237)
+            textos = {c.args[2]: c.args[3].size for c in escrever.call_args_list}
+            self.assertGreaterEqual(textos["canaltabarato.com.br/237"], 56)
+            endereco = next(c for c in escrever.call_args_list
+                            if c.args[2] == "canaltabarato.com.br/237")
+            self.assertLessEqual(story_card.design.largura_junta(
+                endereco.args[2], endereco.args[3], endereco.args[5]), 740)
+            self.assertIn(titulo, textos)
+            self.assertIn("Preço no Pix", textos)
+            self.assertTrue(any(texto.startswith("#ad · preço de ") for texto in textos))
+            self.assertNotIn("a7kp3mq9", " ".join(textos))
+            self.assertEqual((1080, 1920), Image.open(io.BytesIO(arte)).size)
+
     def test_link_longo_aparece_inteiro_e_sem_caracteres_a_mais(self):
         link = ("mercadolivre.com.br/social/canaltabarato?matt_word=canaltabarato"
                 "&matt_tool=12345678&forceInApp=true&ref=abcdefghijklmnop")
@@ -228,6 +267,8 @@ class InstagramStoriesTest(unittest.TestCase):
              patch.object(instagram_stories.requests, "get", side_effect=gets), \
              patch.object(instagram_stories.requests, "post", side_effect=posts), \
              patch.object(instagram_stories.story_card, "gerar", return_value=b"jpeg") as gerar, \
+             patch.object(instagram_stories.site_publisher, "reservar_numero_story",
+                          return_value=237), \
              patch.object(instagram_stories.site_publisher, "publicar_imagem_story",
                           return_value="https://canaltabarato.pages.dev/story-assets/a.jpg"), \
              patch.object(instagram_stories.site_publisher, "verificar_imagem_publica_story"), \
@@ -256,6 +297,8 @@ class InstagramStoriesTest(unittest.TestCase):
              patch.object(instagram_stories.requests, "get", side_effect=gets), \
              patch.object(instagram_stories.requests, "post", side_effect=posts) as post, \
              patch.object(instagram_stories.story_card, "gerar", return_value=b"jpeg"), \
+             patch.object(instagram_stories.site_publisher, "reservar_numero_story",
+                          return_value=237), \
              patch.object(instagram_stories.site_publisher, "publicar_imagem_story",
                           return_value="https://canaltabarato.pages.dev/story-assets/a.jpg"), \
              patch.object(instagram_stories.site_publisher, "verificar_imagem_publica_story"), \

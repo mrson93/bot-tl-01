@@ -112,6 +112,7 @@ jobs:
       BLUESKY_MIN_POSTS_DIA: ${{ vars.BLUESKY_MIN_POSTS_DIA || '41' }}
       TOP5_ATIVO: ${{ vars.TOP5_ATIVO || 'false' }}
       TOP5_HORAS: ${{ vars.TOP5_HORAS || '12,19' }}
+      STORIES_OFERTAS_ATIVO: ${{ vars.STORIES_OFERTAS_ATIVO || 'false' }}
       STORY_PRONTO_ATIVO: ${{ vars.STORY_PRONTO_ATIVO || 'false' }}
       INSTAGRAM_DIRECT_ATIVO: ${{ vars.INSTAGRAM_DIRECT_ATIVO || 'false' }}
       SITE_ATIVO: ${{ vars.SITE_ATIVO || 'false' }}

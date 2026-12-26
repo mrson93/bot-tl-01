@@ -839,6 +839,7 @@ footer{grid-template-columns:1fr;gap:20px}
 /* Lista numerada: no celular os 5 produtos ficam em linhas, fáceis de achar pelo número. */
 .achados-lista .story-offer-media{position:relative}
 .achados-numero{position:absolute;top:8px;left:8px;z-index:1;min-width:38px;height:38px;border-radius:99px;background:#ffc400;color:#161616;font-size:21px;font-weight:800;line-height:38px;text-align:center}
+.story-numero{padding:0 11px}
 .achados-tema,#top5,#post{scroll-margin-top:175px}
 @media (max-width:600px){
 .achados-lista{grid-template-columns:1fr;gap:10px}

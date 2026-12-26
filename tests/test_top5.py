@@ -71,8 +71,24 @@ class PublicacaoTest(unittest.TestCase):
              patch.object(store, "posts_canal_desde", return_value=0):
             with patch.object(config, "TOP5_ATIVO", False):
                 self.assertTrue(instagram_stories.pode_publicar())
-            with patch.object(config, "TOP5_ATIVO", True):
+            with patch.object(config, "TOP5_ATIVO", True), \
+                 patch.object(config, "STORIES_OFERTAS_ATIVO", False):
                 self.assertFalse(instagram_stories.pode_publicar())
+
+    def test_com_os_dois_ligados_o_total_cabe_no_limite_do_instagram(self):
+        def pode(no_turno, em_24h):
+            with patch.multiple(config, TOP5_ATIVO=True, STORIES_OFERTAS_ATIVO=True,
+                                TOP5_HORAS={12, 19}, INSTAGRAM_MAX_STORIES_DIA=45), \
+                 patch.object(instagram_stories, "esta_configurada", return_value=True), \
+                 patch.object(instagram_stories.turnos, "janela", return_value=("manha", 0, 1)), \
+                 patch.multiple(store, posts_canal_hoje=lambda *_: 0,
+                                posts_canal_entre=lambda *_: no_turno,
+                                posts_canal_desde=lambda *_: em_24h):
+                return instagram_stories.pode_publicar()
+        self.assertTrue(pode(4, 30))
+        self.assertFalse(pode(5, 30))
+        self.assertFalse(pode(4, 31))
+        self.assertLess(31 + 2 * top5.TOTAL_STORIES, 50)
 
 
 class FluxoTest(unittest.TestCase):

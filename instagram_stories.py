@@ -28,14 +28,17 @@ def esta_configurada() -> bool:
 
 
 def pode_publicar() -> bool:
-    if config.TOP5_ATIVO:   # a sequência numerada substitui os Stories avulsos
+    # A sequência numerada substitui os Stories avulsos, salvo se os dois estiverem ligados.
+    if config.TOP5_ATIVO and not config.STORIES_OFERTAS_ATIVO:
         return False
     limite = config.INSTAGRAM_MAX_STORIES_DIA
+    cota, teto = (("Instagram Stories com Top 5", 45 - 7 * len(config.TOP5_HORAS))
+                  if config.TOP5_ATIVO else (NOME, 45))
     turno, inicio, fim = turnos.janela()
     return esta_configurada() and (
         limite == 0 or store.posts_canal_hoje(NOME) < limite
-    ) and (store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[NOME][turno]
-           and store.posts_canal_desde(NOME, time.time() - 86400) < 45)
+    ) and (store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[cota][turno]
+           and store.posts_canal_desde(NOME, time.time() - 86400) < teto)
 
 
 def _endpoint(recurso: str) -> str:
@@ -250,13 +253,17 @@ def postar(oferta: dict, link_afiliado: str) -> None:
             print("   ⚠️  Story será publicado, mas não foi possível ativar "
                   "o recebimento do Direct automático: "
                   f"{seguranca.redigir_segredos(erro)}")
-    # O link identifica o canal e abre exatamente esta oferta. Ele é impresso
-    # no cartão porque a API não oferece Link Sticker. Para o Mercado Livre,
-    # o endereço oficial preserva os marcadores de afiliação. Com o Direct
-    # automático ativo, a chamada principal é responder QUERO: o link chega
-    # clicável na conversa, o que o cartão impresso não consegue oferecer.
+    # A API não oferece a figurinha de link, então o cartão imprime um endereço
+    # curto (canaltabarato.com.br/237) que abre exatamente esta oferta. Sem o
+    # número, vale o link inteiro. Com o Direct automático ativo, o cartão
+    # também chama para responder QUERO, que devolve um link clicável.
+    try:
+        numero = site_publisher.reservar_numero_story(oferta, link_afiliado)
+    except Exception as erro:
+        print(f"   ⚠️  Story com o link inteiro: {seguranca.redigir_segredos(erro)}")
+        numero = None
     imagem = story_card.gerar(
-        oferta, link_afiliado, direct_ativo=config.INSTAGRAM_DIRECT_ATIVO
+        oferta, link_afiliado, direct_ativo=config.INSTAGRAM_DIRECT_ATIVO, numero=numero
     )
     imagem_publica = site_publisher.publicar_imagem_story(imagem)
     # A Meta faz o download por conta própria, sem cookies. Faça a mesma

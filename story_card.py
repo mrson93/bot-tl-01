@@ -3,8 +3,10 @@
 Fundo branco, nome e preço em cima e o produto grande embaixo, na mesma
 letra do cartão do feed. O Top 5 usa a mesma tela, com o número em destaque.
 """
+from datetime import datetime
 from io import BytesIO
 from urllib.parse import urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
 
 import requests
 from PIL import Image, ImageDraw, ImageOps
@@ -18,6 +20,8 @@ import telegram_poster as fmt
 LARGURA = 1080
 ALTURA = 1920
 MAX_DOWNLOAD = 5_000_000
+ENDERECO = "canaltabarato.com.br"
+FUSO = ZoneInfo("America/Sao_Paulo")
 
 
 # Zona segura do Story: o Instagram cobre o topo (barra de progresso e nome
@@ -163,7 +167,7 @@ def _link_exibivel(link):
     # O redirecionador vive em go.*, mas o site encaminha o mesmo código na
     # raiz. Isso economiza caracteres importantes em uma imagem de Story.
     if host == "go.canaltabarato.com.br" and not partes.query and not partes.fragment:
-        host = "canaltabarato.com.br"
+        host = ENDERECO
     return urlunsplit(("", host, partes.path or "/",
                        partes.query, partes.fragment)).lstrip("//")
 
@@ -178,22 +182,11 @@ def _quebrar_link(texto, largura, max_linhas=2):
     return linhas, fonte
 
 
-def gerar(oferta: dict, link: str, direct_ativo=False) -> bytes:
-    """Devolve JPEG 9:16 com o endereço rastreado da oferta."""
-    link = seguranca.validar_url_https_publica(link, "Link do Story")
-    canvas, draw = tela()
-    linhas_link, fonte_link = _quebrar_link(_link_exibivel(link), UTIL)
-    chamada = [(linha, fonte_link, design.TINTA) for linha in linhas_link]
-    if direct_ativo:
-        chamada.insert(0, ("Responda QUERO no Direct", design.fonte(44, "inter_semi"), design.TINTA))
-    instrucao = "ou digite no navegador" if direct_ativo else "digite no navegador"
-    topo = rodape(draw, chamada, f"{instrucao} · #ad · preço pode mudar")
-    desenhar_oferta(canvas, oferta, _baixar_imagem(oferta.get("imageUrl")), topo - 30)
-    return design.jpeg(canvas, 850_000)
-
-
-# Altura da área onde o dono do canal encosta a figurinha de link do Instagram.
-ALTURA_FIGURINHA = 230
+def lido_em(oferta, agora=None):
+    """Hora em que o preço foi lido na loja; sem registro, foi nesta rodada."""
+    agora = (agora or datetime.now(FUSO)).astimezone(FUSO)
+    lida = float(oferta.get("_lidaEm") or 0)
+    return datetime.fromtimestamp(lida, FUSO) if 0 < lida <= agora.timestamp() else agora
 
 
 def condicao_do_preco(oferta) -> str:
@@ -206,18 +199,55 @@ def condicao_do_preco(oferta) -> str:
     return " · ".join(p for p in partes if p)
 
 
-def gerar_com_figurinha(oferta: dict, lido_em: str) -> bytes:
-    """JPEG 9:16 da oferta com espaço livre para a figurinha de link."""
+# Altura da caixa cinza do link, embaixo do produto.
+ALTURA_CAIXA = 230
+
+
+def _com_caixa(oferta, titulo, endereco=None, agora=None) -> bytes:
+    """Oferta com a caixa do link: o endereço escrito ou o espaço da figurinha."""
     canvas, draw = tela()
-    condicao = condicao_do_preco(oferta)
-    linhas = []
+    condicao, linhas = condicao_do_preco(oferta), []
     if condicao:
         textos, fonte = design.ajustar_junto(condicao, UTIL, (44, 40, 36, 32), "inter_semi", APERTO)
         linhas = [(texto, fonte, design.TINTA) for texto in textos]
-    fim = rodape(draw, linhas, f"#ad · preço de {lido_em}, pode mudar") - 8
-    topo = fim - ALTURA_FIGURINHA
-    draw.rounded_rectangle((120, topo, LARGURA - 120, fim), radius=48, fill=design.CINZA_FUNDO)
-    design.centro_junto(draw, topo + 68, "Link do produto", design.fonte(44, "inter_semi"),
-                        design.TINTA, APERTO)
+    # Com a data: o Story fica 24 horas no ar.
+    quando = lido_em(oferta, agora).strftime("%d/%m às %Hh%M")
+    fim = rodape(draw, linhas, f"#ad · preço de {quando}, pode mudar") - 8
+    topo, esquerda = fim - ALTURA_CAIXA, 120
+    draw.rounded_rectangle((esquerda, topo, LARGURA - esquerda, fim), radius=48, fill=design.CINZA_FUNDO)
+    if endereco:
+        design.centro_junto(draw, topo + 80, titulo, design.fonte(38, "inter"),
+                            design.CINZA_TEXTO, APERTO)
+        # Uma palavra só não quebra: escolhe o tamanho com respiro dos dois lados.
+        for tamanho in (68, 64, 62, 60, 58, 56):
+            fonte = design.fonte(tamanho, "inter_forte")
+            if design.largura_junta(endereco, fonte, APERTO_TITULO) <= LARGURA - 2 * esquerda - 100:
+                break
+        design.centro_junto(draw, topo + 168, endereco, fonte, design.TINTA, APERTO_TITULO)
+    else:
+        design.centro_junto(draw, topo + 68, titulo, design.fonte(44, "inter_semi"),
+                            design.TINTA, APERTO)
     desenhar_oferta(canvas, oferta, _baixar_imagem(oferta.get("imageUrl")), topo - 40)
+    return design.jpeg(canvas, 850_000)
+
+
+def gerar_com_figurinha(oferta: dict, agora=None) -> bytes:
+    """JPEG 9:16 da oferta com espaço livre para a figurinha de link do Instagram."""
+    return _com_caixa(oferta, "Link do produto", agora=agora)
+
+
+def gerar(oferta: dict, link: str, direct_ativo=False, numero=None, agora=None) -> bytes:
+    """JPEG 9:16 da oferta com o endereço curto ou, sem número, o link inteiro."""
+    link = seguranca.validar_url_https_publica(link, "Link do Story")
+    if numero is not None:
+        titulo = "Digite no navegador" + (" ou responda QUERO" if direct_ativo else "")
+        return _com_caixa(oferta, titulo, f"{ENDERECO}/{numero}", agora)
+    canvas, draw = tela()
+    linhas_link, fonte_link = _quebrar_link(_link_exibivel(link), UTIL)
+    chamada = [(linha, fonte_link, design.TINTA) for linha in linhas_link]
+    if direct_ativo:
+        chamada.insert(0, ("Responda QUERO no Direct", design.fonte(44, "inter_semi"), design.TINTA))
+    instrucao = "ou digite no navegador" if direct_ativo else "digite no navegador"
+    topo = rodape(draw, chamada, f"{instrucao} · #ad · preço pode mudar")
+    desenhar_oferta(canvas, oferta, _baixar_imagem(oferta.get("imageUrl")), topo - 30)
     return design.jpeg(canvas, 850_000)

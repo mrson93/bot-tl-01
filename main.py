@@ -1034,6 +1034,11 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                                   canal=canal.NOME, motivo="entrega_ja_concluida")
             resultados[canal.NOME] = "✅ já entregue"
             continue
+        # O Story sai na hora do post ou não sai: nunca para completar oferta antiga.
+        if (_story_acompanha_o_telegram(canal)
+                and resultados.get(telegram_poster.NOME) != "✅ publicado"):
+            resultados[canal.NOME] = "⏭ só na hora do post"
+            continue
         if somente is None and _espera_no_bluesky(canal, oferta):
             resultados[canal.NOME] = "⏳ espera o horário forte"
             continue
@@ -1127,6 +1132,10 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
             print("   ⚠️  Resumo privado indisponível: "
                   f"{seguranca.redigir_segredos(erro_alerta)}")
     return ok
+
+
+def _story_acompanha_o_telegram(canal) -> bool:
+    return canal.NOME == instagram_stories.NOME and config.STORIES_OFERTAS_ATIVO
 
 
 def _mandar_story_pronto(fonte, oferta) -> bool:
@@ -2129,7 +2138,8 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
     clicadas = ofertas_mais_clicadas()
     cliques_periodo = None   # lidos só se aparecer alguma repescagem
     canais_buffer = [n for n in nomes_canais if n in config.BUFFER_CANAIS]
-    canais_gerais = [n for n in nomes_canais if n not in config.BUFFER_CANAIS]
+    canais_gerais = [n for n in nomes_canais if n not in config.BUFFER_CANAIS
+                     and not (n == instagram_stories.NOME and config.STORIES_OFERTAS_ATIVO)]
     # O que espera o horário forte do Bluesky não é entrega que falhou.
     retidas_bluesky = bluesky_fila.ids_retidos()
     candidatos = []

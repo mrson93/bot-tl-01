@@ -7,7 +7,7 @@ test('lista ofertas dos Stories com link rastreado',async()=>{
   const rows=[{media_id:'17900000000000001',offer_id:'oferta-1',title:'Panela elétrica',price:79.9,
     published_at:Math.floor(Date.now()/1000)-60,image_url:'https://img.example/panela.jpg',shop:'Shopee',source:'Shopee'}];
   const DB={prepare(sql){return {bind(){return this;},async all(){
-    if(sql.includes("FROM achados")) return {results:[]};
+    if(sql.includes("FROM achados")||sql.includes("FROM story_numeros")) return {results:[]};
     assert.match(sql,/s\.published_at>=\?/);return {results:rows};
   }};}};
   const response=await storiesPage({env:{DB}}),body=await response.text();

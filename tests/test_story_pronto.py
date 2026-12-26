@@ -32,7 +32,7 @@ def ligado(ativo=True):
 class ArteTest(unittest.TestCase):
     def frases(self, **extras):
         oferta = {**OFERTA, **extras}
-        return escritos(lambda: story_card.gerar_com_figurinha(oferta, "26/12 às 14h05"))
+        return escritos(lambda: story_card.gerar_com_figurinha(oferta, AGORA))
 
     def test_area_da_figurinha_fica_livre_e_a_foto_continua_grande(self):
         for extras in ({}, {"productName": LONGO, "exclusivoPrime": True, "precoNoPix": True,
@@ -41,16 +41,16 @@ class ArteTest(unittest.TestCase):
                  patch.object(story_card, "_baixar_imagem", return_value=None), \
                  patch.object(design, "foto_solta") as foto:
                 arte = Image.open(io.BytesIO(
-                    story_card.gerar_com_figurinha({**OFERTA, **extras}, "26/12 às 14h05")))
+                    story_card.gerar_com_figurinha({**OFERTA, **extras}, AGORA)))
                 self.assertEqual((1080, 1920), arte.size)
                 _, topo, _, fim = foto.call_args.args[1]
                 self.assertGreaterEqual(fim - topo, FOTO_MINIMA)
                 caixa = fim + 40
-                livre = arte.crop((200, caixa + 90, 880, caixa + story_card.ALTURA_FIGURINHA - 10))
+                livre = arte.crop((200, caixa + 90, 880, caixa + story_card.ALTURA_CAIXA - 10))
                 for minimo, maximo in livre.getextrema():
                     self.assertGreaterEqual(minimo, 240)
                     self.assertLessEqual(maximo, 251)
-                self.assertLess(caixa + story_card.ALTURA_FIGURINHA, story_card.ZONA_FIM)
+                self.assertLess(caixa + story_card.ALTURA_CAIXA, story_card.ZONA_FIM)
 
     def test_condicao_do_preco_aparece_na_arte(self):
         self.assertEqual("", story_card.condicao_do_preco(OFERTA))
