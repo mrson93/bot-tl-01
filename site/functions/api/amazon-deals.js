@@ -1,4 +1,5 @@
 import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
+import {conferirPublicadas} from '../_daily_prices.js';
 
 // Ofertas do Dia da Amazon lidas pela extensão "Lista de Ofertas" no navegador
 // do dono do canal (busca automática, ligada no ícone). O bot lê esta cópia e
@@ -85,6 +86,17 @@ async function registrarLeitura(env,leitura,enviadas,now){
   }catch{/* diagnóstico não pode derrubar o envio */}
 }
 
+// A mesma leitura confere o preço das ofertas da Amazon já publicadas no site,
+// sem abrir nenhuma página a mais (26/12/2026: 53 estavam paradas há mais de 2
+// dias e 42 com preço errado). Preço só para membros Prime fica de fora: não é o
+// preço de todo mundo. Se falhar, a cópia das ofertas já foi salva e segue valendo.
+const RECONFERIR_SEGUNDOS=6*3600;
+export async function conferirAmazon(env,deals,now){
+  const porId=new Map(deals.filter(d=>!d.prime).map(d=>[`amazon_${d.asin}`,{price:d.price,original_price:d.original_price}]));
+  try{return await conferirPublicadas(env,porId,now,RECONFERIR_SEGUNDOS);}
+  catch(erro){console.error(JSON.stringify({event:'amazon_conferencia',result:'failed',reason:String(erro?.message||erro).slice(0,80)}));return null;}
+}
+
 // Só a extensão grava, com o mesmo token da cópia da lista.
 export async function onRequestPost({request,env}){
   if(!await extensaoAutorizada(request,env)) return json({error:'unauthorized'},401);
@@ -106,7 +118,8 @@ export async function onRequestPost({request,env}){
   await env.DB.prepare('INSERT INTO amazon_deals(id,deals,captured_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET deals=excluded.deals,captured_at=excluded.captured_at')
     .bind(JSON.stringify(juntas),now).run();
   await registrarLeitura(env,body?.leitura,deals.length,now);
-  return json({ok:true,deals:deals.length,captured_at:now},201);
+  const refreshed=await conferirAmazon(env,deals,now);
+  return json({ok:true,deals:deals.length,refreshed,captured_at:now},201);
 }
 
 // O bot lê com o mesmo token que já usa para publicar no site.

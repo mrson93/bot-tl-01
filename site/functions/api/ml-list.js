@@ -1,5 +1,5 @@
 import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
-import {statementsDoPreco} from '../_daily_prices.js';
+import {conferirPublicadas} from '../_daily_prices.js';
 
 // A extensão "Tá Barato · Mercado Livre" lê os mais vendidos no navegador do
 // dono do canal (o Mercado Livre recusa preço de catálogo à API e pede
@@ -45,41 +45,17 @@ export function cleanItem(raw){
   return item;
 }
 
-// A cópia também confere o preço das ofertas do Mercado Livre já publicadas
-// (a API não deixa mais o site reler o catálogo): mesmo preço, preço "de",
-// rótulo do Pix, histórico do dia e "preço conferido" agora.
-const LOTE_IDS=90;
-// Mesmo preço, conferido há menos de 3 h: não regrava. A extensão passou a ler
-// cada produto de 75 em 75 min, e o banco tem limite de gravações por dia.
+// A cópia também confere o preço das ofertas do Mercado Livre já publicadas (a
+// API não deixa mais o site reler o catálogo). A extensão lê cada produto de 75
+// em 75 min: preço igual só é regravado depois de quase 3 h.
 const RECONFERIR_SEGUNDOS=170*60;
 export async function refreshPublished(env,items,now){
   const porId=new Map();
   for(const item of items){
-    for(const id of [item.product_id,item.id]) if(id&&!porId.has(`mercadolivre_${id}`)) porId.set(`mercadolivre_${id}`,item);
+    const leitura={price:item.price,original_price:item.original_price,rotulo:item.pix?'Preço no Pix':null};
+    for(const id of [item.product_id,item.id]) if(id&&!porId.has(`mercadolivre_${id}`)) porId.set(`mercadolivre_${id}`,leitura);
   }
-  const ids=[...porId.keys()];
-  const existentes=[];
-  for(let i=0;i<ids.length;i+=LOTE_IDS){
-    const lote=ids.slice(i,i+LOTE_IDS);
-    const {results=[]}=await env.DB.prepare(`SELECT id,price,original_price,last_checked_at,availability FROM offers WHERE id IN (${lote.map(()=>'?').join(',')})`).bind(...lote).all();
-    existentes.push(...results.filter(row=>{
-      const item=porId.get(row.id);
-      const original=item.original_price&&item.original_price>item.price?item.original_price:null;
-      return row.price!==item.price||(row.original_price??null)!==original||row.availability!=='active'||now-(Number(row.last_checked_at)||0)>=RECONFERIR_SEGUNDOS;
-    }).map(row=>row.id));
-  }
-  const statements=[];
-  for(const id of existentes){
-    const item=porId.get(id);
-    const original=item.original_price&&item.original_price>item.price?item.original_price:null;
-    const discount=original?Math.round((1-item.price/original)*1000)/10:0;
-    statements.push(...statementsDoPreco(env,id,{preco:item.price,nota:null,vendas:null},now),
-      env.DB.prepare(`UPDATE offers SET original_price=?1,discount=?2,payment_label=?3 WHERE id=?4
-        AND (original_price IS NOT ?1 OR discount IS NOT ?2 OR payment_label IS NOT ?3)`)
-        .bind(original,discount,item.pix?'Preço no Pix':null,id));
-  }
-  if(statements.length) await env.DB.batch(statements);
-  return existentes.length;
+  return conferirPublicadas(env,porId,now,RECONFERIR_SEGUNDOS);
 }
 
 export const JANELA_SEGUNDOS=3*3600;

@@ -43,6 +43,34 @@ export function statementsDoPreco(env,id,leitura,now) {
   ];
 }
 
+// Leituras que a extensão já faz (mais vendidos do Mercado Livre, Ofertas do Dia
+// da Amazon) também conferem as ofertas publicadas: preço, preço "de", rótulo,
+// histórico do dia e "preço conferido" agora. `porId`: id da oferta no site →
+// {price,original_price,rotulo}. Preço igual, conferido há menos de `reconferir`
+// segundos, não é regravado: o banco tem limite de gravações por dia.
+const LOTE_IDS=90;
+export async function conferirPublicadas(env,porId,now,reconferir) {
+  const ids=[...porId.keys()],original=l=>l.original_price&&l.original_price>l.price?l.original_price:null;
+  const mudar=[];
+  for(let i=0;i<ids.length;i+=LOTE_IDS){
+    const lote=ids.slice(i,i+LOTE_IDS);
+    const {results=[]}=await env.DB.prepare(`SELECT id,price,original_price,last_checked_at,availability FROM offers WHERE id IN (${lote.map(()=>'?').join(',')})`).bind(...lote).all();
+    mudar.push(...results.filter(row=>{
+      const l=porId.get(row.id);
+      return row.price!==l.price||(row.original_price??null)!==original(l)||row.availability!=='active'||now-(Number(row.last_checked_at)||0)>=reconferir;
+    }).map(row=>row.id));
+  }
+  const statements=mudar.flatMap(id=>{
+    const l=porId.get(id),de=original(l);
+    return [...statementsDoPreco(env,id,{preco:l.price,nota:null,vendas:null},now),
+      env.DB.prepare(`UPDATE offers SET original_price=?1,discount=?2,payment_label=?3 WHERE id=?4
+        AND (original_price IS NOT ?1 OR discount IS NOT ?2 OR payment_label IS NOT ?3)`)
+        .bind(de,de?Math.round((1-l.price/de)*1000)/10:0,l.rotulo||null,id)];
+  });
+  if(statements.length) await env.DB.batch(statements);
+  return mudar.length;
+}
+
 export async function atualizarShopeeDoDia(env,now=Math.floor(Date.now()/1000),limite=12,fetcher=fetch) {
   if(!shopeeConfigurada(env)) return {lidos:0,encontrados:0,erro:'shopee_sem_chave'};
   const fila=await candidatosDoDia(env,'Shopee',limite,now);

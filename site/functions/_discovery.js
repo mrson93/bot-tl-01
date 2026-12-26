@@ -22,11 +22,16 @@ const PAGES={
     empty:'As plataformas ainda não informaram vendas para os produtos disponíveis.'},
 };
 
+// Queda "recente" só contra uma leitura de até 7 dias antes da mudança: oferta que
+// ficou meses sem leitura mudou de preço em algum dia que não vimos.
+const ANTERIOR_ATE_S=7*86400;
+
 function baseQuery() {
   return `SELECT ${OFFER_COLUMNS},COALESCE(s.dias,0) observations,s.minimo min_price,s.media avg_price,
     COALESCE(c.clicks_7d,0) clicks_7d,
     (SELECT previous.price FROM offer_prices previous WHERE previous.offer_id=o.id
       AND previous.observed_at<COALESCE(o.price_changed_at,0)
+      AND previous.observed_at>=COALESCE(o.price_changed_at,0)-${ANTERIOR_ATE_S}
       ORDER BY previous.observed_at DESC LIMIT 1) previous_price
     FROM offers o
     ${JOIN_STATS}
