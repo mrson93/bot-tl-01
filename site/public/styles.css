@@ -200,7 +200,8 @@ footer small{grid-column:1 / -1;grid-row:3;color:var(--muted);font-size:13px;bor
 .history-trend.up strong{color:#b54019}
 .history-trend.flat strong{color:var(--muted)}
 .history-start{background:var(--soft);border-left:4px solid var(--orange);padding:15px 17px;font-size:14px;line-height:1.45;margin:0}
-.price-chart-scroll{overflow-x:auto;overscroll-behavior-inline:contain;padding:4px 1px 8px;scrollbar-width:thin}
+/* direction:rtl só no contêiner: a rolagem já abre no fim, nos últimos dias. */
+.price-chart-scroll{direction:rtl;overflow-x:auto;overscroll-behavior-inline:contain;padding:4px 1px 8px;scrollbar-width:thin}
 .price-chart-scroll:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
 .history-note{color:var(--muted);font-size:12px;margin:14px 0 0}
 .info-page{max-width:820px;padding-top:75px;padding-bottom:100px}
@@ -341,7 +342,7 @@ footer small{grid-column:1 / -1;grid-row:3;color:var(--muted);font-size:13px;bor
 #admin-message{font-weight:750;color:var(--green)}
 .skeleton{height:380px;background:linear-gradient(90deg,#ece8de 25%,#f7f4ed 50%,#ece8de 75%);background-size:200% 100%;animation:pulse 1.4s infinite}
 @keyframes pulse{to{background-position:-200% 0}}
-.price-line-chart{display:block;min-width:100%;height:210px;overflow:visible}
+.price-line-chart{direction:ltr;display:block;min-width:100%;height:210px;overflow:visible}
 .line-axis{stroke:var(--line);stroke-width:1}
 .line-area{fill:#ff5a1f14}
 .line-path{fill:none;stroke:var(--orange);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}

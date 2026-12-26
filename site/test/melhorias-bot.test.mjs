@@ -316,6 +316,13 @@ test('ficha de preço: resumo junto do preço, régua e abas só com histórico 
   assert.equal((longo.match(/data-periodo="\w+" tabindex="0" hidden/g)||[]).length,2);
 });
 
+test('gráfico de preço abre nos últimos dias, com o desenho na ordem normal',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const css=await readFile(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(css,/\.price-chart-scroll\{direction:rtl;overflow-x:auto/);
+  assert.match(css,/\.price-line-chart\{direction:ltr;/);
+});
+
 test('Preços: uma página com abas Caiu hoje, Menor preço e Guias',async()=>{
   const {paginaPrecos}=await import('../functions/precos.js');
   const linha=(id,extra={})=>({id,title:`Produto ${id}`,price:50,discount:20,source:'Shopee',image_url:'https://x/i.jpg',published_at:1,availability:'active',...extra});
