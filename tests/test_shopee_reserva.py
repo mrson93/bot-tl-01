@@ -39,6 +39,25 @@ class ReservaShopeeTest(unittest.TestCase):
         self.assertEqual("reserva", resultado[0]["origem"])
         self.assertEqual(40, resultado[0]["_reserva_queda"])
 
+    def test_cada_rodada_confere_os_proximos_da_reserva(self):
+        itens = [{"oferta_id": f"shopee_1_{n}", "preco": 50} for n in range(5)]
+        pedidos = []
+        with patch.object(site_publisher, "esta_configurado", return_value=True), \
+             patch.object(site_publisher, "ler_reserva_shopee", return_value=itens) as ler, \
+             patch.object(shopee, "consultar_produtos",
+                          side_effect=lambda ids: pedidos.append(ids[0][-1]) or {}):
+            for _ in range(3):
+                shopee.buscar_reserva(limite_consultas=2)
+            self.assertEqual("012340", "".join(pedidos))
+            ler.assert_called_with(50)
+            ler.return_value = []
+            self.assertEqual([], shopee.buscar_reserva())
+            # A lista encolheu ou o estado veio estranho: começa de novo, sem erro.
+            store._definir_estado(shopee.RESERVA_POSICAO, "abc")
+            ler.return_value = itens[:1]
+            shopee.buscar_reserva()
+        self.assertEqual("0123400", "".join(pedidos))
+
     def test_rodada_usa_a_reserva_quando_a_busca_falha_ou_esta_em_espera(self):
         class Fonte:
             NOME = "Shopee"

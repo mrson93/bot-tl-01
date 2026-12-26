@@ -1747,7 +1747,9 @@ def motivo_rejeicao_filtro(oferta: dict):
         return "replica"
     if not oferta.get("curadoriaManual") and desempenho.parece_modelo_antigo(oferta):
         return "modelo_antigo"
-    if desconto < config.MIN_DISCOUNT and not oferta.get("curadoriaManual"):
+    minimo_desconto = (min(config.MIN_DISCOUNT, config.SHOPEE_MIN_DISCOUNT)
+                       if oferta.get("fonte") == "Shopee" else config.MIN_DISCOUNT)
+    if desconto < minimo_desconto and not oferta.get("curadoriaManual"):
         return "desconto"
     if (desconto < config.DESCONTO_PREFERIDO and not oferta.get("cupom")
             and not oferta.get("curadoriaManual")):
@@ -1758,7 +1760,9 @@ def motivo_rejeicao_filtro(oferta: dict):
                          # Livre é prova social equivalente.
                          or bool(oferta.get("_ml_mais_vendido"))
                          or texto_natural.compras_no_mes(oferta) >= config.COMPRAS_MES_POPULAR)
-        ganho_forte = (config.MIN_GANHO > 0
+        # Desconto abaixo do mínimo geral (só a Shopee chega aqui) não entra
+        # pela comissão: precisa ser campeão de vendas.
+        ganho_forte = (config.MIN_GANHO > 0 and desconto >= config.MIN_DISCOUNT
                        and ganho_por_venda(oferta) >= config.MIN_GANHO * 2)
         if not (vendas_fortes or ganho_forte):
             return "desconto_preferido"
@@ -2125,7 +2129,8 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
     print(f"   {len(ofertas)} ofertas recebidas. Aplicando filtros...")
     if not so_reserva:
         MOTIVO_SEM_OFERTAS[fonte.NOME] = (
-            f"{len(ofertas)} lida(s), nenhuma inédita e dentro dos filtros" if ofertas
+            f"a busca funcionou ({len(ofertas)} produtos lidos), mas nenhum passou nos "
+            "filtros ou já tinha sido postado" if ofertas
             else "a leitura não trouxe nenhuma oferta (extensão ou lista sem produtos)")
     for oferta in ofertas:
         oferta["fonte"] = oferta.get("fonte") or fonte.NOME

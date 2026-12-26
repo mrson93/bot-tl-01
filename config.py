@@ -360,7 +360,11 @@ MIN_RATING = _float("MIN_RATING", 4.5)
 MIN_SALES = _int("MIN_SALES", 50)
 # Shopee: o feed da API traz poucos itens com 50+ vendas e a rodada ficava sem
 # oferta; a nota mínima continua valendo.
-SHOPEE_MIN_SALES = _int("SHOPEE_MIN_SALES", 100)
+# 26/12/2026: com 100 vendas passavam 3 ofertas em 9 buscas; com 20, 34 em 8.
+SHOPEE_MIN_SALES = _int("SHOPEE_MIN_SALES", 20)
+# Abaixo de MIN_DISCOUNT, a Shopee só entra com vendas fortes
+# (VENDAS_EXCECAO_DESCONTO e nota 4,8).
+SHOPEE_MIN_DISCOUNT = _float("SHOPEE_MIN_DISCOUNT", 10)
 SHOPEE_MIN_RATING = _float("SHOPEE_MIN_RATING", 4.7)
 MIN_PRICE = _float("MIN_PRICE", 10)
 # quanto a venda precisa render de comissao (preco x taxa) para valer o post

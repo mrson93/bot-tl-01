@@ -187,17 +187,29 @@ def consultar_produtos(oferta_ids) -> dict:
 
 # Reserva: quando a busca geral da API falha, produtos que já estão no site
 # com queda real de preço. A consulta exata confere o preço antes de postar.
+# A cada rodada confere os próximos da lista: sempre os mesmos 8 primeiros
+# travava a reserva em produtos já postados ou com poucas vendas.
 RESERVA_CONSULTAS = 8
+RESERVA_TAMANHO = 50
+RESERVA_POSICAO = "reserva_shopee_posicao"
 RESERVA_TOLERANCIA = 1.03
 
 
 def buscar_reserva(limite_consultas=RESERVA_CONSULTAS) -> list:
     import site_publisher
+    import store
     if not site_publisher.esta_configurado():
         return []
-    itens = site_publisher.ler_reserva_shopee()
+    itens = site_publisher.ler_reserva_shopee(RESERVA_TAMANHO)
+    if not itens:
+        return []
+    try:
+        inicio = int(store._estado(RESERVA_POSICAO) or 0) % len(itens)
+    except ValueError:
+        inicio = 0
+    store._definir_estado(RESERVA_POSICAO, str((inicio + limite_consultas) % len(itens)))
     resultado = []
-    for item in itens[:limite_consultas]:
+    for item in (itens[inicio:] + itens[:inicio])[:limite_consultas]:
         oferta_id = str(item.get("oferta_id") or "")
         try:
             preco_site = float(item.get("preco") or 0)

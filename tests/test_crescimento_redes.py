@@ -108,6 +108,27 @@ class ShopeeVendasTest(unittest.TestCase):
             self.assertEqual("vendas", main.motivo_rejeicao_filtro(dict(base, fonte="Shopee", sales=10)))
 
 
+    def test_shopee_com_desconto_baixo_so_entra_se_vende_muito(self):
+        def motivo(desconto, vendas, nota=4.8, fonte="Shopee", preco=300):
+            return main.motivo_rejeicao_filtro({
+                "fonte": fonte, "productName": "Organizador", "price": preco,
+                "priceDiscountRate": desconto, "sales": vendas, "ratingStar": nota, "comissao": 0.2})
+        with patch.multiple(config, MIN_DISCOUNT=15, SHOPEE_MIN_DISCOUNT=10, DESCONTO_PREFERIDO=30,
+                            VENDAS_EXCECAO_DESCONTO=1000, SHOPEE_MIN_SALES=20, SHOPEE_MIN_RATING=4.7,
+                            MIN_RATING=4, MIN_PRICE=20, MIN_GANHO=2):
+            self.assertIsNone(motivo(12, 1000))
+            self.assertEqual("desconto_preferido", motivo(12, 999))        # comissão alta não basta
+            self.assertEqual("desconto_preferido", motivo(12, 5000, 4.7))
+            self.assertEqual("desconto", motivo(9, 5000))
+            self.assertIsNone(motivo(16, 50))                              # como antes: comissão alta
+            self.assertEqual("desconto", motivo(12, 5000, fonte="AliExpress"))
+
+    def test_minimo_de_vendas_da_shopee_sem_variavel(self):
+        fluxo = (Path(main.__file__).parent / ".github/workflows/bot.yml").read_text(encoding="utf-8")
+        self.assertIn("vars.SHOPEE_MIN_SALES || '20'", fluxo)
+        self.assertIn("vars.SHOPEE_MIN_DISCOUNT || '10'", fluxo)
+
+
 class VotosCupomTest(unittest.TestCase):
     def test_botoes_de_voto_no_cupom(self):
         self.assertEqual([{"text": "👍 Funcionou", "callback_data": "cv:1:mercadolivre_cupom_7"},
