@@ -1,5 +1,6 @@
 import {html,money} from './_site.js';
 import {termometro} from './_price_alerts.js';
+import {condicaoTitulo,termosDeBusca} from './_busca_texto.js';
 
 // Busca pelo nome no bot público de alertas: catálogo do site (ofertas que o
 // canal já postou: Mercado Livre, Shopee e AliExpress) + Shopee ao vivo pela API de
@@ -109,9 +110,7 @@ export async function lerShopee(env,idProduto,fetcher=fetch) {
   }catch{ return null; }
 }
 
-function termosLike(termo) {
-  return termo.split(' ').filter(Boolean).slice(0,6).map(t=>`%${t.replace(/[\\%_]/g,'\\$&')}%`);
-}
+const termosLike=termo=>termosDeBusca(termo,6);
 
 async function buscarCatalogo(env,termo) {
   const termos=termosLike(termo);
@@ -119,7 +118,7 @@ async function buscarCatalogo(env,termo) {
   const {results=[]}=await env.DB.prepare(
     `SELECT id,title,price,rating,sales,image_url FROM offers
      WHERE availability!='unavailable' AND price>0 AND (id LIKE 'mercadolivre\\_%' ESCAPE '\\' OR id LIKE 'shopee\\_%' ESCAPE '\\' OR id LIKE 'aliexpress\\_%' ESCAPE '\\')
-       AND ${termos.map(()=>"title LIKE ? ESCAPE '\\' COLLATE NOCASE").join(' AND ')}
+       AND ${termos.map(()=>condicaoTitulo('title')).join(' AND ')}
      ORDER BY COALESCE(sales,0) DESC,COALESCE(cataloged_at,published_at) DESC LIMIT 10`,
   ).bind(...termos).all();
   return results.map(r=>{
@@ -177,7 +176,7 @@ export async function amazonNoCatalogo(env,termo) {
   try{
     const r=await env.DB.prepare(
       `SELECT id,title,price FROM offers WHERE availability!='unavailable' AND price>0 AND id LIKE 'amazon\\_%' ESCAPE '\\'
-         AND ${termos.map(()=>"title LIKE ? ESCAPE '\\' COLLATE NOCASE").join(' AND ')} ORDER BY price ASC LIMIT 1`,
+         AND ${termos.map(()=>condicaoTitulo('title')).join(' AND ')} ORDER BY price ASC LIMIT 1`,
     ).bind(...termos).first();
     return r?{nome:String(r.title||'').slice(0,90),preco:Number(r.price),link:`https://canaltabarato.com.br/go/${encodeURIComponent(r.id)}`}:null;
   }catch{ return null; }

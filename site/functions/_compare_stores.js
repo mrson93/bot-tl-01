@@ -1,6 +1,7 @@
 import {SITE,html,money} from './_site.js';
 import {buscarShopee} from './_product_search.js';
 import {cachedJson} from './_cache_json.js';
+import {condicaoTitulo} from './_busca_texto.js';
 
 // Comparar lojas: procura o mesmo produto pelo nome nas outras lojas (catálogo
 // do site e Shopee ao vivo) e mostra a opção mais barata como SUGESTÃO, porque
@@ -51,7 +52,7 @@ async function candidatosDoCatalogo(env,produto,palavras) {
   const categoria=produto.categoria&&produto.categoria!=='outros'?produto.categoria:null;
   const {results=[]}=await env.DB.prepare(
     `SELECT id,title,price,source FROM offers WHERE ${categoria?'category=? AND ':''}availability!='unavailable' AND price>0 AND id<>?
-       AND ${termos.map(()=>"title LIKE ? ESCAPE '\\' COLLATE NOCASE").join(' AND ')}
+       AND ${termos.map(()=>condicaoTitulo('title')).join(' AND ')}
      ORDER BY price ASC LIMIT 20`,
   ).bind(...(categoria?[categoria]:[]),`${produto.loja}_${produto.id_produto}`,...termos).all();
   return results.map(r=>({loja:FONTE[r.source],nome:String(r.title||''),preco:Number(r.price),
@@ -114,9 +115,10 @@ export const nomeDaLoja=loja=>LOJA[loja]||loja;
 // diferente o cache não segurava: 2.350 buscas num dia estouraram a cota de
 // leituras do D1 (23/12/2026). Agora todas as páginas dividem a mesma leitura.
 async function ofertasDaCategoria(env,categoria) {
-  return cachedJson(`catalogo-categoria:${categoria||'todas'}`,6*3600,async()=>{
+  return cachedJson(`catalogo-categoria-2:${categoria||'todas'}`,6*3600,async()=>{
     const consulta=env.DB.prepare(`SELECT id,title,price,source FROM offers WHERE ${categoria?'category=? AND ':''}availability!='unavailable' AND price>0`);
-    return (await (categoria?consulta.bind(categoria):consulta).all()).results||[];
+    // O nome já normalizado vai junto: "Lancôme" tem que casar com "lancome".
+    return ((await (categoria?consulta.bind(categoria):consulta).all()).results||[]).map(r=>({...r,busca:normalizar(r.title)}));
   });
 }
 
@@ -135,8 +137,7 @@ export async function outrasLojasNoCatalogo(env,offer) {
   const candidatos=ofertas.filter(r=>{
     if(!FONTE[r.source]||FONTE[r.source]===loja) return false;
     if(!(r.price>=preco*0.5&&r.price<=preco*1.5)) return false;
-    const titulo=String(r.title||'').toLowerCase();
-    return modelo.every(p=>titulo.includes(p))&&termos.some(t=>titulo.includes(t));
+    return modelo.every(p=>r.busca.includes(p))&&termos.some(t=>r.busca.includes(t));
   }).map(r=>({loja:FONTE[r.source],nome:String(r.title),preco:Number(r.price),link:`${SITE}/go/${encodeURIComponent(r.id)}`}));
   const porLoja=new Map();
   for(const c of candidatos){

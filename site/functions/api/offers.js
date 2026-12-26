@@ -1,12 +1,13 @@
 import {json} from '../_lib.js';
 import {cachedJson} from '../_cache_json.js';
 import {COLUNAS_STATS,JOIN_STATS,statsProntos} from '../_offer_stats.js';
+import {condicaoTitulo,termosDeBusca} from '../_busca_texto.js';
 
 // Filtros e lojas mudam pouco e percorriam a tabela toda a cada visita.
 export const FACETAS_CACHE_S=1800;
 export const TOTAL_CACHE_S=600;
 const SORTS={recent:'o.published_at DESC',discount:'o.discount DESC,COALESCE(o.last_checked_at,o.published_at) DESC','price-asc':'o.price ASC,COALESCE(o.last_checked_at,o.published_at) DESC','price-desc':'o.price DESC,COALESCE(o.last_checked_at,o.published_at) DESC',rating:'o.rating DESC,COALESCE(o.last_checked_at,o.published_at) DESC',sales:'o.sales DESC,COALESCE(o.last_checked_at,o.published_at) DESC',trending:'(COALESCE(c.quantity,0)*20+o.discount*.7+COALESCE(o.rating,0)*5+MIN(COALESCE(o.sales,0),100000)/5000.0) DESC,COALESCE(o.last_checked_at,o.published_at) DESC'};
-export function titleSearchTerms(value){return String(value||'').trim().slice(0,80).split(/\s+/).filter(Boolean).slice(0,8).map(term=>`%${term.replace(/[\\%_]/g,'\\$&')}%`);}
+export const titleSearchTerms=value=>termosDeBusca(value);
 // Selo de preço do cartão: compara com os últimos 30 dias da própria oferta
 // (uma linha por dia em offer_prices). Sem 7 dias de histórico não há selo.
 export const DIAS_SELO=7;
@@ -39,7 +40,7 @@ export async function onRequestGet({request,env}) {
   }
   if(requestedHours){conditions.push('COALESCE(o.cataloged_at,o.published_at)>=?');values.push(Math.floor(Date.now()/1000)-requestedHours*3600);}
   const add=(sql,value)=>{if(value!==null&&value!==''){conditions.push(sql);values.push(value);}};
-  for(const term of titleSearchTerms(p.get('q')))add("o.title LIKE ? ESCAPE '\\' COLLATE NOCASE",term);
+  for(const term of titleSearchTerms(p.get('q')))add(condicaoTitulo('o.title'),term);
   add('o.source=?',String(p.get('source')||'').slice(0,30));add('o.category=?',String(p.get('category')||'').slice(0,40));add('o.shop=?',String(p.get('shop')||'').slice(0,100));
   add('o.price>=?',p.has('min_price')&&Number.isFinite(Number(p.get('min_price')))?Math.max(0,Number(p.get('min_price'))):null);add('o.price<=?',p.has('max_price')&&Number.isFinite(Number(p.get('max_price')))?Math.max(0,Number(p.get('max_price'))):null);add('o.rating>=?',p.has('min_rating')&&Number.isFinite(Number(p.get('min_rating')))?Math.max(0,Number(p.get('min_rating'))):null);
   if(p.get('coupon')==='1')conditions.push("o.coupon_code IS NOT NULL AND TRIM(o.coupon_code)!='' AND (o.coupon_expires_at IS NULL OR o.coupon_expires_at>strftime('%s','now'))");
