@@ -15,16 +15,17 @@ from io import BytesIO
 from pathlib import Path
 import re
 
-from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFont, ImageOps
 
 import telegram_poster as fmt
+import texto_natural
 
 ASSETS = Path(__file__).with_name("assets")
 FONTES = {
     "regular": "Barlow-Regular.ttf",
     "semi": "Barlow-SemiBold.ttf",
     "forte": "Barlow-ExtraBold.ttf",
-    # Cartão do feed (X e Facebook): Inter, latim, licença em OFL-Inter.txt.
+    # Feed (X e Facebook) e Stories: Inter, latim, licença em OFL-Inter.txt.
     "inter": "Inter-Medium.ttf",
     "inter_semi": "Inter-SemiBold.ttf",
     "inter_forte": "Inter-Bold.ttf",
@@ -103,6 +104,48 @@ def escrever_junto(draw, x, base, texto, fonte_, cor=TINTA, aperto=0.0):
         draw.text((x + inicio + aperto * fonte_.size * i, base), letra,
                   font=fonte_, fill=cor, anchor="ls")
     return x + largura_junta(texto, fonte_, aperto)
+
+
+def quebrar_junto(texto, fonte_, largura, aperto):
+    """Como quebrar(), para texto com o espaço entre letras alterado."""
+    linhas, atual = [], ""
+    for palavra in texto.split():
+        teste = f"{atual} {palavra}".strip()
+        if largura_junta(teste, fonte_, aperto) <= largura:
+            atual = teste
+            continue
+        if atual:
+            linhas.append(atual)
+        atual = ""
+        for letra in palavra:  # código sem espaço maior que a linha
+            if atual and largura_junta(atual + letra, fonte_, aperto) > largura:
+                linhas.append(atual)
+                atual = ""
+            atual += letra
+    return linhas + ([atual] if atual else [])
+
+
+def ajustar_junto(texto, largura, tamanhos, peso, aperto):
+    """Título completo na maior fonte com até 2 linhas, sem palavra solta no fim."""
+    for tamanho in tamanhos:
+        fonte_ = fonte(tamanho, peso)
+        linhas = quebrar_junto(texto, fonte_, largura, aperto)
+        if len(linhas) <= 2:
+            break
+    # Linhas de tamanho parecido: estreita a caixa enquanto não criar outra.
+    total, minima = len(linhas), largura // 2
+    while total > 1 and largura > minima:
+        tentativa = quebrar_junto(texto, fonte_, largura - 20, aperto)
+        if len(tentativa) > total:
+            break
+        linhas, largura = tentativa, largura - 20
+    return linhas, fonte_
+
+
+def centro_junto(draw, base, texto, fonte_, cor=TINTA, aperto=0.0, centro=LARGURA // 2):
+    """escrever_junto() com o texto centrado em `centro`."""
+    return escrever_junto(draw, centro - largura_junta(texto, fonte_, aperto) / 2, base,
+                          texto, fonte_, cor, aperto)
 
 
 def entrelinha(fonte_):
@@ -211,6 +254,12 @@ def titulo_legivel(texto):
     return frase[:1].upper() + frase[1:]
 
 
+def nome_produto(oferta):
+    """Nome curto e legível, só com o que a Inter desenha (feed e Stories)."""
+    nome = titulo_legivel(texto_natural.nome_curto(oferta.get("productName") or "Oferta"))
+    return so_glifos(nome, "inter_semi") or "Oferta"
+
+
 def preco_texto(valor):
     try:
         return f"R$ {float(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -295,6 +344,88 @@ def pilula(draw, centro, texto, fonte_, fundo=TINTA, cor=BRANCO, folga=28, altur
     draw.rounded_rectangle(caixa, radius=altura / 2, fill=fundo)
     draw.text((cx, cy), texto, font=fonte_, fill=cor, anchor="mm")
     return caixa
+
+
+def _nivel_do_fundo(foto):
+    """Claridade da borda de uma foto de fundo branco; None se tem cenário."""
+    w, h = foto.size
+    if min(w, h) < 8:
+        return None
+    pontos = [min(foto.getpixel((x, y))) for x in (2, w // 2, w - 3)
+              for y in (2, h // 2, h - 3) if (x, y) != (w // 2, h // 2)]
+    claros = [p for p in pontos if p > 240]
+    # Um ponto escuro é o próprio produto encostando na borda.
+    return min(claros) if len(claros) >= 7 else None
+
+
+def _recortar_fundo(foto, nivel):
+    """Clareia o fundo até o branco puro e tira a sobra em volta do produto."""
+    foto = foto.point([min(255, round(v * 255 / nivel)) for v in range(256)] * 3)
+    diferenca = ImageChops.difference(foto, Image.new("RGB", foto.size, BRANCO))
+    caixa = diferenca.convert("L").point(lambda v: 255 if v > 14 else 0).getbbox()
+    if not caixa or (caixa[2] - caixa[0]) * (caixa[3] - caixa[1]) < foto.width * foto.height * 0.02:
+        return foto
+    return foto.crop(caixa)
+
+
+def _caber(foto, largura, altura):
+    """Maior tamanho na caixa, sem ampliar além do dobro (foto borrada)."""
+    return ImageOps.contain(foto, (min(largura, foto.width * 2), min(altura, foto.height * 2)),
+                            Image.Resampling.LANCZOS)
+
+
+def colar_arredondado(canvas, imagem, x, y, raio):
+    mascara = Image.new("L", (imagem.width * 2, imagem.height * 2), 0)
+    ImageDraw.Draw(mascara).rounded_rectangle(
+        (0, 0, mascara.width - 1, mascara.height - 1), raio * 2, fill=255)
+    canvas.paste(imagem, (x, y), mascara.resize(imagem.size, Image.Resampling.LANCZOS))
+
+
+def foto_solta(canvas, caixa, foto):
+    """Foto direto no fundo branco da tela, sem cartão em volta.
+
+    Fundo branco some na tela e o produto fica maior; foto com cenário entra
+    inteira, só com os cantos arredondados.
+    """
+    x0, y0, x1, y1 = (round(v) for v in caixa)
+    if foto is None:
+        centro_junto(ImageDraw.Draw(canvas), (y0 + y1) // 2, "Foto na loja",
+                     fonte(56, "inter_semi"), CINZA_TEXTO, -0.02)
+        return
+    nivel = _nivel_do_fundo(foto)
+    imagem = _caber(_recortar_fundo(foto, nivel) if nivel else foto, x1 - x0, y1 - y0)
+    x, y = x0 + (x1 - x0 - imagem.width) // 2, y0 + (y1 - y0 - imagem.height) // 2
+    if nivel:
+        canvas.paste(imagem, (x, y))
+    else:
+        colar_arredondado(canvas, imagem, x, y, 60)
+
+
+def miniatura(canvas, caixa, foto, numero):
+    """Quadro da capa: produto sobre cinza-claro ou a foto cobrindo o quadro."""
+    x0, y0, x1, y1 = (round(v) for v in caixa)
+    largura, altura = x1 - x0, y1 - y0
+    nivel = _nivel_do_fundo(foto)
+    if nivel:
+        quadro = Image.new("RGB", (largura, altura), CINZA_FUNDO)
+        produto = _caber(_recortar_fundo(foto, nivel), largura - 72, altura - 150)
+        # Multiplicar troca o branco da foto pelo cinza do quadro.
+        produto = ImageChops.multiply(produto, Image.new("RGB", produto.size, CINZA_FUNDO))
+        quadro.paste(produto, ((largura - produto.width) // 2,
+                               100 + (altura - 136 - produto.height) // 2))
+    else:
+        quadro = ImageOps.fit(foto, (largura, altura), Image.Resampling.LANCZOS)
+    colar_arredondado(canvas, quadro, x0, y0, 48)
+    bola_numero(canvas, x0 + 60, y0 + 60, 36, numero)
+
+
+def bola_numero(canvas, cx, cy, raio, numero):
+    """Número do Top 5 num círculo amarelo de borda lisa."""
+    cx, cy = round(cx), round(cy)
+    disco = Image.new("RGB", (raio * 2, raio * 2), AMARELO)
+    colar_arredondado(canvas, disco, cx - raio, cy - raio, raio)
+    ImageDraw.Draw(canvas).text((cx, cy), str(numero), fill=TINTA, anchor="mm",
+                                font=fonte(round(raio * 1.24), "inter_forte"))
 
 
 def cartao_foto(canvas, caixa, foto, numero=None, loja=None):

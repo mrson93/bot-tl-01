@@ -6,8 +6,6 @@ perfil) e de /stories (botão da resposta automática ao QUERO).
 """
 import time
 
-from PIL import Image, ImageDraw, ImageOps
-
 import carrossel
 import carrossel_card
 import config
@@ -40,74 +38,57 @@ def ordenar(candidatas, cliques):
         cliques.get(o["oferta_id"], 0), carrossel._queda(o)))
 
 
-def _base():
-    canvas = Image.new("RGB", (LARGURA, ALTURA), design.AMARELO)
-    design.logo(canvas, TOPO + 10, altura=110)
-    return canvas, ImageDraw.Draw(canvas)
-
-
-def _painel(draw, topo, chamada, detalhe):
-    draw.rounded_rectangle((design.MARGEM, topo, LARGURA - design.MARGEM, FIM),
-                           radius=design.RAIO, fill=design.BRANCO)
-    y = design.texto_centro(draw, topo + 44, chamada, design.fonte(66, "forte"),
-                            cor=design.VERMELHO)
+def _chamada(texto):
     if config.INSTAGRAM_DIRECT_ATIVO:
-        y = design.texto_centro(draw, y + 16, "ou responda QUERO", design.fonte(46, "forte"))
-    design.texto_centro(draw, FIM - 54, detalhe, design.fonte(design.TEXTO_MINIMO, "semi"),
-                        cor=design.CINZA)
+        texto += " ou responda QUERO"
+    return [(texto, design.fonte(44, "inter_semi"), design.TINTA)]
 
 
 def capa(titulo_, ofertas, fotos):
-    canvas, draw = _base()
-    y = design.texto_centro(draw, 390, titulo_, design.fonte(120, "forte"))
-    gancho = carrossel_card.gancho_da_capa(ofertas) or "preço conferido agora"
-    caixa = design.pilula(draw, (LARGURA // 2, y + 65), gancho, design.fonte(46, "forte"),
-                          fundo=design.VERMELHO, folga=32, altura=72)
-    painel = FIM - 250
-    vao, topo = 24, int(caixa[3]) + 40
-    alto = (painel - 40 - topo - vao) // 2
+    canvas, draw = story_card.tela()
+    design.logo(canvas, TOPO + 30, altura=82, fundo=design.BRANCO)
+    design.centro_junto(draw, TOPO + 260, titulo_.capitalize(), design.fonte(128, "inter_forte"),
+                        aperto=-0.05)
+    quedas = [q["pct"] for q in map(design.queda, ofertas) if q]
+    gancho = f"Até {max(quedas)}% abaixo do preço anterior" if quedas else "Preço conferido agora"
+    design.centro_junto(draw, TOPO + 340, gancho, design.fonte(44, "inter"),
+                        design.CINZA_TEXTO, -0.02)
+    vao, borda, topo = 20, 40, TOPO + 410
+    alto = (FIM - 150 - topo - vao) // 2
     # Três em cima e duas embaixo, com o número que a pessoa vai procurar.
     for linha, indices in enumerate(((0, 1, 2), (3, 4))):
-        largo = (LARGURA - 2 * design.MARGEM - (len(indices) - 1) * vao) // len(indices)
-        y0 = topo + linha * (alto + vao)
+        largo = (LARGURA - 2 * borda - (len(indices) - 1) * vao) // len(indices)
+        y = topo + linha * (alto + vao)
         for coluna, i in enumerate(indices):
-            x0 = design.MARGEM + coluna * (largo + vao)
-            draw.rounded_rectangle((x0, y0, x0 + largo, y0 + alto), radius=design.RAIO,
-                                   fill=design.BRANCO)
-            foto = ImageOps.contain(fotos[i], (largo - 48, alto - 48), Image.Resampling.LANCZOS)
-            canvas.paste(foto, (x0 + (largo - foto.width) // 2, y0 + (alto - foto.height) // 2))
-            draw.ellipse((x0 + 14, y0 + 14, x0 + 98, y0 + 98), fill=design.AMARELO)
-            draw.text((x0 + 56, y0 + 56), str(i + 1), font=design.fonte(56, "forte"),
-                      fill=design.TINTA, anchor="mm")
-    _painel(draw, painel, "Links no perfil", "#ad · preços podem mudar")
+            x = borda + coluna * (largo + vao)
+            design.miniatura(canvas, (x, y, x + largo, y + alto), fotos[i], i + 1)
+    story_card.rodape(draw, _chamada("Links no perfil"), "#ad · preços podem mudar")
     return canvas
 
 
 def cartao(numero, oferta, foto):
-    canvas, draw = _base()
-    painel = FIM - 250
-    preco = painel - 40 - design.altura_preco(oferta, 124)
-    linhas, fonte = design.ajustar(draw, carrossel_card.titulo_do_slide(oferta), 960, 170,
-                                   (50, 46, 42, 38), max_linhas=3, cortar=True)
-    topo_titulo = preco - 32 - design.altura_bloco(linhas, fonte)
-    design.cartao_foto(canvas, (design.MARGEM, 380, LARGURA - design.MARGEM, topo_titulo - 36),
-                       foto, numero=numero)
-    design.texto_centro(draw, topo_titulo, linhas, fonte)
-    design.bloco_preco(draw, preco, oferta, tamanho=124)
-    _painel(draw, painel, f"Nº {numero} no link do perfil",
-            f"{oferta.get('fonte') or 'Loja'} · #ad · preço pode mudar")
+    canvas, draw = story_card.tela()
+    topo = story_card.rodape(draw, _chamada(f"Nº {numero} no link do perfil"),
+                             "#ad · preço pode mudar")
+    story_card.desenhar_oferta(canvas, oferta, foto, topo - 30, numero=numero)
     return canvas
 
 
 def fechamento():
-    canvas, draw = _base()
-    y = design.texto_centro(draw, 560, "Qual você levaria?", design.fonte(104, "forte"))
-    y = design.texto_centro(draw, y + 40, "Toque no link do perfil", design.fonte(60, "semi"))
-    y = design.texto_centro(draw, y + 12, "e procure o número", design.fonte(60, "semi"))
-    y = design.texto_centro(draw, y + 130, "Mais ofertas todo dia no Telegram:",
-                            design.fonte(46, "semi"))
-    design.texto_centro(draw, y + 16, "canal Tá Barato", design.fonte(60, "forte"))
-    _painel(draw, FIM - 250, "Links no perfil", carrossel_card.ENDERECO_ACHADOS + " · #ad")
+    canvas, draw = story_card.tela()
+    design.logo(canvas, 520, altura=110, fundo=design.BRANCO)
+    y = 850
+    for linha in ("Qual você", "levaria?"):
+        design.centro_junto(draw, y, linha, design.fonte(150, "inter_forte"), aperto=-0.05)
+        y += 150
+    y += 20
+    for linha in ("Abra o link do perfil", "e procure o número."):
+        design.centro_junto(draw, y, linha, design.fonte(60, "inter"), design.CINZA_TEXTO, -0.025)
+        y += 74
+    story_card.rodape(draw, [
+        ("Mais ofertas todo dia no Telegram", design.fonte(44, "inter_semi"), design.TINTA),
+        ("canal Tá Barato", design.fonte(44, "inter"), design.CINZA_TEXTO),
+    ], carrossel_card.ENDERECO_ACHADOS + " · #ad")
     return canvas
 
 
@@ -116,7 +97,7 @@ def gerar(titulo_, ofertas, fotos):
     telas = [capa(titulo_, ofertas, fotos)]
     telas += [cartao(i, o, f) for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
     telas.append(fechamento())
-    return [design.jpeg(t, 850_000, qualidades=(86, 76, 66)) for t in telas]
+    return [design.jpeg(t, 850_000) for t in telas]
 
 
 def cabe_no_limite(conta) -> bool:

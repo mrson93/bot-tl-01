@@ -1,36 +1,59 @@
 import unittest
 from unittest.mock import patch
 
-from PIL import Image
-
 import design
 import story_card
+import top5
+
+LINK = "https://go.canaltabarato.com.br/x"
+FOTO_MINIMA = 420
+LONGO = ("Kit completo de panelas antiaderentes com tampas de vidro "
+         "utensílios para cozinha cabo removível conjunto premium")
+
+
+def escritos(gerar):
+    """[(texto, linha de base, cor)] de cada frase da arte."""
+    with patch.object(story_card, "_baixar_imagem", return_value=None), \
+         patch.object(design, "escrever_junto", wraps=design.escrever_junto) as escrever:
+        gerar()
+    return [(c.args[3], c.args[2], c.args[5]) for c in escrever.call_args_list]
 
 
 class StoryLayoutTest(unittest.TestCase):
-    def test_nome_da_plataforma_fica_na_etiqueta_do_cartao_da_foto(self):
-        with patch.object(story_card, "_baixar_imagem", return_value=None), \
-             patch.object(story_card.ImageDraw.ImageDraw, "text") as escrever:
-            story_card.gerar({"fonte": "Mercado Livre", "productName": "Produto",
-                              "price": 50}, "https://go.canaltabarato.com.br/x")
-        etiqueta = next(call for call in escrever.call_args_list
-                        if call.args[1] == "MERCADO LIVRE")
-        self.assertEqual(design.BRANCO, etiqueta.kwargs["fill"])
-        self.assertLess(etiqueta.args[0][1], 500)
+    def test_loja_em_cinza_acima_do_nome_e_do_preco(self):
+        oferta = {"fonte": "Mercado Livre", "productName": "Produto", "price": 50}
+        frases = escritos(lambda: story_card.gerar(oferta, LINK))
+        alturas = {texto: y for texto, y, _ in frases}
+        self.assertLess(alturas["Mercado Livre"], alturas["Produto"])
+        self.assertLess(alturas["Produto"], alturas["R$ 50,00"])
+        self.assertIn(("Mercado Livre", alturas["Mercado Livre"], design.CINZA_TEXTO), frases)
 
-    def test_titulo_longo_nao_encosta_no_preco_nem_no_painel(self):
-        titulo = (
-            "Kit completo de panelas antiaderentes com tampas de vidro "
-            "utensílios para cozinha cabo removível conjunto premium"
-        )
-        draw = story_card.ImageDraw.Draw(Image.new("RGB", (1080, 1920), "white"))
-        layout = story_card._layout(draw, {"price": 1234.56, "priceDiscountRate": 45}, titulo)
-        fim_titulo = layout["titulo_topo"] + design.altura_bloco(
-            layout["linhas"], layout["titulo_fonte"])
-        self.assertGreaterEqual(layout["preco_topo"] - fim_titulo, 28)
-        self.assertGreater(layout["painel_topo"], layout["preco_topo"])
-        self.assertLessEqual(layout["painel_fim"], story_card.ZONA_FIM)
-        self.assertGreaterEqual(layout["foto"][3] - layout["foto"][1], story_card.FOTO_MINIMA)
+    def test_titulo_longo_nao_encosta_no_preco_e_sobra_espaco_para_a_foto(self):
+        for extra in ({}, {"_media_30d": 1999.0}):
+            oferta = {"productName": LONGO, "price": 1234.56, "priceDiscountRate": 45, **extra}
+            pos = story_card.layout(oferta)
+            self.assertLessEqual(len(pos["linhas"]), 2)
+            self.assertEqual(design.nome_produto(oferta), " ".join(pos["linhas"]))
+            ultima = pos["titulo"] + pos["passo"] * (len(pos["linhas"]) - 1)
+            # 112 px de letra sobem perto de 82 acima da linha de base.
+            self.assertGreaterEqual(pos["preco"] - 82 - ultima, 28)
+            self.assertGreaterEqual(story_card.ZONA_FIM - 200 - pos["foto"], FOTO_MINIMA)
+
+    def test_comparacao_diz_de_onde_vem_o_preco_anterior(self):
+        base = {"productName": "Produto", "price": 60, "fonte": "Shopee"}
+        loja = escritos(lambda: top5.cartao(1, {**base, "priceDiscountRate": 40}, None))
+        media = escritos(lambda: top5.cartao(1, {**base, "_media_30d": 100}, None))
+        self.assertIn("R$ 100,00", [t for t, _, _ in loja])
+        self.assertNotIn("média de 30 dias: ", [t for t, _, _ in loja])
+        self.assertIn("média de 30 dias: ", [t for t, _, _ in media])
+
+    def test_aviso_de_publicidade_em_todas_as_telas(self):
+        oferta = {"productName": "Produto", "price": 60, "fonte": "Shopee"}
+        foto = design.Image.new("RGB", (100, 100), "white")
+        for gerar in (lambda: story_card.gerar(oferta, LINK), lambda: top5.cartao(2, oferta, None),
+                      lambda: top5.capa("TOP 5 DO DIA", [oferta] * 5, [foto] * 5),
+                      top5.fechamento):
+            self.assertIn("#ad", " ".join(t for t, _, _ in escritos(gerar)))
 
 
 if __name__ == "__main__":

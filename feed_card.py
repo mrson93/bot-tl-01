@@ -26,48 +26,8 @@ APERTO_TITULO = -0.022
 APERTO_PRECO = -0.045
 
 
-def _titulo(oferta):
-    nome = design.titulo_legivel(texto_natural.nome_curto(oferta.get("productName") or "Oferta"))
-    return design.so_glifos(nome, "inter_semi") or "Oferta"
-
-
-def _quebrar(texto, fonte, largura):
-    linhas, atual = [], ""
-    for palavra in texto.split():
-        teste = f"{atual} {palavra}".strip()
-        if design.largura_junta(teste, fonte, APERTO_TITULO) <= largura:
-            atual = teste
-            continue
-        if atual:
-            linhas.append(atual)
-        atual = ""
-        for letra in palavra:  # código sem espaço maior que a linha
-            if atual and design.largura_junta(atual + letra, fonte, APERTO_TITULO) > largura:
-                linhas.append(atual)
-                atual = ""
-            atual += letra
-    return linhas + ([atual] if atual else [])
-
-
-def _ajustar_titulo(texto, largura=UTIL):
-    """Título completo na maior fonte com até 2 linhas, sem palavra solta no fim."""
-    for tamanho in (48, 44, 40):
-        fonte = design.fonte(tamanho, "inter_semi")
-        linhas = _quebrar(texto, fonte, largura)
-        if len(linhas) <= 2:
-            break
-    # Linhas de tamanho parecido: estreita a caixa enquanto não criar outra.
-    total = len(linhas)
-    while total > 1 and largura > UTIL // 2:
-        tentativa = _quebrar(texto, fonte, largura - 20)
-        if len(tentativa) > total:
-            break
-        linhas, largura = tentativa, largura - 20
-    return linhas, fonte
-
-
 def _layout(titulo):
-    linhas, fonte = _ajustar_titulo(titulo)
+    linhas, fonte = design.ajustar_junto(titulo, UTIL, (48, 44, 40), "inter_semi", APERTO_TITULO)
     passo = round(fonte.size * 1.2)
     ultima = PRECO_BASE - 174
     primeira = ultima - passo * (len(linhas) - 1)
@@ -151,7 +111,7 @@ def gerar(oferta: dict) -> bytes:
     """Devolve um JPEG 4:5 pronto para ser anexado ao post do feed."""
     canvas = Image.new("RGB", (LARGURA, ALTURA), design.CINZA_FUNDO)
     draw = ImageDraw.Draw(canvas)
-    layout = _layout(_titulo(oferta))
+    layout = _layout(design.nome_produto(oferta))
     dados = design.queda(oferta)
 
     design.cartao_foto(canvas, layout["foto"], base._baixar_imagem(oferta.get("imageUrl")))

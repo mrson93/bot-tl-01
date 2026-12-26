@@ -2,7 +2,7 @@
 
 Uso: python scripts/folha_layouts.py [pasta_de_saida]
 
-Gera cada arte (Story, feed, carrossel e cenas do Reel) com uma foto
+Gera cada arte (Story, Top 5, feed, carrossel e cenas do Reel) com uma foto
 desenhada aqui (não baixa nada) e monta folha.jpg e pior_caso.jpg para
 olhar antes de publicar mudanças de layout.
 """
@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import carrossel_card  # noqa: E402
 import feed_card  # noqa: E402
 import story_card  # noqa: E402
+import top5  # noqa: E402
 import video_reel  # noqa: E402
 
 LINK = "https://go.canaltabarato.com.br/abc123"
@@ -57,7 +58,10 @@ def artes(oferta, com_foto=True):
     lista.append(("capa", carrossel_card.capa("Casa até R$ 50", [imagem] * 5)))
     lista.append(("slide", carrossel_card.slide_produto(1, oferta, imagem)))
     lista.append(("fechamento", carrossel_card.fechamento()))
+    lista.append(("top5_oferta", top5.cartao(1, oferta, imagem)))
     if com_foto:
+        lista.append(("top5_capa", top5.capa("TOP 5 DO DIA", [oferta] * 5, [imagem] * 5)))
+        lista.append(("top5_fechamento", top5.fechamento()))
         for nome, cena in zip(("gancho", "foto", "preco", "chamada"),
                               video_reel.cenas(oferta, LINK, imagem)):
             lista.append((f"reel_{nome}", cena))

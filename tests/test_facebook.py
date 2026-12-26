@@ -85,7 +85,7 @@ class FacebookTest(unittest.TestCase):
         self.assertEqual((1080, 1350), imagem.size)
         self.assertLessEqual(len(conteudo), feed_card.MAX_JPEG)
 
-        nome = feed_card._titulo({"productName": titulo})
+        nome = design.nome_produto({"productName": titulo})
         layout = feed_card._layout(nome)
         self.assertEqual(nome, " ".join(layout["linhas"]))
         self.assertLessEqual(len(layout["linhas"]), 3)
@@ -110,7 +110,7 @@ class FacebookTest(unittest.TestCase):
         self.assertNotIn("...", texto_catalogo)
 
     def test_card_remove_reticencias_que_ja_vieram_do_catalogo(self):
-        nome = feed_card._titulo({"productName": "Produto completo enviado pelo catálogo..."})
+        nome = design.nome_produto({"productName": "Produto completo enviado pelo catálogo..."})
         self.assertEqual("Produto completo enviado pelo catálogo", nome)
 
     def test_card_mostra_loja_aviso_e_so_fatos_informados(self):

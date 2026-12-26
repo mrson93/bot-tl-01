@@ -4,12 +4,13 @@ import io
 import unittest
 from unittest.mock import patch
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 import carrossel_card
 import design
 import feed_card
 import story_card
+import top5
 import video_reel
 
 LINK = "https://go.canaltabarato.com.br/abc123"
@@ -52,6 +53,9 @@ def gerar_tudo(oferta, imagem):
             ("capa", lambda: carrossel_card.capa("Casa até R$ 50", [imagem] * 5)),
             ("slide", lambda: carrossel_card.slide_produto(5, oferta, imagem)),
             ("fechamento", carrossel_card.fechamento),
+            ("top5_oferta", lambda: top5.cartao(5, oferta, imagem)),
+            ("top5_capa", lambda: top5.capa("TOP 5 DA NOITE", [oferta] * 5, [foto()] * 5)),
+            ("top5_fechamento", top5.fechamento),
         ):
             with registrar_textos() as textos:
                 gerar()
@@ -84,9 +88,9 @@ class RegrasDasArtesTest(unittest.TestCase):
 
     def test_story_e_reel_deixam_texto_fora_das_faixas_do_instagram(self):
         for nome, textos in self.casos():
-            if not (nome == "story" or nome.startswith("reel_")):
+            if not nome.startswith(("story", "top5", "reel_")):
                 continue
-            fim = story_card.ZONA_FIM if nome == "story" else video_reel.ZONA_FIM
+            fim = video_reel.ZONA_FIM if nome.startswith("reel_") else story_card.ZONA_FIM
             for texto, _, (_, y0, _, y1), _ in textos:
                 with self.subTest(arte=nome, texto=texto[:30]):
                     self.assertGreaterEqual(y0, story_card.ZONA_TOPO)
@@ -96,15 +100,20 @@ class RegrasDasArtesTest(unittest.TestCase):
         for nome, textos in self.casos():
             for texto, *_ in textos:
                 with self.subTest(arte=nome, texto=texto[:30]):
-                    peso = "inter_semi" if nome == "feed" else "semi"
+                    peso = "inter_semi" if nome.startswith(("feed", "story", "top5")) else "semi"
                     self.assertTrue(all(design.tem_glifo(c, peso) for c in texto), texto)
 
     def test_mesmo_desconto_em_todas_as_artes(self):
         for nome, textos in gerar_tudo(NORMAL, foto()):
-            if nome in ("story", "feed", "slide", "reel_preco"):
+            if nome in ("feed", "slide", "reel_preco"):
                 with self.subTest(arte=nome):
                     selos = [t for t, *_ in textos if t.startswith("-") and t.endswith("%")]
                     self.assertEqual(["-27%"], selos)
+            elif nome in ("story", "top5_oferta"):
+                with self.subTest(arte=nome):  # escrito letra a letra, sem selo
+                    frase = "".join(t for t, *_ in textos)
+                    self.assertEqual(1, frase.count("27% menor"))
+                    self.assertEqual(1, frase.count("%"))
 
     def test_artes_saem_no_tamanho_e_no_limite_de_bytes(self):
         with patch.object(story_card, "_baixar_imagem", return_value=foto()):
@@ -114,6 +123,36 @@ class RegrasDasArtesTest(unittest.TestCase):
         self.assertEqual((1080, 1350), Image.open(io.BytesIO(feed)).size)
         self.assertLessEqual(len(story), 850_000)
         self.assertLessEqual(len(feed), feed_card.MAX_JPEG)
+
+
+class FotoDoStoryTest(unittest.TestCase):
+    CAIXA = (72, 600, 1008, 1500)
+
+    def colar(self, imagem):
+        canvas = Image.new("RGB", (1080, 1920), "white")
+        design.foto_solta(canvas, self.CAIXA, imagem)
+        pintado = ImageChops.difference(canvas, Image.new("RGB", canvas.size, "white"))
+        return canvas, pintado.getbbox()
+
+    def test_fundo_branco_ou_quase_branco_some_e_o_produto_cresce(self):
+        for fundo in ("#FFFFFF", "#F6F6F6"):
+            with self.subTest(fundo=fundo):
+                imagem = Image.new("RGB", (900, 900), fundo)
+                imagem.paste("#204080", (300, 400, 600, 500))
+                _, (x0, y0, x1, y1) = self.colar(imagem)
+                # 300 px de produto viram 600 (o dobro é o limite), sem moldura em volta.
+                self.assertAlmostEqual(600, x1 - x0, delta=12)
+                self.assertAlmostEqual(200, y1 - y0, delta=12)
+
+    def test_foto_com_cenario_entra_inteira_e_arredondada(self):
+        canvas, (x0, y0, x1, y1) = self.colar(Image.new("RGB", (800, 600), "#886644"))
+        self.assertAlmostEqual(800 / 600, (x1 - x0) / (y1 - y0), delta=0.01)
+        self.assertEqual((255, 255, 255), canvas.getpixel((x0, y0)))
+
+    def test_foto_vazia_ou_minuscula_nao_derruba_a_arte(self):
+        for imagem in (None, Image.new("RGB", (4, 4), "white"),
+                       Image.new("RGB", (600, 600), "white")):
+            self.colar(imagem)
 
 
 class DescontoTest(unittest.TestCase):

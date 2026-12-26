@@ -1,4 +1,8 @@
-"""Gera o cartão vertical usado nos Stories de ofertas."""
+"""Gera o cartão vertical usado nos Stories de ofertas.
+
+Fundo branco, nome e preço em cima e o produto grande embaixo, na mesma
+letra do cartão do feed. O Top 5 usa a mesma tela, com o número em destaque.
+"""
 from io import BytesIO
 from urllib.parse import urlsplit, urlunsplit
 
@@ -20,34 +24,88 @@ MAX_DOWNLOAD = 5_000_000
 # do perfil) e a base (caixa de resposta). Nada importante fora dela.
 ZONA_TOPO = 230
 ZONA_FIM = 1650
-PAINEL_ALTURA = 250
-FOTO_MINIMA = 520
+MARGEM = 72
+UTIL = LARGURA - 2 * MARGEM
+APERTO_TITULO = -0.035
+APERTO_PRECO = -0.045
+APERTO = -0.02
 
 
-def _ajustar_titulo(draw, texto, largura=960, altura=300):
-    """Maior fonte que comporta o título completo (sem reticências)."""
-    linhas, fonte = design.ajustar(
-        draw, texto, largura, altura, (52, 48, 44, 40, 36, 33, 30, 28), max_linhas=6)
-    return linhas, fonte, design.entrelinha(fonte)
+def tela():
+    canvas = Image.new("RGB", (LARGURA, ALTURA), design.BRANCO)
+    return canvas, ImageDraw.Draw(canvas)
 
 
-def _altura_preco(oferta):
-    return design.altura_preco(oferta, 124)
+def rodape(draw, linhas, aviso, base=ZONA_FIM - 10):
+    """Chamada e, embaixo, o aviso em letra menor; devolve o topo do bloco."""
+    design.centro_junto(draw, base, aviso, design.fonte(design.TEXTO_MINIMO, "inter"),
+                        design.CINZA_TEXTO, -0.01)
+    y = base - 52
+    for texto, fonte, cor in reversed(linhas):
+        design.centro_junto(draw, y, texto, fonte, cor, APERTO)
+        y -= round(fonte.size * 1.3)
+    return y
 
 
-def _layout(draw, oferta, titulo):
-    """Posições de baixo pra cima: painel do link, preço, título e foto."""
-    painel_topo = ZONA_FIM - PAINEL_ALTURA
-    preco_topo = painel_topo - 40 - _altura_preco(oferta)
-    foto_topo = 380
-    espaco_titulo = preco_topo - 32 - (foto_topo + FOTO_MINIMA + 36)
-    linhas, fonte, _ = _ajustar_titulo(draw, titulo, altura=espaco_titulo)
-    titulo_topo = preco_topo - 32 - design.altura_bloco(linhas, fonte)
-    return {
-        "foto": (design.MARGEM, foto_topo, LARGURA - design.MARGEM, titulo_topo - 36),
-        "linhas": linhas, "titulo_fonte": fonte, "titulo_topo": titulo_topo,
-        "preco_topo": preco_topo, "painel_topo": painel_topo, "painel_fim": ZONA_FIM,
-    }
+def _loja(canvas, draw, base, loja, numero):
+    """Nome da loja em cinza, com o número do Top 5 na frente."""
+    fonte = design.fonte(42, "inter_semi")
+    raio, vao = (40, 22) if numero is not None else (0, 0)
+    x = (LARGURA - 2 * raio - vao - design.largura_junta(loja, fonte, -0.01)) / 2
+    if numero is not None:
+        design.bola_numero(canvas, x + raio, base - 15, raio, numero)
+    design.escrever_junto(draw, x + 2 * raio + vao, base, loja, fonte, design.CINZA_TEXTO, -0.01)
+
+
+def _comparacao(draw, base, dados):
+    """"média de 30 dias: R$ X" riscado e, em vermelho, quanto está menor."""
+    prefixo = "" if dados["rotulo"] == "antes" else f"{dados['rotulo']}: "
+    antes, queda = design.preco_texto(dados["antes"]), f"   {dados['pct']}% menor"
+    for tamanho in (40, 38, 36, 34, 32, 30, design.TEXTO_MINIMO):
+        fonte, forte = design.fonte(tamanho, "inter"), design.fonte(tamanho, "inter_semi")
+        total = (design.largura_junta(prefixo + antes, fonte, -0.01)
+                 + design.largura_junta(queda, forte, -0.01))
+        if total <= UTIL:
+            break
+    x = (LARGURA - total) / 2
+    if prefixo:
+        x = design.escrever_junto(draw, x, base, prefixo, fonte, design.CINZA_TEXTO, -0.01)
+    fim = design.escrever_junto(draw, x, base, antes, fonte, design.CINZA_TEXTO, -0.01)
+    meio = base - round(tamanho * 0.35)
+    draw.line((x - 2, meio, fim + 2, meio), fill=design.CINZA_TEXTO, width=3)
+    design.escrever_junto(draw, fim, base, queda, forte, design.VERMELHO, -0.01)
+
+
+def layout(oferta):
+    """Linhas de base de cima pra baixo; a foto fica com o espaço que sobra."""
+    linhas, fonte = design.ajustar_junto(design.nome_produto(oferta), UTIL,
+                                         (80, 74, 68, 62, 56, 50, 46), "inter_forte", APERTO_TITULO)
+    loja = ZONA_TOPO + 80
+    titulo = loja + round(fonte.size * 1.2) + 28
+    passo = round(fonte.size * 1.1)
+    preco = titulo + passo * (len(linhas) - 1) + round(fonte.size * 0.75) + 104
+    dados = design.queda(oferta)
+    fim = preco + 74 if dados else preco
+    return {"loja": loja, "linhas": linhas, "fonte": fonte, "titulo": titulo, "passo": passo,
+            "preco": preco, "dados": dados, "fim": fim, "foto": fim + 64}
+
+
+def desenhar_oferta(canvas, oferta, foto, fim_foto, numero=None):
+    """Loja, nome, preço e a foto do produto até `fim_foto`."""
+    draw, pos = ImageDraw.Draw(canvas), layout(oferta)
+    _loja(canvas, draw, pos["loja"], fmt.nome_plataforma(oferta), numero)
+    y = pos["titulo"]
+    for linha in pos["linhas"]:
+        design.centro_junto(draw, y, linha, pos["fonte"], design.TINTA, APERTO_TITULO)
+        y += pos["passo"]
+    dados = pos["dados"]
+    preco = design.preco_texto(dados["hoje"] if dados else
+                               oferta.get("price") or oferta.get("priceMin"))
+    design.centro_junto(draw, pos["preco"], preco, design.fonte(112, "inter_semi"),
+                        design.TINTA, APERTO_PRECO)
+    if dados:
+        _comparacao(draw, pos["fim"], dados)
+    design.foto_solta(canvas, (MARGEM, pos["foto"], LARGURA - MARGEM, fim_foto), foto)
 
 
 def _baixar_imagem(url):
@@ -87,10 +145,6 @@ def _baixar_imagem(url):
         return None
 
 
-def _preco(valor):
-    return design.preco_texto(valor)
-
-
 def _link_exibivel(link):
     """Mostra o atalho no domínio principal, sem protocolo ou www."""
     partes = urlsplit(link)
@@ -103,50 +157,25 @@ def _link_exibivel(link):
                        partes.query, partes.fragment)).lstrip("//")
 
 
-def _quebrar_link(draw, texto, largura, max_linhas=2):
+def _quebrar_link(texto, largura, max_linhas=2):
     """Quebra URL sem inserir caracteres; quem digitar continuará no destino."""
     for tamanho in (48, 44, 40, 36, 32, 30, 28):
-        fonte = design.fonte(tamanho, "forte")
-        linhas, atual = [], ""
-        for caractere in texto:
-            if atual and design.largura_texto(draw, atual + caractere, fonte) > largura:
-                linhas.append(atual)
-                atual = caractere
-            else:
-                atual += caractere
-        if atual:
-            linhas.append(atual)
+        fonte = design.fonte(tamanho, "inter_semi")
+        linhas = design.quebrar_junto(texto, fonte, largura, APERTO)
         if len(linhas) <= max_linhas:
-            return linhas, fonte
+            break
     return linhas, fonte
 
 
 def gerar(oferta: dict, link: str, direct_ativo=False) -> bytes:
     """Devolve JPEG 9:16 com o endereço rastreado da oferta."""
     link = seguranca.validar_url_https_publica(link, "Link do Story")
-    canvas = Image.new("RGB", (LARGURA, ALTURA), design.AMARELO)
-    draw = ImageDraw.Draw(canvas)
-    design.logo(canvas, ZONA_TOPO + 10, altura=110)
-
-    titulo = design.titulo_legivel(fmt.limpar_titulo(oferta.get("productName") or "Oferta", 0))
-    layout = _layout(draw, oferta, titulo)
-    produto = _baixar_imagem(oferta.get("imageUrl"))
-    design.cartao_foto(canvas, layout["foto"], produto,
-                       loja=fmt.nome_plataforma(oferta).upper())
-    design.texto_centro(draw, layout["titulo_topo"], layout["linhas"],
-                        layout["titulo_fonte"])
-    design.bloco_preco(draw, layout["preco_topo"], oferta, tamanho=124)
-
-    topo = layout["painel_topo"]
-    draw.rounded_rectangle((design.MARGEM, topo, LARGURA - design.MARGEM, layout["painel_fim"]),
-                           radius=design.RAIO, fill=design.BRANCO)
-    chamada = "RESPONDA QUERO NO DIRECT" if direct_ativo else "ACESSE A OFERTA"
-    y = design.texto_centro(draw, topo + 28, chamada, design.fonte(34, "forte"), design.VERMELHO)
-    linhas_link, fonte_link = _quebrar_link(draw, _link_exibivel(link), 900)
-    design.texto_centro(draw, y + 20, linhas_link, fonte_link)
+    canvas, draw = tela()
+    linhas_link, fonte_link = _quebrar_link(_link_exibivel(link), UTIL)
+    chamada = [(linha, fonte_link, design.TINTA) for linha in linhas_link]
+    if direct_ativo:
+        chamada.insert(0, ("Responda QUERO no Direct", design.fonte(44, "inter_semi"), design.TINTA))
     instrucao = "ou digite no navegador" if direct_ativo else "digite no navegador"
-    design.texto_centro(draw, layout["painel_fim"] - 50,
-                        f"{instrucao} · #ad · preço pode mudar",
-                        design.fonte(design.TEXTO_MINIMO, "semi"), design.CINZA)
-
-    return design.jpeg(canvas, 850_000, qualidades=(86, 76, 66))
+    topo = rodape(draw, chamada, f"{instrucao} · #ad · preço pode mudar")
+    desenhar_oferta(canvas, oferta, _baixar_imagem(oferta.get("imageUrl")), topo - 30)
+    return design.jpeg(canvas, 850_000)

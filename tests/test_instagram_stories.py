@@ -198,26 +198,13 @@ class InstagramStoriesTest(unittest.TestCase):
             story_card._link_exibivel(link),
         )
 
-    def test_titulo_do_cartao_fica_completo_sem_reticencias(self):
-        titulo = ("Kit completo de panelas antiaderentes com tampas de vidro "
-                  "cabos resistentes e acessórios para cozinha")
-        imagem = Image.new("RGB", (1080, 1920), "white")
-        draw = story_card.ImageDraw.Draw(imagem)
-        linhas, _fonte, _entrelinha = story_card._ajustar_titulo(draw, titulo)
-        self.assertEqual(titulo, " ".join(linhas))
-        self.assertNotIn("…", " ".join(linhas))
-
-    def test_titulo_longo_reserva_espaco_antes_do_preco(self):
-        titulo = ("Kit completo de panelas antiaderentes com tampas de vidro "
-                  "utensílios para cozinha cabo removível conjunto premium")
-        imagem = Image.new("RGB", (1080, 1920), "white")
-        draw = story_card.ImageDraw.Draw(imagem)
-        layout = story_card._layout(draw, {"price": 1234.56, "priceDiscountRate": 45}, titulo)
-        self.assertEqual(titulo, " ".join(layout["linhas"]))
-        fim = layout["titulo_topo"] + story_card.design.altura_bloco(
-            layout["linhas"], layout["titulo_fonte"])
-        self.assertGreaterEqual(layout["preco_topo"] - fim, 28)
-        self.assertLess(layout["painel_topo"], layout["painel_fim"])
+    def test_link_longo_aparece_inteiro_e_sem_caracteres_a_mais(self):
+        link = ("mercadolivre.com.br/social/canaltabarato?matt_word=canaltabarato"
+                "&matt_tool=12345678&forceInApp=true&ref=abcdefghijklmnop")
+        linhas, fonte = story_card._quebrar_link(link, story_card.UTIL)
+        self.assertEqual(link, "".join(linhas))
+        self.assertLessEqual(len(linhas), 2)
+        self.assertGreaterEqual(fonte.size, story_card.design.TEXTO_MINIMO)
 
     def test_cartao_nao_baixa_imagem_fora_da_allowlist(self):
         with patch("seguranca.socket.getaddrinfo") as resolver, \
