@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from PIL import ImageChops
 
+import aliexpress
 import amazon
 import design
 import mercadolivre
@@ -26,7 +27,7 @@ def escritos(gerar):
 
 class StoryLayoutTest(unittest.TestCase):
     def test_lojas_com_logo_mostram_o_logo_no_lugar_do_nome(self):
-        for nome in (amazon.NOME, mercadolivre.NOME, shopee.NOME):
+        for nome in (aliexpress.NOME, amazon.NOME, mercadolivre.NOME, shopee.NOME):
             with self.subTest(loja=nome):
                 logo = design.logo_loja(nome)
                 self.assertIsNotNone(logo)
@@ -41,16 +42,16 @@ class StoryLayoutTest(unittest.TestCase):
                 area = canvas.crop((x, 295 - logo.height // 2, x + logo.width,
                                     295 - logo.height // 2 + logo.height))
                 self.assertIsNone(ImageChops.difference(area, logo).getbbox())
-        self.assertIsNone(design.logo_loja("AliExpress"))
+        self.assertIsNone(design.logo_loja("Loja Nova"))
         self.assertIsNone(design.logo_loja(""))
 
     def test_loja_sem_logo_fica_em_cinza_acima_do_nome(self):
-        oferta = {"fonte": "AliExpress", "productName": "Produto", "price": 50}
+        oferta = {"fonte": "Loja Nova", "productName": "Produto", "price": 50}
         frases = escritos(lambda: story_card.gerar(oferta, LINK))
         alturas = {texto: y for texto, y, _ in frases}
-        self.assertLess(alturas["AliExpress"], alturas["Produto"])
+        self.assertLess(alturas["Loja Nova"], alturas["Produto"])
         self.assertLess(alturas["Produto"], alturas["R$ 50,00"])
-        self.assertIn(("AliExpress", alturas["AliExpress"], design.CINZA_TEXTO), frases)
+        self.assertIn(("Loja Nova", alturas["Loja Nova"], design.CINZA_TEXTO), frases)
 
     def test_titulo_longo_nao_encosta_no_preco_e_sobra_espaco_para_a_foto(self):
         for extra in ({}, {"_media_30d": 1999.0}):

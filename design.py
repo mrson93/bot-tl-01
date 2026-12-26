@@ -343,7 +343,7 @@ def logo(canvas, topo, altura=104, fundo=AMARELO):
 def logo_loja(nome):
     """Logo oficial da loja sobre branco, sem mudar cor nem proporção.
 
-    None quando não há arquivo (ex.: AliExpress): a arte escreve o nome.
+    None quando não há arquivo (loja nova): a arte escreve o nome.
     """
     chave = re.sub(r"[^a-z]", "", str(nome or "").lower())
     caminho = ASSETS / f"loja-{chave}.png"
