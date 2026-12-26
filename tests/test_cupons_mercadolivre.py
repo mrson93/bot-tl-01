@@ -414,6 +414,21 @@ class RadarCuponsTest(unittest.TestCase):
         self.assertEqual(1, len(avisos))
         self.assertIn("BLACK20 (@canal_teste)", avisos[0])
 
+    def test_cupom_de_resgate_do_radar_vai_com_o_desconto_no_titulo(self):
+        agora = 1_800_000_000
+        resposta = Mock(status_code=200)
+        resposta.json.return_value = {"coupons": [
+            {"id": "radar_shopee_resgate-30reais-20261224", "source": "Shopee", "code": "", "title": "R$ 30 OFF",
+             "kind": "voucher", "condition": "compra mínima R$ 299", "published_at": agora - 60},
+            {"id": "lista_mercadolivre_DEZ10", "source": "Mercado Livre", "code": "DEZ10", "title": "DEZ10",
+             "condition": "10% OFF", "published_at": agora - 60}]}
+        with patch.object(main.requests, "get", return_value=resposta), \
+             patch.object(main.site_publisher, "_api_path", side_effect=lambda c: "https://canaltabarato.com.br" + c):
+            cupons = main.cupons_do_radar(agora)
+        self.assertEqual(1, len(cupons))   # lista grande fica só no canal de cupons e no site
+        self.assertEqual(("", "R$ 30 OFF", "voucher", "compra mínima R$ 299"),
+                         tuple(cupons[0][c] for c in ("codigo", "titulo", "tipo", "condicao")))
+
     def test_sem_canais_o_radar_fica_desligado(self):
         with patch.object(radar_cupons.config, "RADAR_CUPONS_CANAIS", ()):
             self.assertEqual(0, radar_cupons.executar())

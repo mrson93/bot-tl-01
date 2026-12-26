@@ -16,6 +16,9 @@ const SITE = "https://canaltabarato.com.br";
 const FUSO_MS = 3 * 3600 * 1000;
 const JANELA_S = 3 * 3600;          // só mensagens das últimas 3 h
 const VALIDADE_S = 12 * 3600;       // sem data informada: 12 h no site
+const LISTA_MIN = 4;                // a partir de 4 códigos novos na mesma mensagem, um post só
+const LISTA_POR_POST = 20;
+const LEGENDA_MAX = 900;            // legenda de foto vai até 1024; acima disso, post em texto
 const APAGAR_ATE_S = 47 * 3600;     // o Telegram só apaga posts com menos de 48 h
 // Cupons só no canal de cupons (14/12/2026): a cópia no canal principal fica
 // desligada; RADAR_PRINCIPAL_POR_DIA=N religa com o teto de N por dia.
@@ -55,13 +58,19 @@ export function textoDaMensagem(trechoHtml) {
   return desescapar(String(trechoHtml).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 }
 
-// [{texto, momento}] das mensagens da página pública do canal.
+// A mesma mensagem, linha por linha (cada cupom de uma lista fica nas suas linhas).
+export function linhasDaMensagem(trechoHtml) {
+  return desescapar(String(trechoHtml).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ")).split("\n")
+    .map((linha) => linha.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
+// [{texto, linhas, momento}] das mensagens da página pública do canal.
 export function mensagensDaPagina(html) {
   const resultado = [];
   const padrao = /<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>[\s\S]*?<time[^>]*datetime="([^"]+)"/g;
   for (const [, corpo, quando] of html.matchAll(padrao)) {
     const momento = Math.floor(Date.parse(quando) / 1000);
-    if (Number.isFinite(momento)) resultado.push({ texto: textoDaMensagem(corpo), momento });
+    if (Number.isFinite(momento)) resultado.push({ texto: textoDaMensagem(corpo), linhas: linhasDaMensagem(corpo), momento });
   }
   return resultado;
 }
@@ -85,7 +94,7 @@ export function lojaDoTexto(texto) {
 // Regra do cupom logo depois do código ("R$300 OFF acima de R$2299"), sem links.
 export function regraDoCupom(texto, codigo) {
   const depois = String(texto).split(codigo)[1] || "";
-  return depois.replace(/https?:\/\/\S+/g, "").split(/[🎟🏷🎫👇]|RESGATE|Na lista/i)[0]
+  return depois.replace(/https?:\/\/\S+/g, "").split(/\p{Extended_Pictographic}|RESGATE|Na lista/iu)[0]
     .replace(/\s+/g, " ").replace(/^[\s:,.-]+|[\s,.-]+$/g, "").slice(0, 120);
 }
 
@@ -97,16 +106,132 @@ export function regraNaMensagem(texto, codigo, total) {
   if (depois) return depois;
   const semLinks = String(texto).replace(/https?:\/\/\S+/g, " ");
   if (total === 1) return formatarRegra(semLinks);
-  const antes = semLinks.split(codigo)[0].split(/[🎟🏷🎫]/).at(-1) || "";
+  const antes = semLinks.split(codigo)[0].split(/[🎟🏷🎫]/u).at(-1) || "";
   return formatarRegra(antes);
 }
 
-// Condição extra que o canal de origem avisa ("*Válido cartão Mercado Pago").
-export function notaDoCupom(texto) {
-  if (/cart[aã]o (?:de cr[eé]dito )?mercado ?pago/i.test(texto)) return "Só no cartão Mercado Pago";
-  if (/primeira compra/i.test(texto)) return "Só na primeira compra";
-  if (/novos? (?:usu[aá]rios?|clientes?)/i.test(texto)) return "Só para novos clientes";
-  return "";
+const semLinks = (texto) => String(texto).replace(/https?:\/\/\S+/g, " ");
+const contem = (linha, codigo) => new RegExp(`(?<![A-Z0-9])${codigo.replace(/[-_]/g, "\\$&")}(?![A-Z0-9])`).test(linha);
+
+// Regra de um trecho com um desconto só; com dois descontos diferentes não dá
+// para saber qual é o do cupom.
+function regraDoTrecho(linhas) {
+  const texto = semLinks(linhas.join(" ")).replace(/^[^\p{L}\d]+/u, "");
+  const descontos = new Set([...texto.matchAll(/(\d{1,2})\s*%|([\d.,]+)\s*(?:OFF|de desconto)/gi)].map((m) => m[1] ? `${m[1]}%` : m[2]));
+  return descontos.size > 1 ? "" : formatarRegra(texto);
+}
+
+// [{codigo, regra, nota}] da mensagem. Com vários códigos, cada um fica com o
+// desconto das suas próprias linhas: na mesma linha, logo abaixo ("🎟 CÓDIGO"
+// e a regra embaixo) ou logo acima ("15% OFF acima de R$89" e o cupom embaixo).
+// Se não dá para saber de quem é o desconto, a regra fica vazia (não publica).
+export function cuponsDaMensagem({ texto, linhas = [] }) {
+  const codigos = codigosDoTexto(texto);
+  const montar = (codigo, regra, trecho) => ({ codigo, regra, nota: notaDoCupom(texto, trecho) });
+  if (codigos.length <= 1 || linhas.length <= 1) {
+    return codigos.map((codigo) => montar(codigo, regraNaMensagem(texto, codigo, codigos.length), codigos.length === 1 ? linhas : []));
+  }
+  const onde = codigos.map((codigo) => linhas.findIndex((linha) => contem(linha, codigo)));
+  const naLinha = codigos.map((codigo, i) => {
+    const linha = linhas[onde[i]] || "";
+    const sozinho = onde.filter((x) => x === onde[i]).length === 1;
+    return sozinho ? regraDoTrecho([linha.replace(codigo, " ")]) : formatarRegra(regraDoCupom(linha, codigo));
+  });
+  if (onde.includes(-1) || naLinha.some(Boolean) || new Set(onde).size !== onde.length) {
+    return codigos.map((codigo, i) => montar(codigo, naLinha[i], naLinha[i] && [linhas[onde[i]]]));
+  }
+  const ordem = [...onde].sort((x, y) => x - y);
+  const acima = (i) => linhas.slice(i ? ordem[i - 1] + 1 : 0, ordem[i]);
+  const abaixo = (i) => linhas.slice(ordem[i] + 1, ordem[i + 1] ?? linhas.length);
+  const temAcima = Boolean(regraDoTrecho(acima(0))), temAbaixo = Boolean(regraDoTrecho(abaixo(ordem.length - 1)));
+  const trecho = temAcima === temAbaixo ? () => [] : temAcima ? acima : abaixo;
+  return codigos.map((codigo, i) => {
+    const linhasDele = trecho(ordem.indexOf(onde[i]));
+    return montar(codigo, regraDoTrecho(linhasDele), linhasDele);
+  });
+}
+
+// Condições que o canal de origem avisa ("*Válido cartão Mercado Pago", "em
+// Lojas Oficiais"); `trecho` são as linhas do próprio cupom.
+export function notaDoCupom(texto, trecho = []) {
+  const notas = [];
+  if (/cart[aã]o (?:de cr[eé]dito )?mercado ?pago/i.test(texto)) notas.push("Só no cartão Mercado Pago");
+  if (/primeira compra/i.test(texto)) notas.push("Só na primeira compra");
+  else if (/novos? (?:usu[aá]rios?|clientes?)/i.test(texto)) notas.push("Só para novos clientes");
+  if (/quem (?:j[aá] )?resgatou/i.test(texto)) notas.push("Só para quem já resgatou");
+  for (const linha of trecho || []) {
+    const lugar = semLinks(linha).match(/(?:OFF|%|\d\)?)\s+em\s+(\p{Lu}[\p{L}&\- ]{2,40}?)\s*(?=$|[.|(!,:]|\bNa lista|\p{Extended_Pictographic})/u)?.[1];
+    if (lugar && !/^(?:tod[oa]|compras?|app|site|at[eé])\b/i.test(lugar)) notas.push(`Só em ${lugar}`);
+    else if (/lojas oficiais/i.test(linha)) notas.push("Só em Lojas Oficiais");
+    if (/entrega full/i.test(linha)) notas.push("Só em itens com entrega Full");
+  }
+  return [...new Set(notas)].join(" · ");
+}
+
+const partesDaRegra = (regra) => {
+  const partes = String(regra || "").split(" · ");
+  const valor = (prefixo) => {
+    const parte = partes.find((p) => p.startsWith(prefixo));
+    return parte ? Number(parte.replace(/[^\d,]/g, "").replace(",", ".")) : null;
+  };
+  return { desconto: partes[0], minimo: valor("compra mínima "), maximo: valor("máximo ") };
+};
+
+// Dois canais falando do mesmo cupom: um completa o outro. Se discordam, fica
+// a condição mais dura (mínimo maior, máximo menor), para não prometer demais.
+// Descontos diferentes: null.
+export function juntarRegras(a, b) {
+  const x = partesDaRegra(a), y = partesDaRegra(b);
+  if (!x.desconto || x.desconto !== y.desconto) return null;
+  const minimo = Math.max(x.minimo || 0, y.minimo || 0);
+  const maximos = [x.maximo, y.maximo].filter(Boolean);
+  return [x.desconto, minimo && `compra mínima ${reais(String(minimo).replace(".", ","))}`,
+    maximos.length && `máximo ${reais(String(Math.min(...maximos)).replace(".", ","))}`].filter(Boolean).join(" · ");
+}
+
+// "30% OFF acima de R$1": quase sempre é cupom de um vendedor só, sem dizer
+// qual. Fica de fora.
+const MINIMO_SUSPEITO = 10;
+export const pareceDeVendedor = (regra) => {
+  const { minimo } = partesDaRegra(regra);
+  return minimo !== null && minimo < MINIMO_SUSPEITO;
+};
+
+// Cupons sem código, de resgatar na página da loja ("R$30 OFF acima de R$299 ·
+// Resgate aqui"). Só Shopee e Amazon: os do Mercado Livre a extensão já lê na
+// própria loja. Fora: anúncio de produto, cupom que só abre pelo link do outro
+// canal, "até R$100" e desconto sem mínimo nem máximo informado.
+const LOJAS_DE_RESGATE = new Set(["shopee", "amazon"]);
+const NAO_E_RESGATE = /s[oó] consegue|an[uú]ncio|abaixo do (?:valor|pre[cç]o)|carrinho|sem juros|amanh[aã]|\bpor R\$/i;
+
+export function resgatesDaMensagem({ texto, linhas = [], momento }) {
+  const loja = lojaDoTexto(texto);
+  if (!loja || !LOJAS_DE_RESGATE.has(loja.slug) || OUTRAS_LOJAS.test(texto) || ESGOTOU.test(texto)) return [];
+  if (!/cupo[mn]/i.test(texto) || texto.length > 600 || NAO_E_RESGATE.test(texto)) return [];
+  if (codigosDoTexto(texto).length || horarioDoCupom(texto, momento)) return [];
+  const achados = new Map();
+  for (const linha of linhas) {
+    if (/frete|moedas|cashback|at[eé]\s*(?:R\$\s*)?\d/i.test(linha)) continue;
+    const regra = regraDoTrecho([linha]);
+    if (!regra) {
+      if (/R\$\s*\d/.test(linha)) return [];   // preço de produto
+      continue;
+    }
+    const { desconto } = partesDaRegra(regra);
+    const anterior = achados.get(desconto);
+    achados.set(desconto, anterior ? juntarRegras(anterior, regra) : regra);
+  }
+  const nota = notaDoCupom(texto, linhas);
+  return [...achados.values()].filter((regra) => regra.includes(" · ") && !pareceDeVendedor(regra)).slice(0, 8)
+    .map((regra) => ({ loja: loja.nome, slug: loja.slug, codigo: "", regra, nota }));
+}
+
+// Sem código, a identidade é loja + desconto + dia (Brasília).
+export function chaveDoResgate(slug, regra, agora) {
+  const { desconto } = partesDaRegra(regra);
+  const valor = desconto.replace(/[^\d,]/g, "").replace(",", "_");
+  const dia = new Date((agora - 3 * 3600) * 1000).toISOString().slice(0, 10).replace(/-/g, "");
+  return `${slug}:resgate-${valor}${desconto.includes("%") ? "pct" : "reais"}-${dia}`;
 }
 
 // "2299" → "R$ 2.299"; "299,90" → "R$ 299,90"; "1.000" → "R$ 1.000".
@@ -127,7 +252,7 @@ export function formatarRegra(trecho) {
   const offReais = t.match(new RegExp(`R?\\$?\\s*${num}\\s*(?:OFF|de desconto)`, "i"));
   const deAte = t.match(new RegExp(`^\\s*R?\\$?\\s*${num}\\s+(?:de|em compras? de|acima de)\\s+R?\\$?\\s*${num}`, "i"));
   const minimo = t.match(new RegExp(`(?:acima de|a partir de|m[ií]n(?:imo|ima)?(?: de)?|compras? (?:acima )?de)\\s*R?\\$?\\s*${num}`, "i"));
-  const maximo = t.match(new RegExp(`(?:m[aá]x(?:imo)?\\.?|limite(?: de)?|at[eé])\\s*(?:de\\s*)?R?\\$?\\s*${num}`, "i"));
+  const maximo = t.match(new RegExp(`(?:m[aá]x(?:imo)?\\.?|limite(?: de)?|limitad[oa](?: a| em)?|at[eé])\\s*(?:de\\s*)?R?\\$?\\s*${num}`, "i"));
   let desconto = null, minimoTexto = minimo ? reais(minimo[1]) : null;
   if (pct) desconto = `${pct[1]}% OFF`;
   else if (offReais && reais(offReais[1])) desconto = `${reais(offReais[1])} OFF`;
@@ -205,6 +330,8 @@ async function garantirTabela(db, agoraMs = Date.now()) {
   // Cópia no canal principal (12/12/2026): mensagem e quando saiu.
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN mensagem_principal INTEGER").run().catch(() => {});
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN principal_em INTEGER").run().catch(() => {});
+  // 1 = divide o post com outros cupons (lista ou cupons de resgate).
+  await db.prepare("ALTER TABLE radar_cupons ADD COLUMN grupo INTEGER").run().catch(() => {});
   // Publicados antes da verificação (28/11/2026): 12 h de prazo a partir de agora.
   await db.prepare("UPDATE radar_cupons SET ultimo_visto=? WHERE ultimo_visto IS NULL AND status='publicado'")
     .bind(Math.floor(Date.now() / 1000)).run().catch(() => {});
@@ -293,10 +420,35 @@ async function liberarHorarios(env, agora, fetchImpl) {
   }
 }
 
+const linhasDaNota = (nota) => String(nota || "").split(" · ").filter(Boolean)
+  .map((parte) => `${/cart[aã]o/i.test(parte) ? "💳" : "📌"} ${escaparHtml(parte)}`);
+const hashtagDaLoja = (loja) => `#${String(loja || "").replace(/[^A-Za-z]/g, "")}`;
+
+// Vários cupons num post só: lista de códigos ou cupons de resgate (sem código).
+export function textoDaLista(cupons) {
+  const semCodigo = cupons.every((c) => !c.codigo), loja = escaparHtml(cupons[0].loja.toUpperCase());
+  const titulo = semCodigo ? (cupons.length > 1 ? "CUPONS PARA RESGATAR" : "CUPOM PARA RESGATAR") : "CUPONS DISPONÍVEIS";
+  const blocos = cupons.map((c) => [...(c.codigo ? [`🔑 <code>${escaparHtml(c.codigo)}</code>`] : []),
+    `💸 ${escaparHtml(c.regra)}`, ...linhasDaNota(c.nota)].join("\n"));
+  const comoUsar = semCodigo
+    ? "✅ Não precisa de código.\n\n👉 Toque no botão, entre na sua conta e resgate na página de cupons."
+    : "👉 Copie o código e use no carrinho.";
+  return [`🎟 <b>${titulo} · ${loja}</b>`, ...blocos, comoUsar, "⏳ Podem acabar a qualquer momento.", hashtagDaLoja(cupons[0].loja)].join("\n\n");
+}
+
+export function botoesDaLista(cupons) {
+  const copiar = cupons.filter((c) => c.codigo).map((c) => ({ text: `📋 ${c.codigo}`, copy_text: { text: c.codigo } }));
+  const linhas = [];
+  for (let i = 0; i < copiar.length; i += 2) linhas.push(copiar.slice(i, i + 2));
+  const { loja, slug, linkSlug } = cupons[0];
+  linhas.push([{ text: `🛒 ${copiar.length ? "Ativar" : "Resgatar"} na ${loja === "Mercado Livre" ? "loja" : loja}`, url: `${SITE}/loja/${linkSlug || slug}?c=telegram` }]);
+  return { inline_keyboard: linhas };
+}
+
 export function textoDoPost(cupom) {
   const linhas = [`🎟 <b>CUPOM DISPONÍVEL · ${escaparHtml(cupom.loja.toUpperCase())}</b>`, "",
     `🔑 Código: <code>${escaparHtml(cupom.codigo)}</code>`, ...linhasDaRegra(cupom.regra).map(escaparHtml)];
-  if (cupom.nota) linhas.push(`💳 ${escaparHtml(cupom.nota)}`);
+  linhas.push(...linhasDaNota(cupom.nota));
   linhas.push("", "👉 Copie o código e use no carrinho.", "⏳ Pode acabar a qualquer momento.");
   // Hashtag da loja: no Telegram, toca e vê só os cupons dela.
   const tag = String(cupom.loja || "").replace(/[^A-Za-z]/g, "");
@@ -348,30 +500,75 @@ async function copiarNoPrincipal(env, cupom, agora, fetchImpl) {
   return true;
 }
 
-async function publicar(env, cupom, agora, fetchImpl) {
+// Foto com o logo da loja; se o Telegram não baixar a imagem, vai em texto.
+async function enviarPost(env, slug, texto, marcacao, fetchImpl) {
   const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
-  const { linkSlug, destino } = await linkDaLoja(env.MONITOR_DB, cupom.slug);
-  cupom.linkSlug = linkSlug;
-  // Foto com o logo da loja; se o Telegram não baixar a imagem, vai em texto.
-  const post = await telegram(env, "sendPhoto", {
-    chat_id: canal, photo: imagemDaLoja(cupom.slug), caption: textoDoPost(cupom), parse_mode: "HTML",
-    reply_markup: botoesDoPost(cupom),
-  }, fetchImpl).catch((erroDaFoto) => telegram(env, "sendMessage", {
-    chat_id: canal, text: textoDoPost(cupom), parse_mode: "HTML", disable_web_page_preview: true,
-    reply_markup: botoesDoPost(cupom),
-  }, fetchImpl).catch((erro) => {
+  const emTexto = () => telegram(env, "sendMessage", {
+    chat_id: canal, text: texto, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: marcacao,
+  }, fetchImpl);
+  if (texto.length > LEGENDA_MAX) {
+    return emTexto().catch((erro) => { erro.naoPublicado = Boolean(erro.recusado); throw erro; });
+  }
+  return telegram(env, "sendPhoto", {
+    chat_id: canal, photo: imagemDaLoja(slug), caption: texto, parse_mode: "HTML", reply_markup: marcacao,
+  }, fetchImpl).catch((erroDaFoto) => emTexto().catch((erro) => {
     erro.naoPublicado = Boolean(erroDaFoto?.recusado && erro.recusado);
     throw erro;
   }));
-  const cupomId = idDoCupom(cupom);
-  if (destino) {
-    await env.MONITOR_DB.prepare(`INSERT INTO coupons(id,source,code,title,kind,condition,destination,active_at,expires_at,published_at)
-      VALUES(?,?,?,?,'code',?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET condition=excluded.condition,expires_at=excluded.expires_at,published_at=excluded.published_at`)
-      .bind(cupomId, cupom.loja, cupom.codigo, cupom.codigo, [cupom.regra, cupom.nota].filter(Boolean).join(" · ") || null,
-        destino, agora, agora + VALIDADE_S, agora).run();
-    // "Verificado em" no site (coluna da migração 0034; antes dela, ignora).
-    await env.MONITOR_DB.prepare("UPDATE coupons SET verified_at=? WHERE id=?").bind(agora, cupomId).run().catch(() => {});
+}
+
+async function guardarNoSite(env, id, cupom, destino, agora) {
+  // Sem código, o título é o desconto e a condição é o resto da regra.
+  const [desconto, ...resto] = String(cupom.regra || "").split(" · ");
+  const condicao = [...(cupom.codigo ? [cupom.regra] : resto), cupom.nota].filter(Boolean).join(" · ") || null;
+  await env.MONITOR_DB.prepare(`INSERT INTO coupons(id,source,code,title,kind,condition,destination,active_at,expires_at,published_at)
+      VALUES(?,?,?,?,'${cupom.codigo ? "code" : "voucher"}',?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET condition=excluded.condition,expires_at=excluded.expires_at,published_at=excluded.published_at`)
+    .bind(id, cupom.loja, cupom.codigo, cupom.codigo || desconto, condicao, destino, agora, agora + VALIDADE_S, agora).run();
+  // "Verificado em" no site (coluna da migração 0034; antes dela, ignora).
+  await env.MONITOR_DB.prepare("UPDATE coupons SET verified_at=? WHERE id=?").bind(agora, id).run().catch(() => {});
+}
+
+// Um post para vários cupons. Os da lista de códigos ficam só no canal de
+// cupons e no site (id "lista_"); os de resgate seguem para as redes ("radar_").
+async function publicarLista(env, cupons, agora, fetchImpl) {
+  const { linkSlug, destino } = await linkDaLoja(env.MONITOR_DB, cupons[0].slug);
+  for (const cupom of cupons) cupom.linkSlug = linkSlug;
+  const post = await enviarPost(env, cupons[0].slug, textoDaLista(cupons), botoesDaLista(cupons), fetchImpl);
+  for (const cupom of cupons) {
+    const id = `${cupom.codigo ? "lista" : "radar"}_${cupom.chave.replace(":", "_")}`.slice(0, 100);
+    if (destino) await guardarNoSite(env, id, cupom, destino, agora);
+    await env.MONITOR_DB.prepare("UPDATE radar_cupons SET status='publicado',mensagem_canal=?,cupom_id=?,link_slug=?,regra_v=3,nota=?,ultimo_visto=?,regra_unica=?,grupo=1 WHERE chave=?")
+      .bind(post?.message_id || null, destino ? id : null, linkSlug, cupom.nota || null, agora, cupom.unico ? 1 : 0, cupom.chave).run();
   }
+  await telegram(env, "sendMessage", {
+    chat_id: env.TELEGRAM_ADMIN_ID, disable_web_page_preview: true,
+    text: `🎟 Publicado no canal de cupons: ${cupons[0].loja} · ${cupons.length} cupom(ns) num post — de @${cupons[0].canal}\n`
+      + cupons.map((c) => `• ${c.codigo || "sem código"} (${c.regra})`).join("\n"),
+    ...(post?.message_id ? { reply_markup: { inline_keyboard: [[{ text: "🗑 Apagar", callback_data: `rc:del:lista:${post.message_id}` }]] } } : {}),
+  }, fetchImpl).catch(() => {});
+}
+
+// Algum cupom do post mudou ou acabou: refaz o post com os que ainda valem;
+// sem nenhum, apaga (até 48 h) ou marca como encerrado.
+async function refazerLista(env, mensagem, agora, fetchImpl) {
+  const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,loja,codigo,regra,nota,link_slug,status,visto_em FROM radar_cupons WHERE mensagem_canal=? AND grupo=1")
+    .bind(mensagem).all();
+  const valendo = results.filter((l) => l.status === "publicado")
+    .map((l) => ({ ...l, slug: l.chave.split(":")[0], linkSlug: l.link_slug }));
+  if (valendo.length) return editarPost(env, mensagem, textoDaLista(valendo), botoesDaLista(valendo), fetchImpl);
+  if (!results.length) return null;
+  const apagado = agora - results[0].visto_em < APAGAR_ATE_S && await telegram(env, "deleteMessage",
+    { chat_id: env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, message_id: mensagem }, fetchImpl).then(() => true).catch(() => false);
+  return apagado || editarPost(env, mensagem, `❌ <b>CUPONS ENCERRADOS · ${escaparHtml(results[0].loja.toUpperCase())}</b>\n\nEstes cupons acabaram. Ative as notificações para pegar os próximos.`,
+    { inline_keyboard: [] }, fetchImpl);
+}
+
+async function publicar(env, cupom, agora, fetchImpl) {
+  const { linkSlug, destino } = await linkDaLoja(env.MONITOR_DB, cupom.slug);
+  cupom.linkSlug = linkSlug;
+  const post = await enviarPost(env, cupom.slug, textoDoPost(cupom), botoesDoPost(cupom), fetchImpl);
+  const cupomId = idDoCupom(cupom);
+  if (destino) await guardarNoSite(env, cupomId, cupom, destino, agora);
   await env.MONITOR_DB.prepare("UPDATE radar_cupons SET status='publicado',mensagem_canal=?,cupom_id=?,link_slug=?,regra_v=3,nota=?,ultimo_visto=?,regra_unica=? WHERE chave=?")
     .bind(post?.message_id || null, destino ? cupomId : null, linkSlug, cupom.nota || null, agora, cupom.unico ? 1 : 0, cupom.chave).run();
   await copiarNoPrincipal(env, cupom, agora, fetchImpl).catch(() => {});
@@ -382,7 +579,17 @@ async function publicar(env, cupom, agora, fetchImpl) {
   }, fetchImpl).catch(() => {});
 }
 
-async function encerrar(env, linha, agora, fetchImpl) {
+async function encerrar(env, linha, agora, fetchImpl, listas) {
+  if (!linha.grupo) await tirarPost(env, linha, agora, fetchImpl);
+  else if (linha.mensagem_canal) listas.add(linha.mensagem_canal);   // divide o post: refaz no fim da rodada
+  if (linha.cupom_id) {
+    await env.MONITOR_DB.prepare("UPDATE coupons SET expires_at=MIN(COALESCE(expires_at,?),?) WHERE id=?")
+      .bind(agora, agora, linha.cupom_id).run();
+  }
+  await env.MONITOR_DB.prepare("UPDATE radar_cupons SET status='encerrado' WHERE chave=?").bind(linha.chave).run();
+}
+
+async function tirarPost(env, linha, agora, fetchImpl) {
   const textoEncerrado = `❌ <b>CUPOM ENCERRADO · ${escaparHtml(linha.loja.toUpperCase())}</b>\n\n🔑 <s>${escaparHtml(linha.codigo)}</s>\n\nEste cupom acabou. Ative as notificações para pegar o próximo.`;
   const posts = [[env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, linha.mensagem_canal, linha.visto_em],
     [principalDe(env), linha.mensagem_principal, linha.principal_em]];
@@ -395,24 +602,20 @@ async function encerrar(env, linha, agora, fetchImpl) {
       : false;
     if (!apagado) await editarPost(env, mensagem, textoEncerrado, { inline_keyboard: [] }, fetchImpl, chat);
   }
-  if (linha.cupom_id) {
-    await env.MONITOR_DB.prepare("UPDATE coupons SET expires_at=MIN(COALESCE(expires_at,?),?) WHERE id=?")
-      .bind(agora, agora, linha.cupom_id).run();
-  }
-  await env.MONITOR_DB.prepare("UPDATE radar_cupons SET status='encerrado' WHERE chave=?").bind(linha.chave).run();
 }
 
-// A mesma regra veio de uma mensagem com um código só (mais confiável que a
-// lista "🎟 A regra 🎟 B regra" de outro canal): corrige o post e o site.
-async function corrigirRegra(env, linha, cupom, fetchImpl) {
+// Outra mensagem completou a regra (compra mínima, máximo) ou, vinda de um
+// código só, é mais confiável que a da lista: corrige o post e o site.
+async function corrigirRegra(env, linha, cupom, fetchImpl, listas) {
   const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
-  await env.MONITOR_DB.prepare("UPDATE radar_cupons SET regra=?,nota=?,regra_unica=1 WHERE chave=?")
-    .bind(cupom.regra, cupom.nota || null, linha.chave).run();
+  await env.MONITOR_DB.prepare("UPDATE radar_cupons SET regra=?,nota=?,regra_unica=? WHERE chave=?")
+    .bind(cupom.regra, cupom.nota || null, cupom.unico ? 1 : 0, linha.chave).run();
   if (linha.cupom_id) {
     await env.MONITOR_DB.prepare("UPDATE coupons SET condition=? WHERE id=?")
       .bind([cupom.regra, cupom.nota].filter(Boolean).join(" · ") || null, linha.cupom_id).run();
   }
-  if (linha.mensagem_canal) {
+  if (linha.grupo && linha.mensagem_canal) listas.add(linha.mensagem_canal);
+  else if (linha.mensagem_canal) {
     const [slug] = linha.chave.split(":");
     const post = { loja: linha.loja, slug, codigo: linha.codigo, regra: cupom.regra, nota: cupom.nota, linkSlug: linha.link_slug };
     await editarPost(env, linha.mensagem_canal, textoDoPost(post), botoesDoPost(post), fetchImpl);
@@ -427,7 +630,7 @@ async function corrigirRegra(env, linha, cupom, fetchImpl) {
 // perfil). Corrige o texto, o botão (página de cupons) e o site.
 async function consertarRegras(env, fetchImpl) {
   const { results = [] } = await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,regra,nota,mensagem_canal,cupom_id FROM radar_cupons
-    WHERE status='publicado' AND (link_slug IS NULL OR link_slug NOT LIKE 'cupons-%' OR COALESCE(regra_v,0)<3) LIMIT 30`).all();
+    WHERE status='publicado' AND COALESCE(grupo,0)=0 AND (link_slug IS NULL OR link_slug NOT LIKE 'cupons-%' OR COALESCE(regra_v,0)<3) LIMIT 30`).all();
   const canal = env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO;
   for (const linha of results) {
     const regra = formatarRegra(linha.regra || "");
@@ -477,6 +680,7 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   if (!lista.length) return null;
   const agora = Math.floor(agoraMs / 1000);
   let publicados = 0, encerrados = 0;
+  const listas = new Set();   // posts com vários cupons a refazer no fim
   for (const canal of lista) {
     let pagina;
     try {
@@ -495,34 +699,42 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
     const recentes = todas.filter((m) => agora - m.momento <= JANELA_S);
     await avisarHorarios(env, recentes, agora).catch(() => {});
     const candidatos = new Map();
-    // Regras de mensagens com um código só (a página inteira, para corrigir
-    // cupons já publicados a partir de uma lista de outro canal).
-    const unicas = new Map();
-    for (const { texto } of todas) {
-      if (ESGOTOU.test(texto)) continue;
-      const loja = lojaDoTexto(texto);
-      const codigos = loja && !OUTRAS_LOJAS.test(texto) ? codigosDoTexto(texto) : [];
-      if (codigos.length !== 1) continue;
-      const regra = regraNaMensagem(texto, codigos[0], 1);
-      if (regra) unicas.set(`${loja.slug}:${codigos[0]}`, { regra, nota: notaDoCupom(texto) });
+    // O que a página inteira diz de cada código, para completar ou corrigir
+    // cupons já publicados. Mensagem com um código só vale mais que lista.
+    const lidos = new Map();
+    for (const mensagem of todas) {
+      const loja = !ESGOTOU.test(mensagem.texto) && !OUTRAS_LOJAS.test(mensagem.texto) ? lojaDoTexto(mensagem.texto) : null;
+      if (!loja) continue;
+      const cupons = cuponsDaMensagem(mensagem);
+      for (const { codigo, regra, nota } of cupons) {
+        if (!regra || pareceDeVendedor(regra)) continue;
+        const chave = `${loja.slug}:${codigo}`, unico = cupons.length === 1, antes = lidos.get(chave);
+        const junta = antes && juntarRegras(antes.regra, regra);
+        if (junta) lidos.set(chave, { regra: junta, nota: antes.nota || nota, unico: antes.unico || unico });
+        else if (!antes || unico) lidos.set(chave, { regra, nota, unico });
+      }
     }
     const vistos = new Set();
-    for (const { texto } of recentes) {
+    const resgates = new Map();
+    for (const [indice, mensagem] of recentes.entries()) {
+      const { texto } = mensagem;
       if (ESGOTOU.test(texto)) continue;
       const loja = lojaDoTexto(texto);
       if (!loja || OUTRAS_LOJAS.test(texto)) continue;
-      const codigos = codigosDoTexto(texto);
-      for (const codigo of codigos) {
+      for (const codigo of codigosDoTexto(texto)) {
         const chave = `${loja.slug}:${codigo}`;
         vistos.add(chave);
-        if (candidatos.has(chave)) continue;
         // Só publica cupom com regra reconhecida (desconto em % ou R$):
         // código solto, sem valor nem mínimo, fica estranho no canal.
-        const unica = unicas.get(chave);
-        const regra = unica?.regra || regraNaMensagem(texto, codigo, codigos.length);
-        if (!regra) continue;
-        candidatos.set(chave, { chave, loja: loja.nome, slug: loja.slug, codigo, canal, regra,
-          nota: unica ? unica.nota : notaDoCupom(texto), unico: Boolean(unica) });
+        const lido = lidos.get(chave);
+        if (!lido || candidatos.has(chave)) continue;
+        candidatos.set(chave, { chave, loja: loja.nome, slug: loja.slug, codigo, canal, indice, ...lido });
+      }
+      for (const resgate of resgatesDaMensagem(mensagem)) {
+        const chave = chaveDoResgate(resgate.slug, resgate.regra, agora);
+        const ontem = chaveDoResgate(resgate.slug, resgate.regra, agora - 86400);
+        vistos.add(chave).add(ontem);
+        if (!resgates.has(chave)) resgates.set(chave, { ...resgate, chave, ontem, canal, indice });
       }
     }
     // Reapareceu no canal de origem: continua valendo ("Verificado em" no site).
@@ -534,44 +746,71 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
       await env.MONITOR_DB.prepare(`UPDATE coupons SET verified_at=?,expires_at=MAX(COALESCE(expires_at,0),?) WHERE id IN
         (SELECT cupom_id FROM radar_cupons WHERE status='publicado' AND chave IN (${marcas}))`).bind(agora, agora + VALIDADE_S, ...lote).run().catch(() => {});
     }
-    const chaves = [...new Set([...candidatos.keys(), ...unicas.keys()])];
-    const existentes = new Set();
+    const chaves = [...new Set([...candidatos.keys(), ...lidos.keys(), ...[...resgates.values()].flatMap((r) => [r.chave, r.ontem])])];
+    const existentes = new Map();
     for (let i = 0; i < chaves.length; i += 50) {
       const lote = chaves.slice(i, i + 50);
-      const { results = [] } = await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,status,regra,regra_unica,mensagem_canal,cupom_id,link_slug,mensagem_principal
+      const { results = [] } = await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,status,regra,regra_unica,nota,visto_em,grupo,mensagem_canal,cupom_id,link_slug,mensagem_principal
         FROM radar_cupons WHERE chave IN (${lote.map(() => "?").join(",")})`).bind(...lote).all();
       for (const linha of results) {
-        existentes.add(linha.chave);
-        const unica = unicas.get(linha.chave);
-        if (unica && linha.status === "publicado" && !linha.regra_unica && unica.regra !== linha.regra) {
-          await corrigirRegra(env, linha, unica, fetchImpl);
+        existentes.set(linha.chave, linha);
+        const lido = lidos.get(linha.chave);
+        if (!lido || linha.status !== "publicado") continue;
+        const junta = juntarRegras(linha.regra, lido.regra);
+        const regra = junta || (lido.unico && !linha.regra_unica ? lido.regra : linha.regra);
+        const nota = junta ? linha.nota || lido.nota : lido.nota;
+        if (regra !== linha.regra || (junta && (nota || "") !== (linha.nota || ""))) {
+          await corrigirRegra(env, linha, { regra, nota, unico: lido.unico || linha.regra_unica }, fetchImpl, listas);
         }
       }
     }
+    // Códigos novos da mesma mensagem: até 3, um post cada; lista maior, um post só.
+    const porMensagem = new Map();
     for (const cupom of candidatos.values()) {
       if (existentes.has(cupom.chave)) continue;
-      await env.MONITOR_DB.prepare("INSERT OR IGNORE INTO radar_cupons(chave,loja,codigo,canal,regra,visto_em,status) VALUES(?,?,?,?,?,?,'novo')")
-        .bind(cupom.chave, cupom.loja, cupom.codigo, canal, cupom.regra || null, agora).run();
+      porMensagem.set(cupom.indice, [...(porMensagem.get(cupom.indice) || []), cupom]);
+    }
+    const posts = [];
+    for (const novos of porMensagem.values()) {
+      if (novos.length < LISTA_MIN) posts.push(...novos.map((cupom) => [cupom]));
+      else for (let i = 0; i < novos.length; i += LISTA_POR_POST) posts.push(novos.slice(i, i + LISTA_POR_POST));
+    }
+    // Cupons de resgate: os da mesma mensagem num post; o mesmo desconto só
+    // volta depois de 20 h.
+    const resgatesNovos = new Map();
+    for (const r of resgates.values()) {
+      if (existentes.has(r.chave) || existentes.get(r.ontem)?.visto_em > agora - 20 * 3600) continue;
+      resgatesNovos.set(r.indice, [...(resgatesNovos.get(r.indice) || []), r]);
+    }
+    posts.push(...resgatesNovos.values());
+    for (const cupons of posts) {
+      for (const cupom of cupons) {
+        await env.MONITOR_DB.prepare("INSERT OR IGNORE INTO radar_cupons(chave,loja,codigo,canal,regra,visto_em,status) VALUES(?,?,?,?,?,?,'novo')")
+          .bind(cupom.chave, cupom.loja, cupom.codigo, canal, cupom.regra || null, agora).run();
+      }
       try {
-        await publicar(env, cupom, agora, fetchImpl);
-        publicados += 1;
+        if (cupons.length === 1 && cupons[0].codigo) await publicar(env, cupons[0], agora, fetchImpl);
+        else await publicarLista(env, cupons, agora, fetchImpl);
+        publicados += cupons.length;
       } catch (error) {
-        console.error(JSON.stringify({ event: "radar_publish_failed", chave: cupom.chave, reason: String(error?.message || error).slice(0, 80) }));
+        console.error(JSON.stringify({ event: "radar_publish_failed", chave: cupons[0].chave, reason: String(error?.message || error).slice(0, 80) }));
         // O Telegram recusou foto e texto: solta o cupom para a próxima leitura.
         if (error?.naoPublicado) {
-          await env.MONITOR_DB.prepare("DELETE FROM radar_cupons WHERE chave=? AND status='novo'").bind(cupom.chave).run().catch(() => {});
+          for (const { chave } of cupons) {
+            await env.MONITOR_DB.prepare("DELETE FROM radar_cupons WHERE chave=? AND status='novo'").bind(chave).run().catch(() => {});
+          }
         }
       }
     }
     // Esgotou? Os publicados que o canal de origem disse que acabaram.
     const avisos = recentes.filter((m) => ESGOTOU.test(m.texto));
     if (avisos.length) {
-      const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,loja,codigo,mensagem_canal,cupom_id,visto_em,mensagem_principal,principal_em FROM radar_cupons WHERE status='publicado' AND canal=? AND visto_em>=?")
+      const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,loja,codigo,mensagem_canal,cupom_id,visto_em,mensagem_principal,principal_em,grupo FROM radar_cupons WHERE status='publicado' AND canal=? AND visto_em>=?")
         .bind(canal, agora - 2 * 86400).all();
       for (const linha of results) {
-        const citado = avisos.some((m) => new RegExp(`(?<![A-Z0-9])${linha.codigo.replace(/[-_]/g, "\\$&")}(?![A-Z0-9])`).test(m.texto));
+        const citado = linha.codigo && avisos.some((m) => contem(m.texto, linha.codigo));
         if (!citado) continue;
-        await encerrar(env, linha, agora, fetchImpl);
+        await encerrar(env, linha, agora, fetchImpl, listas);
         encerrados += 1;
       }
     }
@@ -579,18 +818,20 @@ export async function runRadarCupons(controller, env, fetchImpl = fetch) {
   await liberarHorarios(env, agora, fetchImpl).catch(() => {});
   // Sumiu do canal de origem há 12 h: encerra (não dá para saber se ainda vale).
   // Lê a tabela inteira: só a cada 10 min.
-  const { results: sumidos = [] } = dezEmDez ? await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,mensagem_canal,cupom_id,visto_em,mensagem_principal,principal_em FROM radar_cupons
+  const { results: sumidos = [] } = dezEmDez ? await env.MONITOR_DB.prepare(`SELECT chave,loja,codigo,mensagem_canal,cupom_id,visto_em,mensagem_principal,principal_em,grupo FROM radar_cupons
     WHERE status='publicado' AND COALESCE(ultimo_visto,visto_em)<? LIMIT 20`).bind(agora - VALIDADE_S).all() : { results: [] };
   for (const linha of sumidos) {
-    await encerrar(env, linha, agora, fetchImpl);
+    await encerrar(env, linha, agora, fetchImpl, listas);
     encerrados += 1;
   }
+  for (const mensagem of listas) await refazerLista(env, mensagem, agora, fetchImpl);
   if (publicados || encerrados) console.log(JSON.stringify({ event: "radar_cupons", publicados, encerrados }));
   return { publicados, encerrados };
 }
 
 // Botão "🗑 Apagar" do aviso no admin: tira do canal de cupons e do site.
 export async function apagarCupomDoRadar(env, chave, fetchImpl = fetch) {
+  if (/^lista:\d+$/.test(chave)) return apagarLista(env, Number(chave.slice(6)), fetchImpl);
   const linha = await env.MONITOR_DB.prepare("SELECT chave,mensagem_canal,cupom_id,mensagem_principal FROM radar_cupons WHERE chave=?").bind(chave).first();
   if (!linha) return false;
   if (linha.mensagem_canal) {
@@ -601,5 +842,16 @@ export async function apagarCupomDoRadar(env, chave, fetchImpl = fetch) {
   }
   if (linha.cupom_id) await env.MONITOR_DB.prepare("DELETE FROM coupons WHERE id=?").bind(linha.cupom_id).run();
   await env.MONITOR_DB.prepare("UPDATE radar_cupons SET status='apagado' WHERE chave=?").bind(chave).run();
+  return true;
+}
+
+async function apagarLista(env, mensagem, fetchImpl) {
+  const { results = [] } = await env.MONITOR_DB.prepare("SELECT chave,cupom_id FROM radar_cupons WHERE mensagem_canal=? AND grupo=1").bind(mensagem).all();
+  if (!results.length) return false;
+  await telegram(env, "deleteMessage", { chat_id: env.TELEGRAM_CANAL_CUPONS || CANAL_CUPONS_PADRAO, message_id: mensagem }, fetchImpl).catch(() => {});
+  for (const { chave, cupom_id: cupomId } of results) {
+    if (cupomId) await env.MONITOR_DB.prepare("DELETE FROM coupons WHERE id=?").bind(cupomId).run();
+    await env.MONITOR_DB.prepare("UPDATE radar_cupons SET status='apagado' WHERE chave=?").bind(chave).run();
+  }
   return true;
 }

@@ -12,7 +12,7 @@ test("radar: lê códigos, loja e regra no formato do canal", () => {
   assert.equal(lojaDoTexto("cupom na magalu"), null);
   assert.equal(regraDoCupom("🎟️ VALEHOJE R$300 OFF acima de R$2299 🎟️ CHEGOUOFF", "VALEHOJE"), "R$300 OFF acima de R$2299");
   const pagina = msg("Shopee: use o cupom <b>BLACK20</b>", "2026-11-27T15:00:00+00:00");
-  assert.deepEqual(mensagensDaPagina(pagina), [{ texto: "Shopee: use o cupom BLACK20", momento: Date.parse("2026-11-27T15:00:00Z") / 1000 }]);
+  assert.deepEqual(mensagensDaPagina(pagina), [{ texto: "Shopee: use o cupom BLACK20", linhas: ["Shopee: use o cupom BLACK20"], momento: Date.parse("2026-11-27T15:00:00Z") / 1000 }]);
   assert.equal(radarAtivo(Date.parse("2026-11-27T13:00:00Z")), true);    // 10:00
   assert.equal(radarAtivo(Date.parse("2026-11-27T05:00:00Z")), false);   // 02:00
   assert.deepEqual(botoesDoPost({ codigo: "BLACK20", loja: "Shopee", slug: "shopee" }).inline_keyboard,
@@ -32,7 +32,7 @@ function fakeDb() {
       if (sql.startsWith("UPDATE radar_cupons SET status='publicado'")) Object.assign(radar.get(this.args.at(-1)), { status: "publicado", mensagem_canal: this.args[0], cupom_id: this.args[1], link_slug: this.args[2], regra_v: 3, nota: this.args[3], ultimo_visto: this.args[4], regra_unica: this.args[5] });
       if (sql.startsWith("UPDATE radar_cupons SET status='encerrado'")) radar.get(this.args[0]).status = "encerrado";
       if (sql.startsWith("UPDATE radar_cupons SET status='apagado'")) radar.get(this.args[0]).status = "apagado";
-      if (sql.startsWith("UPDATE radar_cupons SET regra=?,nota=?,regra_unica=1")) Object.assign(radar.get(this.args[2]), { regra: this.args[0], nota: this.args[1], regra_unica: 1 });
+      if (sql.startsWith("UPDATE radar_cupons SET regra=?,nota=?,regra_unica=?")) Object.assign(radar.get(this.args[3]), { regra: this.args[0], nota: this.args[1], regra_unica: this.args[2] });
       if (sql.includes("INSERT INTO coupons")) coupons.set(this.args[0], { id: this.args[0], code: this.args[2], expires_at: this.args[7] });
       if (sql.startsWith("UPDATE coupons SET expires_at")) coupons.get(this.args[2]).expires_at = this.args[1];
       if (sql.startsWith("DELETE FROM radar_cupons") && radar.get(this.args[0])?.status === "novo") radar.delete(this.args[0]);

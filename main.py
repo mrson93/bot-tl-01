@@ -1395,7 +1395,9 @@ def cupons_do_radar(agora=None) -> list:
             continue
         resultado.append({
             "id": cid, "fonte": str(item.get("source") or ""), "codigo": str(item.get("code") or ""),
-            "titulo": str(item.get("code") or ""), "tipo": "code", "condicao": str(item.get("condition") or ""),
+            # Cupom de resgate não tem código: o título é o desconto.
+            "titulo": str(item.get("code") or item.get("title") or ""),
+            "tipo": "code" if item.get("code") else "voucher", "condicao": str(item.get("condition") or ""),
             "destino": f"https://canaltabarato.com.br/cupom/{cid}", "ativo_em": None, "expira_em": None,
             "_fonte_obj": _LinkPronto, "_radar": True,
         })
