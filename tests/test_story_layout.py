@@ -30,7 +30,7 @@ class StoryLayoutTest(unittest.TestCase):
             with self.subTest(loja=nome):
                 logo = design.logo_loja(nome)
                 self.assertIsNotNone(logo)
-                self.assertLessEqual(logo.width, 212)
+                self.assertLessEqual(logo.width, 268 if nome == mercadolivre.NOME else 212)
                 self.assertLessEqual(logo.height, 72)
                 self.assertEqual((255, 255, 255), logo.getpixel((0, 0)))
                 canvas, draw = story_card.tela()

@@ -340,12 +340,16 @@ def logo(canvas, topo, altura=104, fundo=AMARELO):
 
 
 @lru_cache(maxsize=16)
-def logo_loja(nome, caixa=(212, 72)):
+def logo_loja(nome):
     """Logo oficial da loja sobre branco, sem mudar cor nem proporção.
 
     None quando não há arquivo (ex.: AliExpress): a arte escreve o nome.
     """
-    caminho = ASSETS / f"loja-{re.sub(r'[^a-z]', '', str(nome or '').lower())}.png"
+    chave = re.sub(r"[^a-z]", "", str(nome or "").lower())
+    caminho = ASSETS / f"loja-{chave}.png"
+    # O do Mercado Livre tem o aperto de mãos ao lado: mais largo, para o nome
+    # ficar do tamanho dos outros.
+    caixa = (268 if chave == "mercadolivre" else 212, 72)
     try:
         with Image.open(caminho) as original:
             return ImageOps.contain(original.convert("RGB"), caixa, Image.Resampling.LANCZOS)
