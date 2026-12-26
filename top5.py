@@ -53,15 +53,8 @@ def capa(titulo_, ofertas, fotos):
     gancho = f"Até {max(quedas)}% abaixo do preço anterior" if quedas else "Preço conferido agora"
     design.centro_junto(draw, TOPO + 340, gancho, design.fonte(44, "inter"),
                         design.CINZA_TEXTO, -0.02)
-    vao, borda, topo = 20, 40, TOPO + 410
-    alto = (FIM - 150 - topo - vao) // 2
-    # Três em cima e duas embaixo, com o número que a pessoa vai procurar.
-    for linha, indices in enumerate(((0, 1, 2), (3, 4))):
-        largo = (LARGURA - 2 * borda - (len(indices) - 1) * vao) // len(indices)
-        y = topo + linha * (alto + vao)
-        for coluna, i in enumerate(indices):
-            x = borda + coluna * (largo + vao)
-            design.miniatura(canvas, (x, y, x + largo, y + alto), fotos[i], i + 1)
+    # O número é o que a pessoa vai procurar no link do perfil.
+    design.mosaico(canvas, TOPO + 410, FIM - 150, fotos)
     story_card.rodape(draw, _chamada("Links no perfil"), "#ad · preços podem mudar")
     return canvas
 

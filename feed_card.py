@@ -1,45 +1,21 @@
-"""Gera os cartões 4:5 das ofertas no feed do Facebook e do X.
+"""Cartão das ofertas no feed: Facebook, X e cada produto do carrossel.
 
-Facebook (gerar): foto do produto num cartão branco sobre cinza-claro e, embaixo, loja, nome,
-preço com o selo de desconto e uma linha de fatos. O espaço que sobra vai
-sempre para a foto: a medida é feita de baixo pra cima.
-
-X (gerar_x): a mesma tela dos Stories, em fundo branco, com o nome e o preço
-em cima e o produto embaixo.
+Mesma tela dos Stories: fundo branco, loja, nome e preço em cima e o produto
+embaixo. Em 4:5 a imagem aparece inteira no post das três redes; o carrossel
+do Facebook usa a versão quadrada.
 """
 from PIL import Image, ImageDraw
 
 import design
 import story_card as base
-import telegram_poster as fmt
 import texto_natural
 
 
-LARGURA = 1080
-ALTURA = 1350
+LARGURA, ALTURA, QUADRADO = 1080, 1350, 1080
 MAX_JPEG = 1_000_000
 MARGEM = 72
 UTIL = LARGURA - 2 * MARGEM
-BORDA_FOTO = 40
-FOTO_MINIMA = 420
-RODAPE_BASE = 1298
-FATOS_BASE = 1226
-PRECO_BASE = 1152
-APERTO_TITULO = -0.022
-APERTO_PRECO = -0.045
-X_LOJA_BASE = 104
-X_TITULOS = (68, 62, 56, 50, 46)
-
-
-def _layout(titulo):
-    linhas, fonte = design.ajustar_junto(titulo, UTIL, (48, 44, 40), "inter_semi", APERTO_TITULO)
-    passo = round(fonte.size * 1.2)
-    ultima = PRECO_BASE - 174
-    primeira = ultima - passo * (len(linhas) - 1)
-    loja = primeira - round(fonte.size * 1.3)
-    return {"linhas": linhas, "titulo_fonte": fonte, "passo": passo,
-            "titulo_base": primeira, "titulo_fim": ultima, "loja_base": loja,
-            "foto": (BORDA_FOTO, BORDA_FOTO, LARGURA - BORDA_FOTO, loja - 72)}
+AVISO = 32
 
 
 def _vendas(oferta):
@@ -73,82 +49,29 @@ def _fatos(oferta, livre):
     return texto
 
 
-def _preco(draw, oferta, dados):
-    """Preço grande com o selo de desconto ao lado."""
-    texto = design.preco_texto(dados["hoje"] if dados else
-                               oferta.get("price") or oferta.get("priceMin"))
-    selo = f"-{dados['pct']}%" if dados else ""
-    fonte_selo = design.fonte(52, "inter_forte")
-    largura_selo = fonte_selo.getlength(selo) + 52 if selo else 0
-    livre = UTIL - (largura_selo + 34 if selo else 0)
-    for tamanho in range(148, 59, -4):
-        fonte = design.fonte(tamanho, "inter_forte")
-        if design.largura_junta(texto, fonte, APERTO_PRECO) <= livre:
-            break
-    fim = design.escrever_junto(draw, MARGEM - 6, PRECO_BASE, texto, fonte,
-                                design.TINTA, APERTO_PRECO)
-    if selo:
-        design.pilula(draw, (fim + 34 + largura_selo / 2, PRECO_BASE - fonte.size * 0.364),
-                      selo, fonte_selo, fundo=design.VERMELHO, folga=26, altura=84)
+def rodape(canvas, aviso):
+    """Aviso de publicidade à esquerda e logo à direita."""
+    linha = canvas.height - 52
+    design.escrever_junto(ImageDraw.Draw(canvas), MARGEM, linha, aviso,
+                          design.fonte(AVISO, "inter"), design.CINZA_TEXTO, -0.01)
+    logo = design._logo(design.BRANCO, (170, 60))
+    canvas.paste(logo, (LARGURA - MARGEM - logo.width, linha - 10 - logo.height // 2))
 
 
-def _linha_fatos(draw, oferta, dados):
-    """Preço anterior riscado (com o nome da referência) e os fatos da loja."""
-    fonte, cor = design.fonte(36, "inter"), design.CINZA_TEXTO
-    x = MARGEM
-    if dados:
-        if dados["rotulo"] != "antes":
-            x = design.escrever_junto(draw, x, FATOS_BASE, f"{dados['rotulo']}: ",
-                                      fonte, cor, -0.01)
-        fim = design.escrever_junto(draw, x, FATOS_BASE, design.preco_texto(dados["antes"]),
-                                    fonte, cor, -0.01)
-        draw.line((x - 2, FATOS_BASE - 12, fim + 2, FATOS_BASE - 12), fill=cor, width=3)
-        x = fim
-    separador = "  ·  " if dados else ""
-    livre = LARGURA - MARGEM - x - design.largura_junta(separador, fonte, -0.01)
-    fatos = _fatos(oferta, livre)
+def tela(oferta, foto, fatos="", altura=ALTURA, numero=None):
+    """Imagem do produto; `fatos` é a linha cinza logo abaixo da foto."""
+    canvas = Image.new("RGB", (LARGURA, altura), design.BRANCO)
     if fatos:
-        fatos = separador + fatos if dados else fatos[:1].upper() + fatos[1:]
-        design.escrever_junto(draw, x, FATOS_BASE, fatos, fonte, cor, -0.01)
+        design.centro_junto(ImageDraw.Draw(canvas), altura - 142, fatos[:1].upper() + fatos[1:],
+                            design.fonte(36, "inter"), design.CINZA_TEXTO, -0.01)
+    medidas = ({"loja": 84, "titulos": (60, 56, 50, 46), "folga": 36} if altura == QUADRADO
+               else {"loja": 104, "titulos": (68, 62, 56, 50, 46)})
+    base.desenhar_oferta(canvas, oferta, foto, altura - (210 if fatos else 144), numero, **medidas)
+    rodape(canvas, "#ad · preço pode mudar")
+    return canvas
 
 
 def gerar(oferta: dict) -> bytes:
     """Devolve um JPEG 4:5 pronto para ser anexado ao post do feed."""
-    canvas = Image.new("RGB", (LARGURA, ALTURA), design.CINZA_FUNDO)
-    draw = ImageDraw.Draw(canvas)
-    layout = _layout(design.nome_produto(oferta))
-    dados = design.queda(oferta)
-
-    design.cartao_foto(canvas, layout["foto"], base._baixar_imagem(oferta.get("imageUrl")))
-    design.escrever_junto(draw, MARGEM, layout["loja_base"], fmt.nome_plataforma(oferta),
-                          design.fonte(34, "inter_semi"), design.CINZA_TEXTO, -0.01)
-    y = layout["titulo_base"]
-    for linha in layout["linhas"]:
-        design.escrever_junto(draw, MARGEM, y, linha, layout["titulo_fonte"],
-                              design.TINTA, APERTO_TITULO)
-        y += layout["passo"]
-    _preco(draw, oferta, dados)
-    _linha_fatos(draw, oferta, dados)
-
-    return _fechar(canvas, design.CINZA_FUNDO)
-
-
-def _fechar(canvas, fundo):
-    """Aviso de publicidade à esquerda, logo à direita e o JPEG."""
-    design.escrever_junto(ImageDraw.Draw(canvas), MARGEM, RODAPE_BASE, "#ad · preço pode mudar",
-                          design.fonte(design.TEXTO_MINIMO, "inter"), design.CINZA_TEXTO)
-    logo = design._logo(fundo, (170, 60))
-    canvas.paste(logo, (LARGURA - MARGEM - logo.width, RODAPE_BASE - 10 - logo.height // 2))
+    canvas = tela(oferta, base._baixar_imagem(oferta.get("imageUrl")), _fatos(oferta, UTIL))
     return design.jpeg(canvas, MAX_JPEG, qualidades=(92, 86, 78, 68))
-
-
-def gerar_x(oferta: dict) -> bytes:
-    """Devolve o JPEG 4:5 do X, na mesma arte dos Stories."""
-    canvas = Image.new("RGB", (LARGURA, ALTURA), design.BRANCO)
-    fatos = _fatos(oferta, UTIL)
-    if fatos:
-        design.centro_junto(ImageDraw.Draw(canvas), FATOS_BASE - 18, fatos[:1].upper() + fatos[1:],
-                            design.fonte(36, "inter"), design.CINZA_TEXTO, -0.01)
-    base.desenhar_oferta(canvas, oferta, base._baixar_imagem(oferta.get("imageUrl")),
-                         1140 if fatos else 1206, loja=X_LOJA_BASE, titulos=X_TITULOS)
-    return _fechar(canvas, design.BRANCO)

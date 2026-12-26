@@ -133,7 +133,7 @@ class BufferXTest(unittest.TestCase):
         oferta = {"productName": "Produto", "price": 50,
                   "imageUrl": "https://imagem.test/produto.jpg"}
         with self.configuracao(), \
-             patch.object(buffer_x.feed_card, "gerar_x", return_value=b"jpeg") as arte, \
+             patch.object(buffer_x.feed_card, "gerar", return_value=b"jpeg") as arte, \
              patch.object(buffer_x.buffer_api, "publicar_confirmado") as publicar:
             buffer_x.postar(oferta, "https://oferta.test/comprar")
         arte.assert_called_once_with(oferta)

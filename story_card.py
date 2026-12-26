@@ -78,7 +78,7 @@ def _comparacao(draw, base, dados):
     design.escrever_junto(draw, fim, base, queda, forte, design.VERMELHO, -0.01)
 
 
-def layout(oferta, loja=LOJA_BASE, titulos=TITULOS):
+def layout(oferta, loja=LOJA_BASE, titulos=TITULOS, folga=64):
     """Linhas de base de cima pra baixo; a foto fica com o espaço que sobra."""
     linhas, fonte = design.ajustar_junto(design.nome_produto(oferta), UTIL,
                                          titulos, "inter_forte", APERTO_TITULO)
@@ -88,11 +88,11 @@ def layout(oferta, loja=LOJA_BASE, titulos=TITULOS):
     dados = design.queda(oferta)
     fim = preco + 74 if dados else preco
     return {"loja": loja, "linhas": linhas, "fonte": fonte, "titulo": titulo, "passo": passo,
-            "preco": preco, "dados": dados, "fim": fim, "foto": fim + 64}
+            "preco": preco, "dados": dados, "fim": fim, "foto": fim + folga}
 
 
 def desenhar_oferta(canvas, oferta, foto, fim_foto, numero=None, **medidas):
-    """Loja, nome, preço e a foto do produto até `fim_foto` (Stories e X)."""
+    """Loja, nome, preço e a foto do produto até `fim_foto`, em qualquer formato."""
     draw, pos = ImageDraw.Draw(canvas), layout(oferta, **medidas)
     _loja(canvas, draw, pos["loja"], fmt.nome_plataforma(oferta), numero)
     y = pos["titulo"]

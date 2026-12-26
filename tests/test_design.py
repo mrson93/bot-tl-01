@@ -50,7 +50,6 @@ def gerar_tudo(oferta, imagem):
         for nome, gerar in (
             ("story", lambda: story_card.gerar(oferta, LINK)),
             ("feed", lambda: feed_card.gerar(oferta)),
-            ("x", lambda: feed_card.gerar_x(oferta)),
             ("capa", lambda: carrossel_card.capa("Casa até R$ 50", [imagem] * 5)),
             ("slide", lambda: carrossel_card.slide_produto(5, oferta, imagem)),
             ("fechamento", carrossel_card.fechamento),
@@ -105,16 +104,16 @@ class RegrasDasArtesTest(unittest.TestCase):
         for nome, textos in self.casos():
             for texto, *_ in textos:
                 with self.subTest(arte=nome, texto=texto[:30]):
-                    peso = "inter_semi" if nome.startswith(("feed", "x", "story", "top5")) else "semi"
+                    peso = "semi" if nome.startswith("reel_") else "inter_semi"
                     self.assertTrue(all(design.tem_glifo(c, peso) for c in texto), texto)
 
     def test_mesmo_desconto_em_todas_as_artes(self):
         for nome, textos in gerar_tudo(NORMAL, foto()):
-            if nome in ("feed", "slide", "slide_quadrado", "reel_preco"):
+            if nome == "reel_preco":
                 with self.subTest(arte=nome):
                     selos = [t for t, *_ in textos if t.startswith("-") and t.endswith("%")]
                     self.assertEqual(["-27%"], selos)
-            elif nome in ("story", "top5_oferta", "x"):
+            elif nome in ("story", "top5_oferta", "feed", "slide", "slide_quadrado"):
                 with self.subTest(arte=nome):  # escrito letra a letra, sem selo
                     frase = "".join(t for t, *_ in textos)
                     self.assertEqual(1, frase.count("27% menor"))
@@ -124,13 +123,10 @@ class RegrasDasArtesTest(unittest.TestCase):
         with patch.object(story_card, "_baixar_imagem", return_value=foto()):
             story = story_card.gerar(PIOR, LINK)
             feed = feed_card.gerar(PIOR)
-            x = feed_card.gerar_x(PIOR)
         self.assertEqual((1080, 1920), Image.open(io.BytesIO(story)).size)
         self.assertEqual((1080, 1350), Image.open(io.BytesIO(feed)).size)
         self.assertLessEqual(len(story), 850_000)
         self.assertLessEqual(len(feed), feed_card.MAX_JPEG)
-        self.assertEqual((1080, 1350), Image.open(io.BytesIO(x)).size)
-        self.assertLessEqual(len(x), feed_card.MAX_JPEG)
 
 
 class FotoDoStoryTest(unittest.TestCase):
@@ -161,6 +157,23 @@ class FotoDoStoryTest(unittest.TestCase):
         for imagem in (None, Image.new("RGB", (4, 4), "white"),
                        Image.new("RGB", (600, 600), "white")):
             self.colar(imagem)
+
+
+class CapaTest(unittest.TestCase):
+    def test_foto_alta_de_fundo_liso_entra_inteira_no_quadro_largo(self):
+        foto_alta = Image.new("RGB", (600, 600), "#AA6633")
+        foto_alta.paste("#101010", (250, 10, 350, 590))  # produto de ponta a ponta
+        quadro = design._quadro(foto_alta, 490, 300)
+        self.assertEqual((490, 300), quadro.size)
+        coluna = [quadro.getpixel((245, y)) for y in range(300)]
+        self.assertGreater(sum(max(p) > 60 for p in coluna), 4)  # sobra fundo em cima e embaixo
+        self.assertLess(max(abs(a - b) for a, b in zip(quadro.getpixel((3, 150)), (170, 102, 51))), 6)
+
+    def test_cenario_cobre_o_quadro_e_sem_foto_fica_cinza(self):
+        cena = Image.linear_gradient("L").resize((600, 600)).convert("RGB")
+        self.assertEqual((490, 300), design._quadro(cena, 490, 300).size)
+        cinza = design._quadro(None, 490, 300)
+        self.assertEqual({(245, 245, 247)}, set(cinza.getdata()))
 
 
 class DescontoTest(unittest.TestCase):

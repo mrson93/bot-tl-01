@@ -615,7 +615,7 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
         # Uma foto por produto, baixada uma vez só para as duas redes.
         baixar = functools.cache(story_card._baixar_imagem)
         slides = {canal: carrossel_card.gerar(
-            titulo, ofertas, baixar, escura=agora.date().toordinal() % 2 == 1,
+            titulo, ofertas, baixar,
             altura=(carrossel_card.QUADRADO if canal == carrossel.NOME_FACEBOOK
                     else carrossel_card.ALTURA)) for canal, _ in destinos}
         textos = {carrossel.NOME_INSTAGRAM: carrossel.legenda(titulo, ofertas, pergunta),

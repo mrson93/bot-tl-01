@@ -59,15 +59,19 @@ def largura_texto(draw, texto, fonte_):
     return x1 - x0
 
 
-def quebrar(draw, texto, fonte_, largura):
-    """Quebra o texto inteiro em linhas, sem cortar nem acrescentar nada."""
-    linhas, atual = [], ""
+def _palavras(texto):
+    """"R$" nunca fica sozinho no fim da linha: anda junto com o número."""
     palavras = str(texto or "Oferta").split()
-    # "R$" nunca fica sozinho no fim da linha: anda junto com o número.
     for i in range(len(palavras) - 2, -1, -1):
         if palavras[i] == "R$":
             palavras[i:i + 2] = [f"R$ {palavras[i + 1]}"]
-    for palavra in palavras:
+    return palavras
+
+
+def quebrar(draw, texto, fonte_, largura):
+    """Quebra o texto inteiro em linhas, sem cortar nem acrescentar nada."""
+    linhas, atual = [], ""
+    for palavra in _palavras(texto):
         teste = f"{atual} {palavra}".strip()
         if largura_texto(draw, teste, fonte_) <= largura:
             atual = teste
@@ -109,7 +113,7 @@ def escrever_junto(draw, x, base, texto, fonte_, cor=TINTA, aperto=0.0):
 def quebrar_junto(texto, fonte_, largura, aperto):
     """Como quebrar(), para texto com o espaço entre letras alterado."""
     linhas, atual = [], ""
-    for palavra in texto.split():
+    for palavra in _palavras(texto):
         teste = f"{atual} {palavra}".strip()
         if largura_junta(teste, fonte_, aperto) <= largura:
             atual = teste
@@ -401,22 +405,72 @@ def foto_solta(canvas, caixa, foto):
         colar_arredondado(canvas, imagem, x, y, 60)
 
 
+def _continuar_fundo(foto, largura, altura):
+    """Foto inteira com o próprio fundo continuado até a borda do quadro.
+
+    Só quando esse fundo é liso; com cenário, devolve None.
+    """
+    inteira = ImageOps.contain(foto, (largura, altura), Image.Resampling.LANCZOS)
+    w, h = inteira.size
+    x, y = (largura - w) // 2, (altura - h) // 2
+    if x > 0:
+        faixas = (((0, 0, 2, h), (0, 0, x + 1, h)), ((w - 2, 0, w, h), (x + w - 1, 0, largura, h)))
+    else:
+        faixas = (((0, 0, w, 2), (0, 0, w, y + 1)), ((0, h - 2, w, h), (0, y + h - 1, w, altura)))
+    quadro = Image.new("RGB", (largura, altura), CINZA_FUNDO)
+    for origem, destino in faixas:
+        faixa = inteira.crop(origem)
+        amostra = faixa.resize((1, 12) if x > 0 else (12, 1), Image.Resampling.BOX)
+        if any(maior - menor > 60 for menor, maior in amostra.getextrema()):
+            return None
+        tamanho = (destino[2] - destino[0], destino[3] - destino[1])
+        if min(tamanho) > 0:
+            quadro.paste(faixa.resize(tamanho, Image.Resampling.BILINEAR), destino[:2])
+    quadro.paste(inteira, (x, y))
+    return quadro
+
+
+def _quadro(foto, largura, altura):
+    """Conteúdo de um quadro da capa, sem o número."""
+    quadro = Image.new("RGB", (largura, altura), CINZA_FUNDO)
+    if foto is None or min(foto.size) < 8:
+        return quadro
+    nivel = _nivel_do_fundo(foto)
+    if nivel:
+        recorte = _recortar_fundo(foto, nivel)
+        # Abaixo do número ou ao lado dele: vale onde o produto fica maior.
+        abaixo = _caber(recorte, largura - 72, altura - 150)
+        ao_lado = _caber(recorte, largura - 220, altura - 72)
+        produto, topo = ((ao_lado, (altura - ao_lado.height) // 2) if ao_lado.width > abaixo.width
+                         else (abaixo, 100 + (altura - 136 - abaixo.height) // 2))
+        # Multiplicar troca o branco da foto pelo cinza do quadro.
+        produto = ImageChops.multiply(produto, Image.new("RGB", produto.size, CINZA_FUNDO))
+        quadro.paste(produto, ((largura - produto.width) // 2, topo))
+        return quadro
+    cobre = max(largura / foto.width, altura / foto.height)
+    cortado = 1 - (largura * altura) / (foto.width * foto.height * cobre * cobre)
+    # Cortaria o produto: tenta a foto inteira, continuando o fundo dela.
+    inteira = _continuar_fundo(foto, largura, altura) if cortado > 0.25 else None
+    return inteira or ImageOps.fit(foto, (largura, altura), Image.Resampling.LANCZOS)
+
+
 def miniatura(canvas, caixa, foto, numero):
     """Quadro da capa: produto sobre cinza-claro ou a foto cobrindo o quadro."""
     x0, y0, x1, y1 = (round(v) for v in caixa)
-    largura, altura = x1 - x0, y1 - y0
-    nivel = _nivel_do_fundo(foto)
-    if nivel:
-        quadro = Image.new("RGB", (largura, altura), CINZA_FUNDO)
-        produto = _caber(_recortar_fundo(foto, nivel), largura - 72, altura - 150)
-        # Multiplicar troca o branco da foto pelo cinza do quadro.
-        produto = ImageChops.multiply(produto, Image.new("RGB", produto.size, CINZA_FUNDO))
-        quadro.paste(produto, ((largura - produto.width) // 2,
-                               100 + (altura - 136 - produto.height) // 2))
-    else:
-        quadro = ImageOps.fit(foto, (largura, altura), Image.Resampling.LANCZOS)
-    colar_arredondado(canvas, quadro, x0, y0, 48)
+    colar_arredondado(canvas, _quadro(foto, x1 - x0, y1 - y0), x0, y0, 48)
     bola_numero(canvas, x0 + 60, y0 + 60, 36, numero)
+
+
+def mosaico(canvas, topo, fim, fotos):
+    """Cinco produtos numerados: três em cima e dois embaixo."""
+    vao, borda = 20, 40
+    alto = (fim - topo - vao) // 2
+    for linha, indices in enumerate(((0, 1, 2), (3, 4))):
+        largo = (LARGURA - 2 * borda - (len(indices) - 1) * vao) // len(indices)
+        y = topo + linha * (alto + vao)
+        for coluna, i in enumerate(i for i in indices if i < len(fotos)):
+            x = borda + coluna * (largo + vao)
+            miniatura(canvas, (x, y, x + largo, y + alto), fotos[i], i + 1)
 
 
 def bola_numero(canvas, cx, cy, raio, numero):

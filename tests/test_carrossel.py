@@ -112,6 +112,9 @@ class RegrasDoCarrosselTest(unittest.TestCase):
             linhas = carrossel_card.design.quebrar(draw, texto, f, largura)
             self.assertFalse(any(linha.endswith("R$") for linha in linhas), (largura, linhas))
             self.assertEqual("PRESENTES ATÉ R$ 100 E KITS ATÉ R$ 50", " ".join(linhas))
+            linhas = carrossel_card.design.quebrar_junto(texto, f, largura, -0.045)
+            self.assertFalse(any(linha.endswith("R$") for linha in linhas), (largura, linhas))
+            self.assertEqual(texto, " ".join(linhas))
 
     def test_titulo_sem_resto_do_cartao_e_sem_nome_fica_de_fora(self):
         self.assertEqual("O segredo", carrossel_card.titulo_do_slide(
@@ -121,11 +124,9 @@ class RegrasDoCarrosselTest(unittest.TestCase):
         tema = next(t for t in carrossel.TEMAS if t[0] == "casa50")
         self.assertFalse(carrossel.cabe_na_lista([], oferta(9, productName="60% offTermina amanhã"), tema))
 
-    def test_gancho_economia_e_confianca_usam_dados_reais(self):
+    def test_gancho_e_confianca_usam_dados_reais(self):
         ofertas = [oferta(1, price=196.0, _media_30d=289.9), oferta(2, price=43.02, priceDiscountRate=46)]
-        self.assertEqual("até -46% · a partir de R$ 43,02", carrossel_card.gancho_da_capa(ofertas))
-        self.assertEqual("você economiza R$ 93,90", carrossel_card.economia(ofertas[0]))
-        self.assertEqual("", carrossel_card.economia(oferta(3, priceDiscountRate=0)))
+        self.assertEqual("Até 46% menor · a partir de R$ 43,02", carrossel_card.gancho_da_capa(ofertas))
         self.assertEqual("menor preço em 30 dias · nota 4,8", carrossel_card.linha_de_confianca(
             oferta(4, menorPrecoLojaDias=30, ratingStar=4.8, sales=5000)))
         self.assertEqual("", carrossel_card.linha_de_confianca(oferta(5, ratingStar=4.2, sales=10)))

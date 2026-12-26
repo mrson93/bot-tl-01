@@ -2,7 +2,7 @@
 
 Uso: python scripts/folha_layouts.py [pasta_de_saida]
 
-Gera cada arte (Story, Top 5, feed, X, carrossel e cenas do Reel) com uma foto
+Gera cada arte (Story, Top 5, feed, carrossel e cenas do Reel) com uma foto
 desenhada aqui (não baixa nada) e monta folha.jpg e pior_caso.jpg para
 olhar antes de publicar mudanças de layout.
 """
@@ -52,8 +52,7 @@ def artes(oferta, com_foto=True):
     original = story_card._baixar_imagem
     story_card._baixar_imagem = lambda url: imagem
     try:
-        lista = [("story", story_card.gerar(oferta, LINK)), ("feed", feed_card.gerar(oferta)),
-                 ("x", feed_card.gerar_x(oferta))]
+        lista = [("story", story_card.gerar(oferta, LINK)), ("feed", feed_card.gerar(oferta))]
     finally:
         story_card._baixar_imagem = original
     lista.append(("capa", carrossel_card.capa("Casa até R$ 50", [imagem] * 5)))

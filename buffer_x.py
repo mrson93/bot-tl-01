@@ -88,7 +88,7 @@ def postar(oferta: dict, link_afiliado: str) -> None:
         raise RuntimeError("Buffer não configurado para o X")
     texto = montar_texto(oferta, link_afiliado)
     try:
-        card = feed_card.gerar_x(oferta)
+        card = feed_card.gerar(oferta)
     except (OSError, RuntimeError, ValueError) as erro:
         print("   ⚠️  X sem card personalizado: "
               f"{seguranca.redigir_segredos(erro)}")

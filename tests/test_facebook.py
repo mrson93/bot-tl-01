@@ -86,11 +86,7 @@ class FacebookTest(unittest.TestCase):
         self.assertLessEqual(len(conteudo), feed_card.MAX_JPEG)
 
         nome = design.nome_produto({"productName": titulo})
-        layout = feed_card._layout(nome)
-        self.assertEqual(nome, " ".join(layout["linhas"]))
-        self.assertLessEqual(len(layout["linhas"]), 3)
-        self.assertGreaterEqual(layout["foto"][3] - layout["foto"][1], feed_card.FOTO_MINIMA)
-        self.assertLess(layout["foto"][3], layout["loja_base"] - 34)
+        self.assertEqual(nome, " ".join(feed_card.base.layout({"productName": titulo})["linhas"]))
 
     def test_facebook_nao_corta_titulo_com_reticencias(self):
         titulo = "Conjunto completo para cozinha com vários acessórios úteis"
@@ -114,24 +110,20 @@ class FacebookTest(unittest.TestCase):
         self.assertEqual("Produto completo enviado pelo catálogo", nome)
 
     def test_card_mostra_loja_aviso_e_so_fatos_informados(self):
-        def textos(oferta, gerar=feed_card.gerar):
+        def textos(oferta):
             with patch.object(feed_card.base, "_baixar_imagem", return_value=None), \
                  patch.object(design, "escrever_junto", wraps=design.escrever_junto) as escrever:
-                gerar(oferta)
+                feed_card.gerar(oferta)
             return [c.args[3] for c in escrever.call_args_list]
         simples = textos({"fonte": "Amazon", "productName": "Produto", "price": 50})
-        self.assertEqual(["Amazon", "Produto", "R$ 50,00", "#ad · preço pode mudar"], simples)
+        self.assertEqual(["Amazon", "Produto", "R$ 50,00", "Foto na loja",
+                          "#ad · preço pode mudar"], simples)
         completa = textos({"fonte": "Shopee", "productName": "Produto", "price": 50,
                            "sales": 3368, "ratingStar": 4.8})
         self.assertIn("Mais de 3 mil vendidos · nota 4,8", completa)
         amazon = textos({"fonte": "Amazon", "productName": "Produto", "price": 50,
                          "comprasMes": 1000})
         self.assertIn("Mais de mil compras no último mês", amazon)
-        # A arte do X mostra os mesmos fatos e o mesmo aviso.
-        no_x = textos({"fonte": "Shopee", "productName": "Produto", "price": 50,
-                       "sales": 3368, "ratingStar": 4.8}, feed_card.gerar_x)
-        self.assertCountEqual(["Shopee", "Produto", "R$ 50,00", "Mais de 3 mil vendidos · nota 4,8",
-                               "Foto na loja", "#ad · preço pode mudar"], no_x)
 
     def test_foto_recusada_cai_para_post_de_link(self):
         oferta = {"fonte": "Shopee", "productName": "Produto", "price": 50,
