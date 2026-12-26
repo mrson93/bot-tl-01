@@ -1,4 +1,7 @@
-"""Slides do carrossel do Instagram (1080×1350, 4:5): capa, 1 por produto e fechamento.
+"""Slides do carrossel: capa, 1 por produto e fechamento.
+
+Instagram em 4:5 (1080×1350). O Facebook junta as fotos do post numa montagem
+de quadrados e cortava o topo e a base: para ele os slides saem em 1080×1080.
 
 Usa os blocos de design.py (logo, cartão da foto, bloco de preço) e o
 download de fotos dos Stories. Cada slide sai em JPEG de até 850 KB, o limite
@@ -12,9 +15,10 @@ import design
 import story_card as card
 
 LARGURA, ALTURA = 1080, 1350
+QUADRADO = 1080
 LIMITE_BYTES = 850_000
 ENDERECO_ACHADOS = "canaltabarato.com.br/achados"
-RODAPE = 1300
+MARGEM_BASE = 50
 # Regras do carrossel (14/12/2026), para não sair com cara de arte genérica:
 # nenhum texto abaixo de 32 px (legível no celular), "R$" sempre junto do
 # número (design.quebrar), título sem resto de selo/preço da loja.
@@ -73,28 +77,34 @@ def linha_de_confianca(oferta):
     return " · ".join(partes[:2])
 
 
-def _base(fundo=design.AMARELO):
-    canvas = Image.new("RGB", (LARGURA, ALTURA), fundo)
-    design.logo(canvas, 50, altura=96, fundo=fundo)
+def _base(fundo=design.AMARELO, altura=ALTURA):
+    canvas = Image.new("RGB", (LARGURA, altura), fundo)
+    if altura == QUADRADO:
+        design.logo(canvas, 34, altura=74, fundo=fundo)
+    else:
+        design.logo(canvas, 50, altura=96, fundo=fundo)
     return canvas, ImageDraw.Draw(canvas)
 
 
-def capa(titulo_tema, fotos, ofertas=(), escura=False):
+def capa(titulo_tema, fotos, ofertas=(), escura=False, altura=ALTURA):
     """Título do tema, o gancho (maior queda e menor preço), o primeiro achado
     em destaque e os demais em miniatura: no feed, 5 miniaturas iguais ficavam
     pequenas demais para dizer o que tem dentro. A versão escura alterna com a
     amarela, para o feed não virar uma parede da mesma capa."""
     cor = design.AMARELO if escura else design.TINTA
-    canvas, draw = _base(design.TINTA if escura else design.AMARELO)
-    linhas, fonte = design.ajustar(draw, titulo_tema, 960, 260, (104, 96, 88, 80, 72),
+    quadrado = altura == QUADRADO
+    canvas, draw = _base(design.TINTA if escura else design.AMARELO, altura)
+    linhas, fonte = design.ajustar(draw, titulo_tema, 960, 210 if quadrado else 260,
+                                   (96, 88, 80, 72, 64) if quadrado else (104, 96, 88, 80, 72),
                                    peso="forte", max_linhas=3, cortar=True)
-    y = design.texto_centro(draw, 200, linhas, fonte, cor=cor)
+    y = design.texto_centro(draw, 132 if quadrado else 200, linhas, fonte, cor=cor)
     texto_gancho = gancho_da_capa(ofertas) or f"{len(fotos)} achados com preço em queda"
     f_gancho = design.fonte(44, "forte")
     caixa = design.pilula(draw, (LARGURA // 2, y + 30 + 33), texto_gancho, f_gancho,
                           fundo=design.VERMELHO, folga=32, altura=66)
     lado, vao = 180, 24
-    linha_mini = ALTURA - 150 - lado
+    # Na montagem do Facebook não há lado para arrastar: sem a chamada, sobra foto.
+    linha_mini = altura - (44 if quadrado else 150) - lado
     design.cartao_foto(canvas, (design.MARGEM, int(caixa[3]) + 32, LARGURA - design.MARGEM,
                                 linha_mini - vao), fotos[0] if fotos else None, numero=1)
     resto = list(fotos[1:5])
@@ -107,24 +117,27 @@ def capa(titulo_tema, fotos, ofertas=(), escura=False):
             ajustada = ImageOps.contain(foto, (lado - 28, lado - 28), Image.Resampling.LANCZOS)
             canvas.paste(ajustada, (x + (lado - ajustada.width) // 2,
                                     linha_mini + (lado - ajustada.height) // 2))
-    design.texto_centro(draw, ALTURA - 104, "arrasta pro lado »", design.fonte(52, "forte"),
-                        cor=cor)
+    if not quadrado:
+        design.texto_centro(draw, altura - 104, "arrasta pro lado »", design.fonte(52, "forte"),
+                            cor=cor)
     return canvas
 
 
-def slide_produto(numero, oferta, foto):
-    canvas, draw = _base()
+def slide_produto(numero, oferta, foto, altura=ALTURA):
+    canvas, draw = _base(altura=altura)
+    base = altura - MARGEM_BASE
     titulo = titulo_do_slide(oferta)
     texto_economia, confianca = economia(oferta), linha_de_confianca(oferta)
     f_economia = design.fonte(40, "forte")
     f_confianca = design.fonte(34, "semi")
-    fim_preco = RODAPE - 44 - (60 if texto_economia else 0)
+    fim_preco = base - 44 - (60 if texto_economia else 0)
     preco_topo = fim_preco - design.altura_preco(oferta, 112)
     topo_confianca = preco_topo - (24 + design.altura_linha(f_confianca) if confianca else 0)
     linhas, fonte = design.ajustar(draw, titulo, 960, 120, (46, 42, 38, 34),
                                    max_linhas=2, cortar=True)
     titulo_topo = topo_confianca - 24 - design.altura_bloco(linhas, fonte)
-    design.cartao_foto(canvas, (design.MARGEM, 176, LARGURA - design.MARGEM, titulo_topo - 32),
+    design.cartao_foto(canvas, (design.MARGEM, 128 if altura == QUADRADO else 176,
+                                LARGURA - design.MARGEM, titulo_topo - 32),
                        foto, numero=numero)
     design.texto_centro(draw, titulo_topo, linhas, fonte)
     if confianca:
@@ -132,26 +145,27 @@ def slide_produto(numero, oferta, foto):
     design.bloco_preco(draw, preco_topo, oferta, tamanho=112)
     if texto_economia:
         design.texto_centro(draw, fim_preco + 16, texto_economia, f_economia, cor=design.VERMELHO)
-    design.texto_centro(draw, RODAPE - 14,
+    design.texto_centro(draw, base - 14,
                         f"{oferta.get('fonte') or 'Loja'} · #ad · preço pode mudar",
                         design.fonte(FONTE_MINIMA, "semi"))
     return canvas
 
 
-def fechamento():
-    canvas, draw = _base()
-    y = design.texto_centro(draw, 330, "Salva pra não perder", design.fonte(84, "forte"))
+def fechamento(altura=ALTURA):
+    canvas, draw = _base(altura=altura)
+    quadrado = altura == QUADRADO
+    y = design.texto_centro(draw, 200 if quadrado else 330, "Salva pra não perder", design.fonte(84, "forte"))
     y = design.texto_centro(draw, y + 18, "e manda pra quem precisa", design.fonte(46, "semi"))
-    y = design.texto_centro(draw, y + 110, "Links no perfil", design.fonte(72, "forte"))
+    y = design.texto_centro(draw, y + (80 if quadrado else 110), "Links no perfil", design.fonte(72, "forte"))
     fonte = design.fonte(54, "forte")
     caixa = (design.MARGEM, y + 28, LARGURA - design.MARGEM, y + 140)
     draw.rounded_rectangle(caixa, radius=design.RAIO, fill=design.BRANCO)
     draw.text((LARGURA // 2, (caixa[1] + caixa[3]) // 2), ENDERECO_ACHADOS,
               font=fonte, fill=design.TINTA, anchor="mm")
-    y = design.texto_centro(draw, caixa[3] + 150, "Mais ofertas todo dia no Telegram:",
+    y = design.texto_centro(draw, caixa[3] + (90 if quadrado else 150), "Mais ofertas todo dia no Telegram:",
                             design.fonte(42, "semi"))
     design.texto_centro(draw, y + 12, "canal Tá Barato", design.fonte(48, "forte"))
-    design.texto_centro(draw, RODAPE - 14, "#ad · preços podem mudar",
+    design.texto_centro(draw, altura - MARGEM_BASE - 14, "#ad · preços podem mudar",
                         design.fonte(FONTE_MINIMA, "semi"))
     return canvas
 
@@ -163,10 +177,10 @@ def jpeg(imagem) -> bytes:
         raise ValueError("Slide do carrossel passou de 850 KB") from erro
 
 
-def gerar(titulo_tema, ofertas, baixar=card._baixar_imagem, escura=False):
+def gerar(titulo_tema, ofertas, baixar=card._baixar_imagem, escura=False, altura=ALTURA):
     """Lista de JPEGs: capa, um por oferta (na ordem) e fechamento."""
     fotos = [baixar(o.get("imageUrl")) for o in ofertas]
-    slides = [capa(titulo_tema, fotos, ofertas, escura)]
-    slides += [slide_produto(i, o, f) for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
-    slides.append(fechamento())
+    slides = [capa(titulo_tema, fotos, ofertas, escura, altura)]
+    slides += [slide_produto(i, o, f, altura) for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
+    slides.append(fechamento(altura))
     return [jpeg(s) for s in slides]

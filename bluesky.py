@@ -75,7 +75,10 @@ def _sessao() -> dict:
 
 
 def _upload_imagem(jwt: str, url_imagem: str, oferta=None, hosts=None):
-    """Baixa a imagem do produto e envia pro Bluesky. Retorna o 'blob' ou None."""
+    """Baixa a imagem do produto e envia pro Bluesky.
+
+    Retorna {"image": blob, "aspectRatio": ...} para o post, ou None.
+    """
     if not url_imagem:
         return _imagem_omitida("imagem ausente na oferta", "ausente", oferta)
     try:
@@ -145,7 +148,22 @@ def _upload_imagem(jwt: str, url_imagem: str, oferta=None, hosts=None):
     blob = r.json().get("blob")
     if not blob:
         return _imagem_omitida("Bluesky não retornou o identificador da imagem")
-    return blob
+    return {"image": blob, **_proporcao(bytes(dados))}
+
+
+def _proporcao(dados: bytes) -> dict:
+    """Largura e altura da foto: sem isso o app mostra um quadrado com faixas."""
+    try:
+        with Image.open(BytesIO(dados)) as foto:
+            largura, altura = foto.size
+            if foto.getexif().get(0x0112, 1) >= 5:  # foto deitada pela câmera
+                largura, altura = altura, largura
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return {}
+    # Muito comprida, o app cortaria: no quadrado ela continua inteira.
+    if min(largura, altura) < 1 or altura > 2 * largura:
+        return {}
+    return {"aspectRatio": {"width": largura, "height": altura}}
 
 
 def _comprimir(dados: bytes) -> bytes:
@@ -198,11 +216,11 @@ def postar(oferta: dict, link_afiliado: str) -> None:
         }],
     }
 
-    blob = _upload_imagem(jwt, oferta.get("imageUrl"), oferta)
-    if blob:
+    imagem = _upload_imagem(jwt, oferta.get("imageUrl"), oferta)
+    if imagem:
         record["embed"] = {
             "$type": "app.bsky.embed.images",
-            "images": [{"alt": oferta.get("productName", "Oferta"), "image": blob}],
+            "images": [{"alt": oferta.get("productName", "Oferta"), **imagem}],
         }
 
     pds = _pds()
@@ -412,11 +430,12 @@ def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str = "") -> Non
         "facets": [{"index": {"byteStart": fim - len(link.encode("utf-8")), "byteEnd": fim},
                     "features": [{"$type": "app.bsky.richtext.facet#link", "uri": link}]}],
     }
-    imagem = fmt.imagem_resumo_cupons(cupons)
-    blob = _upload_imagem(sess["accessJwt"], imagem, hosts=("canaltabarato.com.br",)) if imagem else None
-    if blob:
+    url_imagem = fmt.imagem_resumo_cupons(cupons)
+    imagem = (_upload_imagem(sess["accessJwt"], url_imagem, hosts=("canaltabarato.com.br",))
+              if url_imagem else None)
+    if imagem:
         record["embed"] = {"$type": "app.bsky.embed.images",
-                           "images": [{"alt": "Cupons do momento", "image": blob}]}
+                           "images": [{"alt": "Cupons do momento", **imagem}]}
     resposta = requests.post(
         f"{_pds()}/xrpc/com.atproto.repo.createRecord",
         headers={"Authorization": f"Bearer {sess['accessJwt']}"},

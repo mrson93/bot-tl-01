@@ -153,7 +153,8 @@ class FilaBluesky(unittest.TestCase):
                    "condicao": "Compra mínima R$ 1.999 · Limite de R$ 300"} for i in range(1, 7)]
         resposta = Mock(status_code=200)
         with patch.object(bluesky, "_sessao", return_value={"accessJwt": "j", "did": "d"}), \
-             patch.object(bluesky, "_upload_imagem", return_value={"b": 1}), \
+             patch.object(bluesky, "_upload_imagem", return_value={
+                 "image": {"b": 1}, "aspectRatio": {"width": 4, "height": 3}}), \
              patch.object(bluesky.requests, "post", return_value=resposta) as post:
             bluesky.postar_resumo_cupons(cupons, "https://canaltabarato.com.br/cupons", "x")
         registro = post.call_args.kwargs["json"]["record"]
@@ -162,7 +163,8 @@ class FilaBluesky(unittest.TestCase):
         faixa = registro["facets"][0]["index"]
         self.assertEqual("https://canaltabarato.com.br/cupons?c=bsky",
                          registro["text"].encode()[faixa["byteStart"]:faixa["byteEnd"]].decode())
-        self.assertIn("embed", registro)
+        self.assertEqual([{"alt": "Cupons do momento", "image": {"b": 1},
+                           "aspectRatio": {"width": 4, "height": 3}}], registro["embed"]["images"])
 
 
 if __name__ == "__main__":

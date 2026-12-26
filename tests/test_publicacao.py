@@ -200,6 +200,25 @@ class PublicacaoTest(unittest.TestCase):
         self.assertTrue(imagem.fechada)
         postar.assert_not_called()
 
+    def test_bluesky_informa_a_proporcao_da_foto(self):
+        from PIL import Image
+
+        def foto(largura, altura, orientacao=None):
+            arquivo, exif = io.BytesIO(), Image.Exif()
+            if orientacao:
+                exif[0x0112] = orientacao
+            Image.new("RGB", (largura, altura), "red").save(arquivo, "JPEG", exif=exif)
+            return arquivo.getvalue()
+
+        self.assertEqual({"aspectRatio": {"width": 884, "height": 1000}},
+                         bluesky._proporcao(foto(884, 1000)))
+        # Foto deitada pela câmera: vale o lado em que ela aparece.
+        self.assertEqual({"aspectRatio": {"width": 300, "height": 400}},
+                         bluesky._proporcao(foto(400, 300, orientacao=6)))
+        # Comprida demais (o app cortaria) ou ilegível: segue sem proporção.
+        self.assertEqual({}, bluesky._proporcao(foto(300, 900)))
+        self.assertEqual({}, bluesky._proporcao(b"nao e imagem"))
+
     def test_bluesky_comprime_foto_acima_de_1_mb_em_vez_de_descartar(self):
         import os
         from PIL import Image
@@ -220,8 +239,10 @@ class PublicacaoTest(unittest.TestCase):
              patch.object(bluesky.requests, "get", return_value=FotoGrande()), \
              patch.object(bluesky.requests, "post",
                           return_value=Resposta({"blob": {"ref": "x"}})) as postar:
-            self.assertEqual({"ref": "x"},
-                             bluesky._upload_imagem("jwt", "https://cf.shopee.com.br/x.png"))
+            imagem = bluesky._upload_imagem("jwt", "https://cf.shopee.com.br/x.png")
+        self.assertEqual({"ref": "x"}, imagem["image"])
+        # A proporção é a da foto enviada, já reduzida.
+        self.assertEqual(imagem["aspectRatio"]["width"], imagem["aspectRatio"]["height"])
         enviado = postar.call_args.kwargs
         self.assertLessEqual(len(enviado["data"]), bluesky.MAX_IMAGEM_BYTES)
         self.assertEqual("image/jpeg", enviado["headers"]["Content-Type"])

@@ -6,6 +6,7 @@ Como usar:
   python main.py --once     roda so uma vez (bom pra testar)
   python main.py --check    so confere se as configuracoes estao certas
 """
+import functools
 import json
 import random
 import sys
@@ -611,13 +612,18 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
                 except Exception as erro:
                     print(f"   ⚠️  Carrossel com link oficial: {seguranca.redigir_segredos(erro)}")
             itens.append(carrossel.item_da_pagina(i, oferta, link))
-        slides = carrossel_card.gerar(titulo, ofertas, escura=agora.date().toordinal() % 2 == 1)
+        # Uma foto por produto, baixada uma vez só para as duas redes.
+        baixar = functools.cache(story_card._baixar_imagem)
+        slides = {canal: carrossel_card.gerar(
+            titulo, ofertas, baixar, escura=agora.date().toordinal() % 2 == 1,
+            altura=(carrossel_card.QUADRADO if canal == carrossel.NOME_FACEBOOK
+                    else carrossel_card.ALTURA)) for canal, _ in destinos}
         textos = {carrossel.NOME_INSTAGRAM: carrossel.legenda(titulo, ofertas, pergunta),
                   carrossel.NOME_FACEBOOK: carrossel.legenda_facebook(
                       titulo, ofertas, itens, pergunta)}
         # A página dos links vai antes do post: quem abrir a bio já encontra a lista.
         carrossel.publicar_na_pagina(tema[0], titulo, itens, agora)
-        urls = carrossel._hospedar(slides)
+        urls = {canal: carrossel._hospedar(imagens) for canal, imagens in slides.items()}
     except Exception as erro:
         print(f"   ⚠️  Carrossel não montado: {seguranca.redigir_segredos(erro)}")
         observabilidade.evento("campanha_falha", canal="Carrossel", fonte="Carrossel", motivo="montagem")
@@ -626,7 +632,7 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
     publicados, falhas = 0, []
     for canal, postar in destinos:
         try:
-            media_id = postar(urls, textos[canal])
+            media_id = postar(urls[canal], textos[canal])
         except Exception as erro:
             falhas.append(canal)
             observabilidade.evento("campanha_falha", canal=canal, fonte="Carrossel",
@@ -639,7 +645,7 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
         store.marcar_campanha_enviada(data, campanha, canal)
         observabilidade.evento("campanha_publicada", canal=canal, fonte="Carrossel",
                                motivo="manual" if forcar else "automatica")
-        print(f"🖼 Carrossel no {canal}: {titulo} ({len(slides)} imagens)")
+        print(f"🖼 Carrossel no {canal}: {titulo} ({len(slides[canal])} imagens)")
     if publicados:
         for canal in falhas:
             store.marcar_campanha_enviada(data, campanha, canal)

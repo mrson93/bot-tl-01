@@ -1,3 +1,4 @@
+import io
 import tempfile
 import unittest
 from datetime import date, datetime
@@ -52,6 +53,17 @@ class SlidesTest(unittest.TestCase):
             self.assertLessEqual(len(slide), carrossel_card.LIMITE_BYTES)
         from io import BytesIO
         self.assertEqual((1080, 1350), Image.open(BytesIO(slides[1])).size)
+
+    def test_facebook_recebe_os_mesmos_slides_em_quadrado(self):
+        from io import BytesIO
+        ofertas = [oferta(i, _media_30d=60.0) for i in range(1, 6)]
+        foto = Image.new("RGB", (600, 600), "red")
+        slides = carrossel_card.gerar("PRESENTES ATÉ R$ 100 PARA QUEM TEM POUCO TEMPO E MUITA PRESSA",
+                                      ofertas, baixar=lambda url: foto, altura=carrossel_card.QUADRADO)
+        self.assertEqual(7, len(slides))
+        for slide in slides:
+            self.assertEqual((1080, 1080), Image.open(BytesIO(slide)).size)
+            self.assertLessEqual(len(slide), carrossel_card.LIMITE_BYTES)
 
     def test_sem_foto_ainda_monta(self):
         slides = carrossel_card.gerar("TEMA", [oferta(1)], baixar=lambda url: None)
@@ -344,6 +356,25 @@ class FluxoTest(unittest.TestCase):
         gerar.assert_not_called()
         # Os mesmos produtos não voltam em 14 dias.
         self.assertTrue(store.carrossel_recente(lista["itens"][0]["oferta_id"], self.agora.timestamp() - 86400))
+
+    def test_cada_rede_recebe_o_seu_formato_e_a_foto_baixa_uma_vez(self):
+        foto = Image.new("RGB", (600, 600), "red")
+        with patch.multiple(config, CAROSSEL_ATIVO=True, FACEBOOK_PAGE_ID="123",
+                            FACEBOOK_PAGE_ACCESS_TOKEN="tok", CAROSSEL_HORAS={20},
+                            CAROSSEL_FACEBOOK_ATIVO=True), \
+             patch.object(main.story_card, "_baixar_imagem", return_value=foto) as baixar, \
+             patch.object(main.carrossel, "_hospedar", side_effect=lambda slides: slides), \
+             patch.object(main.site_publisher, "publicar_achados"), \
+             patch.object(main.carrossel, "postar_instagram", return_value="10") as ig, \
+             patch.object(main.carrossel, "postar_facebook", return_value="20") as fb:
+            self.assertTrue(main.publicar_carrossel_se_preciso(self.agora))
+        for post, tamanho in ((ig, (1080, 1350)), (fb, (1080, 1080))):
+            slides = post.call_args.args[0]
+            self.assertEqual(7, len(slides))
+            for slide in slides:
+                self.assertEqual(tamanho, Image.open(io.BytesIO(slide)).size)
+        enderecos = [c.args[0] for c in baixar.call_args_list]
+        self.assertEqual(len(set(enderecos)), len(enderecos))
 
     def test_nao_repete_o_tema_no_dia_seguinte(self):
         primeiro, _ = main.escolher_carrossel(self.agora)

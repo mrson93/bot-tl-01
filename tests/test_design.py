@@ -54,6 +54,10 @@ def gerar_tudo(oferta, imagem):
             ("capa", lambda: carrossel_card.capa("Casa até R$ 50", [imagem] * 5)),
             ("slide", lambda: carrossel_card.slide_produto(5, oferta, imagem)),
             ("fechamento", carrossel_card.fechamento),
+            ("capa_quadrada", lambda: carrossel_card.capa(
+                "Presentes até R$ 100 para quem tem pressa", [imagem] * 5, altura=1080)),
+            ("slide_quadrado", lambda: carrossel_card.slide_produto(5, oferta, imagem, 1080)),
+            ("fechamento_quadrado", lambda: carrossel_card.fechamento(1080)),
             ("top5_oferta", lambda: top5.cartao(5, oferta, imagem)),
             ("top5_capa", lambda: top5.capa("TOP 5 DA NOITE", [oferta] * 5, [foto()] * 5)),
             ("top5_fechamento", top5.fechamento),
@@ -106,7 +110,7 @@ class RegrasDasArtesTest(unittest.TestCase):
 
     def test_mesmo_desconto_em_todas_as_artes(self):
         for nome, textos in gerar_tudo(NORMAL, foto()):
-            if nome in ("feed", "slide", "reel_preco"):
+            if nome in ("feed", "slide", "slide_quadrado", "reel_preco"):
                 with self.subTest(arte=nome):
                     selos = [t for t, *_ in textos if t.startswith("-") and t.endswith("%")]
                     self.assertEqual(["-27%"], selos)
