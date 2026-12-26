@@ -37,7 +37,7 @@ THREADS = (
     {
         "id": "creatina",
         "data": "2026-12-30",
-        "aprovada": False,
+        "aprovada": True,  # pelo dono, em 26/12/2026
         "capa": "Tipos de creatina: o que muda?",
         "subtitulo": "Monohidratada, micronizada, HCl e Creapure",
         "posts": (
