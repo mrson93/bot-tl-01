@@ -308,7 +308,7 @@ async function editarPost(env, mensagem, texto, marcacao, fetchImpl, chat = null
 
 export const imagemDaLoja = (slug) => `${SITE}/img/cupom-${slug}.jpg`;
 
-// Colunas novas e o acerto dos antigos: uma vez por instância do Worker e,
+// Colunas novas e limpeza dos horários: uma vez por instância do Worker e,
 // fora isso, só uma vez por hora (antes rodava a cada 2 min e lia a tabela toda).
 let tabelaConferidaEm = 0;
 
@@ -332,9 +332,6 @@ async function garantirTabela(db, agoraMs = Date.now()) {
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN principal_em INTEGER").run().catch(() => {});
   // 1 = divide o post com outros cupons (lista ou cupons de resgate).
   await db.prepare("ALTER TABLE radar_cupons ADD COLUMN grupo INTEGER").run().catch(() => {});
-  // Publicados antes da verificação (28/11/2026): 12 h de prazo a partir de agora.
-  await db.prepare("UPDATE radar_cupons SET ultimo_visto=? WHERE ultimo_visto IS NULL AND status='publicado'")
-    .bind(Math.floor(Date.now() / 1000)).run().catch(() => {});
 }
 
 // "R$ 200 OFF · compra mínima R$ 500 · máximo R$ 60" → linhas do post.

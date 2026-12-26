@@ -395,7 +395,7 @@ def _cliques_de_hoje(agora):
     fim = datetime.fromtimestamp(agora, FUSO)
     inicio = fim.replace(hour=0, minute=0, second=0, microsecond=0)
     try:
-        por_canal = shortlinks.resumo_cliques(inicio, fim).get("por_canal") or {}
+        por_canal = shortlinks.resumo_cliques(inicio, fim, por_hora=False).get("por_canal") or {}
     except Exception as erro:
         print(f"   ⚠️ Monitor: cliques do redirecionador indisponíveis: {seguranca.redigir_segredos(erro)[:120]}")
         return None
@@ -786,7 +786,7 @@ def executar_teste(agora=None):
         "🧪 <b>MODO TESTE</b>: este post <b>não</b> foi para o canal.",
         "", corpo, "",
         "<b>Como a regra decidiu</b>",
-        f"• Histórico falso: 30 dias a R$ 249,90, com pico de R$ 329,90 há 6 a 10 dias.",
+        "• Histórico falso: 30 dias a R$ 249,90, com pico de R$ 329,90 há 6 a 10 dias.",
         f"• Pico ignorado na média: {'sim' if avaliacao.get('pico_ignorado') else 'não'}.",
         f"• Média usada: R$ {telegram_poster._preco(avaliacao.get('media', 0))}; "
         f"mínimo do período: R$ {telegram_poster._preco(avaliacao.get('minimo', 0))}.",

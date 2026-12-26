@@ -56,6 +56,16 @@ class ShortlinksTest(unittest.TestCase):
                          resumo["por_fonte_canal"])
         self.assertNotIn("ip", repr(resumo).lower())
 
+    def test_conta_por_hora_so_e_pedida_por_quem_usa(self):
+        with patch.object(shortlinks.config, "SHORTLINK_API_URL", "https://oferta.example"), \
+             patch.object(shortlinks.config, "SHORTLINK_API_TOKEN", "segredo"), \
+             patch.object(shortlinks.requests, "get", return_value=Resposta({"total": 0})) as get:
+            shortlinks.resumo_cliques(datetime(2026, 8, 1), datetime(2026, 8, 2))
+            self.assertNotIn("hours", get.call_args.kwargs["params"])
+            resumo = shortlinks.resumo_cliques(datetime(2026, 8, 1), datetime(2026, 8, 2), por_hora=False)
+            self.assertEqual("0", get.call_args.kwargs["params"]["hours"])
+        self.assertEqual({}, resumo["por_hora_post"])
+
 
 if __name__ == "__main__":
     unittest.main()

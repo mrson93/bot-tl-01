@@ -123,7 +123,8 @@ async function stats(request, env) {
   return json({ total, by_channel: byChannel, by_source: bySource,
     by_channel_source: byChannelSource,
     by_offer: byOffer, dropped: await droppedBetween(env, start, end),
-    by_post_hour: await byPostHour(env, start, end) });
+    // Lê todos os links do período (~20 mil linhas): quem não usa pede hours=0.
+    by_post_hour: url.searchParams.get("hours") === "0" ? {} : await byPostHour(env, start, end) });
 }
 
 // Links criados (posts) e cliques que eles receberam, pela hora do post em

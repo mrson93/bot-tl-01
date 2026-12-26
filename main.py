@@ -1820,7 +1820,7 @@ def ofertas_mais_clicadas(agora=None) -> dict:
         salvo = None
     if not salvo or agora.timestamp() - float(salvo.get("em") or 0) > 3600:
         try:
-            resumo = shortlinks.resumo_cliques(agora - timedelta(hours=48), agora)
+            resumo = shortlinks.resumo_cliques(agora - timedelta(hours=48), agora, por_hora=False)
             salvo = {"em": agora.timestamp(), "por_oferta": resumo.get("por_oferta") or {}}
         except Exception as erro:
             print(f"   ⚠️  Cliques por oferta indisponíveis: {seguranca.redigir_segredos(erro)}")
@@ -1848,7 +1848,7 @@ def cliques_para_repescagem(agora=None):
         inicio = max(agora - timedelta(days=config.REPESCAGEM_DIAS_CLIQUES),
                      datetime.fromtimestamp(config.REPESCAGEM_CLIQUES_DESDE, FUSO_BRASILIA))
         try:
-            resumo = shortlinks.resumo_cliques(inicio, agora)
+            resumo = shortlinks.resumo_cliques(inicio, agora, por_hora=False)
         except Exception as erro:
             print(f"   ⚠️  Cliques de {config.REPESCAGEM_DIAS_CLIQUES} dias indisponíveis; "
                   f"repescagem parada nesta rodada: {seguranca.redigir_segredos(erro)}")

@@ -41,13 +41,16 @@ def criar(destino, oferta_id, canal, fonte):
     return curto
 
 
-def resumo_cliques(inicio, fim):
+def resumo_cliques(inicio, fim, por_hora=True):
+    """Cliques agregados do período. `por_hora=False` pula a conta por hora do
+    post, que lê todos os links do banco: só o relatório diário precisa dela."""
     api = seguranca.validar_url_https_publica(config.SHORTLINK_API_URL,
                                                "API de links")
     resposta = requests.get(
         api.rstrip("/") + "/api/stats",
         headers={"Authorization": f"Bearer {config.SHORTLINK_API_TOKEN}"},
-        params={"start": int(inicio.timestamp()), "end": int(fim.timestamp())},
+        params={"start": int(inicio.timestamp()), "end": int(fim.timestamp()),
+                **({} if por_hora else {"hours": "0"})},
         timeout=15, allow_redirects=False,
     )
     if not 200 <= resposta.status_code < 300:

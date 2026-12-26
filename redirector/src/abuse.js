@@ -65,10 +65,6 @@ async function insertOnce(env,key,expiresAt) {
   }
 }
 
-export async function shouldRecordClick(request,env,slug) {
-  return (await clickDecision(request,env,slug))==='ok';
-}
-
 // 'ok' quando o acesso vira clique; senão o motivo do descarte.
 export async function clickDecision(request,env,slug) {
   const secret=String(env.ABUSE_HASH_SECRET||'');

@@ -74,7 +74,8 @@ export async function refreshPublished(env,items,now){
     const original=item.original_price&&item.original_price>item.price?item.original_price:null;
     const discount=original?Math.round((1-item.price/original)*1000)/10:0;
     statements.push(...statementsDoPreco(env,id,{preco:item.price,nota:null,vendas:null},now),
-      env.DB.prepare('UPDATE offers SET original_price=?,discount=?,payment_label=? WHERE id=?')
+      env.DB.prepare(`UPDATE offers SET original_price=?1,discount=?2,payment_label=?3 WHERE id=?4
+        AND (original_price IS NOT ?1 OR discount IS NOT ?2 OR payment_label IS NOT ?3)`)
         .bind(original,discount,item.pix?'Preço no Pix':null,id));
   }
   if(statements.length) await env.DB.batch(statements);

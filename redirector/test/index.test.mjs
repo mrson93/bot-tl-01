@@ -202,6 +202,9 @@ test('relatório mostra posts e cliques pela hora do post em Brasília',async()=
     {headers:{Authorization:`Bearer ${'a'.repeat(32)}`}});
   const body=await (await worker.fetch(request,env({DB}))).json();
   assert.deepEqual(body.by_post_hour,{9:{links:1,clicks:0},19:{links:2,clicks:3}});
+  // Quem não usa a conta por hora pede hours=0 e o banco nem é lido para isso.
+  const semHoras=await (await worker.fetch(new Request(`${request.url}&hours=0`,{headers:request.headers}),env({DB}))).json();
+  assert.deepEqual(semHoras.by_post_hour,{});assert.equal(semHoras.total,body.total);
 });
 
 for(const tabela of ['INTO abuse_events','INTO clicks']){
