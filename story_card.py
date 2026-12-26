@@ -96,6 +96,13 @@ def layout(oferta, loja=LOJA_BASE, titulos=TITULOS, folga=64):
             "preco": preco, "dados": dados, "fim": fim, "foto": fim + folga}
 
 
+def preco_do_story(oferta) -> str:
+    """O preço em destaque na arte, já escrito ("R$ 249,99")."""
+    dados = design.queda(oferta)
+    return design.preco_texto(dados["hoje"] if dados else
+                              oferta.get("price") or oferta.get("priceMin"))
+
+
 def desenhar_oferta(canvas, oferta, foto, fim_foto, numero=None, **medidas):
     """Loja, nome, preço e a foto do produto até `fim_foto`, em qualquer formato."""
     draw, pos = ImageDraw.Draw(canvas), layout(oferta, **medidas)
@@ -105,9 +112,7 @@ def desenhar_oferta(canvas, oferta, foto, fim_foto, numero=None, **medidas):
         design.centro_junto(draw, y, linha, pos["fonte"], design.TINTA, APERTO_TITULO)
         y += pos["passo"]
     dados = pos["dados"]
-    preco = design.preco_texto(dados["hoje"] if dados else
-                               oferta.get("price") or oferta.get("priceMin"))
-    design.centro_junto(draw, pos["preco"], preco, design.fonte(112, "inter_semi"),
+    design.centro_junto(draw, pos["preco"], preco_do_story(oferta), design.fonte(112, "inter_semi"),
                         design.TINTA, APERTO_PRECO)
     if dados:
         _comparacao(draw, pos["fim"], dados)
@@ -184,4 +189,35 @@ def gerar(oferta: dict, link: str, direct_ativo=False) -> bytes:
     instrucao = "ou digite no navegador" if direct_ativo else "digite no navegador"
     topo = rodape(draw, chamada, f"{instrucao} · #ad · preço pode mudar")
     desenhar_oferta(canvas, oferta, _baixar_imagem(oferta.get("imageUrl")), topo - 30)
+    return design.jpeg(canvas, 850_000)
+
+
+# Altura da área onde o dono do canal encosta a figurinha de link do Instagram.
+ALTURA_FIGURINHA = 230
+
+
+def condicao_do_preco(oferta) -> str:
+    """O Story não tem legenda: Prime, Pix, app e cupom precisam estar na arte."""
+    onde, cupom = fmt.sufixo_preco(oferta).strip(), str(oferta.get("cupom") or "").strip()
+    partes = [f"Preço {onde}" if onde else "",
+              "Só para membros Prime" if oferta.get("exclusivoPrime") else "",
+              f"Cupom {cupom}" if cupom else
+              "Resgate o cupom do anúncio" if oferta.get("cupomResgate") else ""]
+    return " · ".join(p for p in partes if p)
+
+
+def gerar_com_figurinha(oferta: dict, lido_em: str) -> bytes:
+    """JPEG 9:16 da oferta com espaço livre para a figurinha de link."""
+    canvas, draw = tela()
+    condicao = condicao_do_preco(oferta)
+    linhas = []
+    if condicao:
+        textos, fonte = design.ajustar_junto(condicao, UTIL, (44, 40, 36, 32), "inter_semi", APERTO)
+        linhas = [(texto, fonte, design.TINTA) for texto in textos]
+    fim = rodape(draw, linhas, f"#ad · preço de {lido_em}, pode mudar") - 8
+    topo = fim - ALTURA_FIGURINHA
+    draw.rounded_rectangle((120, topo, LARGURA - 120, fim), radius=48, fill=design.CINZA_FUNDO)
+    design.centro_junto(draw, topo + 68, "Link do produto", design.fonte(44, "inter_semi"),
+                        design.TINTA, APERTO)
+    desenhar_oferta(canvas, oferta, _baixar_imagem(oferta.get("imageUrl")), topo - 40)
     return design.jpeg(canvas, 850_000)

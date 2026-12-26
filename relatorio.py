@@ -313,7 +313,7 @@ def linhas_landing(resumo):
 
 _REDES = {"telegram": "Telegram", "bluesky": "Bluesky", "bsky": "Bluesky", "x": "X",
           "twitter": "X", "facebook": "Facebook", "instagram": "Instagram",
-          "instagram stories": "Instagram", "instagram top 5": "Top 5", "site": "Site", "reels": "Reels",
+          "instagram stories": "Instagram", "instagram top 5": "Top 5", "instagram story": "Story com link", "site": "Site", "reels": "Reels",
           "instagram reels": "Reels", "facebook reels": "Reels",
           "carrossel": "Carrossel", "instagram carrossel": "Carrossel",
           "facebook carrossel": "Carrossel"}

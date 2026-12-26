@@ -241,6 +241,9 @@ CAROSSEL_HASHTAGS = " ".join((_get("CAROSSEL_HASHTAGS")
 TOP5_ATIVO = _bool("TOP5_ATIVO", False)
 TOP5_HORAS = _horas("TOP5_HORAS", "12,19")
 
+# Story de cada oferta no privado do dono, para postar com a figurinha de link.
+STORY_PRONTO_ATIVO = _bool("STORY_PRONTO_ATIVO", False)
+
 # --- AliExpress (API de afiliado) ---
 ALIEXPRESS_APP_KEY = _get("ALIEXPRESS_APP_KEY")
 ALIEXPRESS_APP_SECRET = _get("ALIEXPRESS_APP_SECRET")

@@ -56,6 +56,7 @@ import relatorio
 import seguranca
 import shortlinks
 import story_card
+import story_pronto
 import top5
 import site_publisher
 import observabilidade
@@ -1115,6 +1116,9 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                 _liberar_reserva(oid, "Site", fonte.NOME, e)
     elif site_publisher.esta_configurado():
         resultados["Site"] = "✅ já entregue"
+    # Só junto com o post do Telegram: assim o mesmo Story nunca chega duas vezes.
+    if resultados.get(telegram_poster.NOME) == "✅ publicado":
+        _mandar_story_pronto(fonte, oferta)
     if resultados:
         try:
             monitor.avisar_falha_total_publicacao(
@@ -1123,6 +1127,28 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
             print("   ⚠️  Resumo privado indisponível: "
                   f"{seguranca.redigir_segredos(erro_alerta)}")
     return ok
+
+
+def _mandar_story_pronto(fonte, oferta) -> bool:
+    """Arte e link do produto no privado do dono; falhar aqui não afeta os posts."""
+    if not story_pronto.esta_configurada():
+        return False
+    try:
+        link = fonte.gerar_link(oferta.get("productUrl"), story_pronto.TRACKING_ID, etiquetas(oferta))
+        # Mercado Livre: o programa exige o endereço oficial, sem encurtador.
+        if fonte.NOME != "Mercado Livre" and shortlinks.esta_configurado():
+            try:
+                link = shortlinks.criar(link, oferta["oferta_id"], story_pronto.NOME, fonte.NOME)
+            except Exception as erro_link:
+                print("   ⚠️  Story pronto com link oficial: "
+                      f"{seguranca.redigir_segredos(erro_link)}")
+        story_pronto.enviar(oferta, link)
+        return True
+    except Exception as erro:
+        print(f"   ⚠️  Story pronto não enviado: {seguranca.redigir_segredos(erro)}")
+        observabilidade.evento("story_pronto_falha", oferta_id=oferta.get("oferta_id"),
+                               canal=story_pronto.NOME, fonte=fonte.NOME, motivo="envio")
+        return False
 
 
 def _espera_no_bluesky(canal, oferta) -> bool:
