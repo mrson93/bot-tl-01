@@ -101,6 +101,25 @@ class CanalCuponsTest(unittest.TestCase):
         self.assertEqual(marcados, [("cupons-2026-11", "canal_cupons", "Telegram")])
         self.assertTrue(post_fixado.FOTO_CUPONS.exists())
 
+    def test_troca_so_a_foto_dos_dois_canais(self):
+        chamadas = []
+
+        def post(url, json=None, data=None, files=None, timeout=None):
+            chamadas.append((url.rsplit("/", 1)[-1], data["chat_id"], files["photo"][1].name))
+            return mock.Mock(json=lambda: {"ok": data["chat_id"] != "@recusado", "result": True})
+
+        with mock.patch.object(post_fixado.requests, "post", side_effect=post), \
+             mock.patch.object(post_fixado.config, "TELEGRAM_BOT_TOKEN", "t"), \
+             mock.patch.object(post_fixado.config, "TELEGRAM_CHANNEL", "@CanalTaBarato"), \
+             mock.patch.object(post_fixado.config, "TELEGRAM_CANAL_CUPONS", "@CanalTaBaratoCupons"):
+            self.assertTrue(post_fixado.atualizar_fotos_canais())
+            self.assertEqual([("setChatPhoto", "@CanalTaBarato", str(post_fixado.FOTO_OFERTAS)),
+                              ("setChatPhoto", "@CanalTaBaratoCupons", str(post_fixado.FOTO_CUPONS))], chamadas)
+            # Um canal recusar não impede a troca do outro.
+            with mock.patch.object(post_fixado.config, "TELEGRAM_CHANNEL", "@recusado"):
+                self.assertFalse(post_fixado.atualizar_fotos_canais())
+        self.assertEqual("@CanalTaBaratoCupons", chamadas[-1][1])
+
 
 class DescricaoCanalTest(unittest.TestCase):
     def test_so_troca_a_descricao_com_aviso_de_golpe(self):

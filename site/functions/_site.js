@@ -1,5 +1,5 @@
 export const SITE='https://canaltabarato.com.br';
-export const STYLESHEET='/styles.css?v=20261226-1';
+export const STYLESHEET='/styles.css?v=20261226-2';
 const CLOUDFLARE_ANALYTICS=`<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"b38a565601354278a8c4050fbda67923"}'></script>`;
 const GOOGLE_ANALYTICS='<script src="/google-analytics.js?v=20260930-1" defer></script>';
 const GOOGLE_ADSENSE='<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5239970037930660" crossorigin="anonymous"></script>';
@@ -150,7 +150,7 @@ export function head({title,description,canonical,structured='',image='',ads=fal
   <title>${html(title)}</title><meta name="description" content="${html(description)}">
   <meta name="robots" content="${indexable?'index,follow,max-image-preview:large,max-snippet:-1':'noindex,follow'}">
   <meta name="google-adsense-account" content="ca-pub-5239970037930660">
-  <link rel="canonical" href="${html(canonical)}"><meta name="theme-color" content="#ff5a1f">
+  <link rel="canonical" href="${html(canonical)}"><meta name="theme-color" content="#ff5a1f"><link rel="icon" href="/icone-ta-barato.png">
   <meta property="og:type" content="website"><meta property="og:locale" content="pt_BR"><meta property="og:site_name" content="Tá Barato">
   <meta property="og:title" content="${html(title)}"><meta property="og:description" content="${html(description)}"><meta property="og:url" content="${html(canonical)}">${image?`<meta property="og:image" content="${html(image)}">`:''}
   <meta name="twitter:card" content="${image?'summary_large_image':'summary'}"><meta name="twitter:title" content="${html(title)}"><meta name="twitter:description" content="${html(description)}">${image?`<meta name="twitter:image" content="${html(image)}">`:''}
@@ -213,11 +213,11 @@ export function telegramBanner() {
 
 export function header(active='offers',categoria='') {
   const aba=ABA_DE[active]||active;
-  return `<header class="topbar topbar-home topbar-site"><a class="brand" href="/" aria-label="Tá Barato — início"><img class="brand-mark" src="https://t.me/i/userpic/320/CanalTaBarato.jpg" alt=""><span>TÁ <strong>BARATO</strong></span></a><a class="top-search top-search-link" href="/#busca"><span aria-hidden="true">⌕</span>Buscar ofertas…</a><nav class="main-nav" aria-label="Principal">${MENU_PRINCIPAL.map(([href,nome,chave])=>`${chave==='alerts'&&emTemporada()?`<a class="nav-bf" href="/black-friday"${aba==='black'?' aria-current="page"':''}>🖤 Black Friday</a>`:''}<a href="${href}"${chave==='alerts'?' class="nav-cta"':''}${chave==='coupons'?' data-coupons':''}${aba===chave?' aria-current="page"':''}>${nome}</a>`).join('')}</nav></header>${telegramBanner()}${faixaCategorias(categoria)}`;
+  return `<header class="topbar topbar-home topbar-site"><a class="brand" href="/" aria-label="Tá Barato — início"><img class="brand-logo" src="/logo-ta-barato.png" width="100" height="40" alt="Tá Barato"></a><a class="top-search top-search-link" href="/#busca"><span aria-hidden="true">⌕</span>Buscar ofertas…</a><nav class="main-nav" aria-label="Principal">${MENU_PRINCIPAL.map(([href,nome,chave])=>`${chave==='alerts'&&emTemporada()?`<a class="nav-bf" href="/black-friday"${aba==='black'?' aria-current="page"':''}>🖤 Black Friday</a>`:''}<a href="${href}"${chave==='alerts'?' class="nav-cta"':''}${chave==='coupons'?' data-coupons':''}${aba===chave?' aria-current="page"':''}>${nome}</a>`).join('')}</nav></header>${telegramBanner()}${faixaCategorias(categoria)}`;
 }
 
 export function footer() {
-  return `<footer><div class="brand footer-brand"><img class="brand-mark" src="https://t.me/i/userpic/320/CanalTaBarato.jpg" alt=""><span>TÁ <strong>BARATO</strong></span></div><p>Os preços podem mudar sem aviso. Os links podem gerar comissão para o canal, sem custo adicional para você.</p><nav class="footer-links"><a href="/comecar">Comece aqui</a><a href="/servicos">Como funciona</a><a href="/blog">Guias</a><a href="/stories">Ofertas dos Stories</a><a href="/achados">Achados do Instagram</a><a href="/quedas-de-hoje">Quedas de hoje</a><a href="/quedas-de-preco">Quedas de preço</a><a href="/menores-precos">Menores preços</a><a href="/mais-acessadas">Mais acessadas</a><a href="/mais-vendidos">Mais vendidos</a><a href="/sobre">Sobre</a><a href="/politica-editorial">Política editorial</a><a href="/como-escolhemos">Como escolhemos</a><a href="/faq">Dúvidas</a><a href="/privacidade">Privacidade</a><a href="/termos">Termos</a><a href="/exclusao-de-dados">Exclusão de dados</a><a href="/contato">Contato</a></nav><small>© ${new Date().getFullYear()} Tá Barato</small></footer>`;
+  return `<footer><div class="brand footer-brand"><img class="brand-logo" src="/logo-ta-barato.png" width="100" height="40" alt="Tá Barato"></div><p>Os preços podem mudar sem aviso. Os links podem gerar comissão para o canal, sem custo adicional para você.</p><nav class="footer-links"><a href="/comecar">Comece aqui</a><a href="/servicos">Como funciona</a><a href="/blog">Guias</a><a href="/stories">Ofertas dos Stories</a><a href="/achados">Achados do Instagram</a><a href="/quedas-de-hoje">Quedas de hoje</a><a href="/quedas-de-preco">Quedas de preço</a><a href="/menores-precos">Menores preços</a><a href="/mais-acessadas">Mais acessadas</a><a href="/mais-vendidos">Mais vendidos</a><a href="/sobre">Sobre</a><a href="/politica-editorial">Política editorial</a><a href="/como-escolhemos">Como escolhemos</a><a href="/faq">Dúvidas</a><a href="/privacidade">Privacidade</a><a href="/termos">Termos</a><a href="/exclusao-de-dados">Exclusão de dados</a><a href="/contato">Contato</a></nav><small>© ${new Date().getFullYear()} Tá Barato</small></footer>`;
 }
 
 export function infoPage({slug,title,eyebrow,description,content,structured=''}) {

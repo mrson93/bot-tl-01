@@ -23,9 +23,10 @@ export const COMANDOS_GRUPO=[
   {command:'ajuda',description:'Como funciona no grupo'},
   {command:'parar',description:'Apagar a lista do grupo (admins)'},
 ];
-export const DESCRICAO='Cole o link de um produto. Eu acompanho o preço e aviso quando baixar de verdade.\n\n✅ Mercado Livre, Shopee e AliExpress\n✅ Histórico e gráfico de preço\n✅ Grátis, sem cadastro';
-// Foto do bot (sino com etiqueta de preço e seta para baixo); fonte em public/bot/alerta-icone.svg.
-export const FOTO_URL='https://canaltabarato.com.br/bot/alerta-icone.jpg';
+export const DESCRICAO='Cole o link de um produto. Eu acompanho o preço e aviso quando baixar de verdade.\n\n✅ Mercado Livre, Shopee e AliExpress\n✅ Histórico e gráfico de preço\n✅ Grátis e sem cadastro';
+// Foto do bot: a logo Tá Barato com a palavra "alertas". Foto nova pede nome de
+// arquivo novo (cache) e mudança na descrição, que é o que dispara a troca.
+export const FOTO_URL='https://canaltabarato.com.br/bot/tabarato-alertas.jpg';
 // Botão de menu (ao lado do campo de texto) abre o mini app.
 export const MINIAPP_URL='https://canaltabarato.com.br/app/alertas';
 export const BOTAO_MENU={type:'web_app',text:'📱 Meus alertas',web_app:{url:MINIAPP_URL}};
@@ -42,7 +43,7 @@ async function garantirPerfil(env,fetcher) {
   const foto=await fetcher(FOTO_URL);
   if(!foto.ok) return false;
   const status=await telegramArquivo(env,'setMyProfilePhoto',{photo:{type:'static',photo:'attach://foto'}},
-    {campo:'foto',bytes:new Uint8Array(await foto.arrayBuffer()),nome:'alerta-icone.jpg',tipo:'image/jpeg'},fetcher);
+    {campo:'foto',bytes:new Uint8Array(await foto.arrayBuffer()),nome:'tabarato-alertas.jpg',tipo:'image/jpeg'},fetcher);
   if(!(status>=200&&status<300)){
     console.error(JSON.stringify({event:'bot_foto',result:'failed',status}));
     return false;

@@ -324,6 +324,7 @@ def atualizar_canal():
 CAMPANHA_CUPONS = "canal_cupons"
 DATA_CUPONS = "cupons-2026-11"
 FOTO_CUPONS = Path(__file__).parent / "assets" / "canal-ta-barato-cupons-logo.jpg"
+FOTO_OFERTAS = FOTO_CUPONS.with_name("canal-ta-barato-ofertas-logo.jpg")
 DESCRICAO_CUPONS = (
     "🎟 Só cupons e vouchers ativos do Mercado Livre, Shopee, Amazon e outras lojas. "
     "Quando um acaba, avisamos.\n\n"
@@ -343,6 +344,26 @@ BOTOES_CUPONS = {"inline_keyboard": [
     [{"text": "🔥 Canal de ofertas", "url": "https://t.me/CanalTaBarato"}],
     [{"text": "🎟 Cupons no site", "url": "https://canaltabarato.com.br/cupons"}],
 ]}
+
+
+def atualizar_fotos_canais():
+    """Foto de perfil do canal de ofertas e do de cupons (só a foto, nada é postado)."""
+    canais = ((config.TELEGRAM_CHANNEL, FOTO_OFERTAS, "ofertas"),
+              (config.TELEGRAM_CANAL_CUPONS, FOTO_CUPONS, "cupons"))
+    certo = True
+    for canal, arquivo, nome in canais:
+        if not config.TELEGRAM_BOT_TOKEN or not canal:
+            print(f"   ⚠️ Foto do canal de {nome}: falta o token ou o canal.")
+            certo = False
+            continue
+        try:
+            with open(arquivo, "rb") as foto:
+                _cupons("setChatPhoto", arquivos={"photo": ("logo.jpg", foto, "image/jpeg")}, chat_id=canal)
+            print(f"   ✅ Foto do canal de {nome} atualizada.")
+        except (RuntimeError, requests.RequestException) as erro:
+            print(f"   ❌ Foto do canal de {nome}: {seguranca.redigir_segredos(erro)}")
+            certo = False
+    return certo
 
 
 def _cupons(metodo, arquivos=None, **corpo):

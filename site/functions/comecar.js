@@ -27,7 +27,7 @@ export function paginaComecar(bot=BOT_PADRAO) {
   const itens=caminhos(bot).map(c=>`<a class="start-card" href="${html(c.href)}"${c.externo?' target="_blank" rel="noopener noreferrer"':''}><span class="start-icon" aria-hidden="true">${c.icone}</span><span class="start-text"><strong>${html(c.titulo)}</strong><span>${html(c.texto)}</span></span><span class="start-go">${html(c.acao)} →</span></a>`).join('');
   const redes=REDES.map(([nome,url])=>`<a href="${html(url)}" target="_blank" rel="noopener noreferrer">${html(nome)}</a>`).join('');
   return responseHtml(`<!doctype html><html lang="pt-BR"><head>${head({title,description,canonical:`${SITE}/comecar`})}</head><body class="start-body"><main class="start-page">
-<a class="brand start-brand" href="/" aria-label="Tá Barato — início"><img class="brand-mark" src="https://t.me/i/userpic/320/CanalTaBarato.jpg" alt=""><span>TÁ <strong>BARATO</strong></span></a>
+<a class="brand start-brand" href="/" aria-label="Tá Barato — início"><img class="brand-logo" src="/logo-ta-barato.png" width="100" height="40" alt="Tá Barato"></a>
 <h1>Ofertas reais das lojas que você já usa.</h1>
 <p class="start-lead">A gente confere o preço. Você só compra.</p>
 <nav class="start-list" aria-label="Por onde começar">${itens}</nav>

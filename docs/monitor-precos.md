@@ -250,9 +250,8 @@ painel ganha o botão da campanha do bot de alertas).
 
 - `_alert_bot_setup.js` compara a descrição publicada com `DESCRICAO`; se for
   diferente, atualiza comandos, descrição curta, foto (`setMyProfilePhoto`
-  com `public/bot/alerta-icone.jpg`) e, por último, a descrição. Se a foto
-  falhar, tenta de novo na coleta seguinte. Fonte do ícone:
-  `public/bot/alerta-icone.svg`.
+  com `public/bot/tabarato-alertas.jpg`) e, por último, a descrição. Se a foto
+  falhar, tenta de novo na coleta seguinte.
 
 ## Modo inline (etapa 7 do plano)
 

@@ -71,7 +71,7 @@ test('webhook responde a consulta inline e confere o perfil uma vez por instânc
     chamadas.push(metodo);
     if(metodo==='getWebhookInfo') return Response.json({ok:true,result:{url:'https://canaltabarato.com.br/api/telegram-alerts',allowed_updates:['message','callback_query']}});
     if(metodo==='getMyDescription') return Response.json({ok:true,result:{description:'antiga'}});
-    if(metodo==='alerta-icone.jpg') return new Response(new Uint8Array([255,216]),{status:200});
+    if(metodo==='tabarato-alertas.jpg') return new Response(new Uint8Array([255,216]),{status:200});
     if(metodo==='answerInlineQuery') chamadas.push(JSON.parse(init.body));
     return new Response('{}',{status:200});
   };

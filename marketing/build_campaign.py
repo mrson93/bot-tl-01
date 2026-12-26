@@ -24,15 +24,8 @@ def fonte(tamanho):
 
 
 def logo_original():
-    with Image.open(ROOT / "assets" / "canal-ta-barato-logo.jpg") as arquivo:
-        logo = arquivo.convert("RGB").crop((20, 92, 300, 232))
-    pixels = logo.load()
-    for y in range(logo.height):
-        for x in range(logo.width):
-            vermelho, verde, azul = pixels[x, y]
-            if vermelho > 200 and verde > 130 and azul < 90:
-                pixels[x, y] = (255, 196, 0)
-    return ImageOps.contain(logo, (280, 140), Image.Resampling.LANCZOS)
+    with Image.open(ROOT / "assets" / "logo-ingresso.png") as arquivo:
+        return ImageOps.contain(arquivo.convert("RGBA"), (280, 140), Image.Resampling.LANCZOS)
 
 
 def montar():
@@ -45,7 +38,7 @@ def montar():
     draw.rounded_rectangle((65, 35, 1015, 328), radius=38,
                            fill=(255, 253, 247, 242))
     logo = logo_original()
-    imagem.paste(logo, ((1080 - logo.width) // 2, 35))
+    imagem.paste(logo, ((1080 - logo.width) // 2, 49), logo)
     draw.text((540, 220), "OFERTAS DE VERDADE", font=fonte(51),
               fill=ESCURO, anchor="mm")
     draw.text((540, 279), "TODOS OS DIAS", font=fonte(46),

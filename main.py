@@ -827,6 +827,7 @@ def executar_campanha(nome):
         "post_fixado_canal": lambda: post_fixado.atualizar_canal(),
         "descricao_canal": lambda: post_fixado.atualizar_descricao_canal(),
         "canal_cupons": lambda: post_fixado.configurar_canal_cupons(),
+        "fotos_canais": lambda: post_fixado.atualizar_fotos_canais(),
         "mercadolivre_mais_vendido": publicar_mais_vendido_mercadolivre,
         "monitor_precos": lambda: monitor_precos.executar(),
         "direct_teste": lambda: instagram_stories.diagnosticar_direct(),

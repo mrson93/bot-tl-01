@@ -323,21 +323,17 @@ def queda(oferta):
 
 @lru_cache(maxsize=8)
 def _logo(fundo, caixa):
-    caminho = ASSETS / "canal-ta-barato-logo.jpg"
+    """Ingresso da marca sobre a cor de fundo, sempre em 2:1 (a folga fica em cima e embaixo)."""
     try:
-        with Image.open(caminho) as original:
-            # Só o ingresso do avatar; o amarelo em volta vira a cor do fundo.
-            logo = original.convert("RGB").crop((20, 92, 300, 232))
+        with Image.open(ASSETS / "logo-ingresso.png") as original:
+            ingresso = original.convert("RGBA")
     except OSError as erro:
-        raise RuntimeError("Logo original do canal não encontrada") from erro
-    cor = ImageColor.getrgb(fundo)
-    pixels = logo.load()
-    for y in range(logo.height):
-        for x in range(logo.width):
-            vermelho, verde, azul = pixels[x, y]
-            if vermelho > 200 and verde > 130 and azul < 90:
-                pixels[x, y] = cor
-    return ImageOps.contain(logo, caixa, Image.Resampling.LANCZOS)
+        raise RuntimeError("Logo do canal não encontrada") from erro
+    altura = min(caixa[1], caixa[0] // 2)
+    imagem = Image.new("RGB", (altura * 2, altura), ImageColor.getrgb(fundo))
+    ingresso = ImageOps.contain(ingresso, imagem.size, Image.Resampling.LANCZOS)
+    imagem.paste(ingresso, (0, (altura - ingresso.height) // 2), ingresso)
+    return imagem
 
 
 def logo(canvas, topo, altura=104, fundo=AMARELO):
