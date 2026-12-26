@@ -12,10 +12,11 @@ export const LOJAS_DIARIAS=new Set(['Shopee','Mercado Livre','AliExpress']);
 export async function candidatosDoDia(env,source,limite,now) {
   if(!LOJAS_DIARIAS.has(source)) return [];
   const {results=[]}=await env.DB.prepare(
-    `SELECT o.id,o.source,o.price FROM offers o
-     LEFT JOIN (SELECT offer_id,COUNT(*) quantity FROM clicks WHERE clicked_at>=? GROUP BY offer_id) c ON c.offer_id=o.id
-     WHERE o.source=? AND o.availability!='unavailable' AND COALESCE(o.last_checked_at,0)<?
-     ORDER BY COALESCE(c.quantity,0) DESC,COALESCE(o.last_checked_at,0) ASC LIMIT ?`,
+    // Índice idx_offers_fila: lê só quem falta hoje, não o catálogo inteiro.
+    `SELECT id,source,price FROM (SELECT o.id,o.source,o.price,COALESCE(o.last_checked_at,0) lido,
+       (SELECT COUNT(*) FROM clicks c WHERE c.offer_id=o.id AND c.clicked_at>=?) cliques
+     FROM offers o WHERE o.source=? AND o.availability IN ('active','unverified') AND COALESCE(o.last_checked_at,0)<?)
+     ORDER BY cliques DESC,lido ASC LIMIT ?`,
   ).bind(now-7*86400,source,inicioDoDia(now),Math.max(1,Math.min(20,Number(limite)||12))).all();
   return results;
 }

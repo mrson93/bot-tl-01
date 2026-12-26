@@ -49,7 +49,21 @@ function allowedDestination(destination, env) {
   }
 }
 
-async function createLink(request, env) {
+// Cópia do destino fora do D1. A cota diária do banco vale para a conta inteira:
+// quando o site estourou o limite, todo link já postado dava erro (26/12/2026).
+const COPIA_S = 60 * 86400;
+const SITE = "https://canaltabarato.com.br/";
+
+async function guardarCopia(env, slug, destination) {
+  try { await env.COPIAS?.put(slug, destination, { expirationTtl: COPIA_S }); }
+  catch (error) { console.error(JSON.stringify({ event: "link_copy_failed", reason: String(error?.message || error).slice(0, 80) })); }
+}
+
+async function lerCopia(env, slug) {
+  try { return await env.COPIAS?.get(slug) || null; } catch { return null; }
+}
+
+async function createLink(request, env, ctx) {
   if (!await authorized(request, env)) return json({ error: "unauthorized" }, 401);
   if (Number(request.headers.get("Content-Length") || 0) > 16_384) {
     return json({ error: "payload_too_large" }, 413);
@@ -76,6 +90,8 @@ async function createLink(request, env) {
       await env.DB.prepare(
         "INSERT INTO links(slug,destination,offer_id,channel,source,created_at) VALUES(?,?,?,?,?,?)",
       ).bind(slug, body.destination, offerId, channel, source, now).run();
+      const copia = guardarCopia(env, slug, body.destination);
+      if (ctx?.waitUntil) ctx.waitUntil(copia); else await copia;
       return json({ short_url: `${env.PUBLIC_BASE_URL.replace(/\/$/, "")}/${slug}` }, 201);
     } catch (error) {
       if (!String(error?.message || error).includes("UNIQUE constraint failed")) throw error;
@@ -173,18 +189,33 @@ async function redirect(request, pathname, env, ctx) {
   if (!/^(?:[A-Za-z0-9]{8}|[a-f0-9]{16})$/.test(slug)) {
     return new Response("Not found", { status: 404 });
   }
-  const link = await env.DB.prepare(
-    "SELECT destination FROM links WHERE slug=?",
-  ).bind(slug).first();
+  let link;
+  try {
+    link = await env.DB.prepare("SELECT destination FROM links WHERE slug=?").bind(slug).first();
+  } catch (error) {
+    // Banco fora: vale a cópia; sem ela, a página inicial em vez de um erro.
+    console.error(JSON.stringify({ event: "link_db_failed", reason: String(error?.message || error).slice(0, 80) }));
+    const copia = await lerCopia(env, slug);
+    return irPara(copia && allowedDestination(copia, env) ? copia : SITE);
+  }
   if (!link || !allowedDestination(link.destination, env)) {
     return new Response("Not found", { status: 404 });
   }
   // A medição do clique nunca atrasa nem derruba o redirecionamento.
-  const pending=recordVisit(request,env,slug).catch(error=>{
+  const pending=Promise.all([recordVisit(request,env,slug).catch(error=>{
     console.error(JSON.stringify({event:'click_record_failed',reason:String(error?.message||error).slice(0,80)}));
-  });
+  }),copiarSeFaltar(env,slug,link.destination)]);
   if(ctx?.waitUntil) ctx.waitUntil(pending); else await pending;
-  return new Response(null,{status:302,headers:{Location:link.destination,
+  return irPara(link.destination);
+}
+
+// Links de antes da cópia ganham a sua no primeiro clique.
+async function copiarSeFaltar(env,slug,destination) {
+  if(env.COPIAS&&await lerCopia(env,slug)!==destination) await guardarCopia(env,slug,destination);
+}
+
+function irPara(destino) {
+  return new Response(null,{status:302,headers:{Location:destino,
     'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
     'Strict-Transport-Security':'max-age=31536000','X-Content-Type-Options':'nosniff'}});
 }
@@ -193,7 +224,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/api/links") {
-      return createLink(request, env);
+      return createLink(request, env, ctx);
     }
     if (request.method === "GET" && url.pathname === "/api/stats") {
       return stats(request, env);

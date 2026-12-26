@@ -25,7 +25,8 @@ async function abrirNumero(env,slug) {
 
 export function onRequestGet(context) {
   const slug=String(context.params.slug||'');
-  if(NUMERO.test(slug)) return abrirNumero(context.env,slug);
+  // Banco fora (cota do dia): a página dos Stories tem cópia de reserva.
+  if(NUMERO.test(slug)) return abrirNumero(context.env,slug).catch(()=>ir('/stories'));
   // Só os códigos do encurtador pertencem a esta rota. Qualquer outro nome
   // continua para os arquivos e páginas normais do site.
   if(!SHORT_CODE.test(slug)) return context.next();

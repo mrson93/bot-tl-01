@@ -222,3 +222,45 @@ for(const tabela of ['INTO abuse_events','INTO clicks']){
     await Promise.all(pendentes);
   });
 }
+
+function copias(inicial={}) {
+  const dados=new Map(Object.entries(inicial));
+  return {dados,async get(k){return dados.get(k)??null;},async put(k,v,o){dados.set(k,v);this.ultimo=o;}};
+}
+const bancoFora={prepare(){return {bind(){return this;},async first(){throw new Error('D1 daily row read limit');},
+  async run(){throw new Error('D1 daily row read limit');}};}};
+const abrir=(slug,extra)=>worker.fetch(new Request(`https://go.canaltabarato.com.br/${slug}`),env(extra));
+
+test('link novo guarda a cópia do destino por 60 dias',async()=>{
+  const COPIAS=copias();
+  const response=await worker.fetch(new Request('https://go.canaltabarato.com.br/api/links',{method:'POST',
+    headers:{Authorization:`Bearer ${'a'.repeat(32)}`,'Content-Type':'application/json'},
+    body:JSON.stringify({destination:'https://shopee.com.br/oferta?af=1',offer_id:'p1',channel:'X',source:'Shopee'})}),env({COPIAS}));
+  const slug=(await response.json()).short_url.split('/').pop();
+  assert.equal(COPIAS.dados.get(slug),'https://shopee.com.br/oferta?af=1');
+  assert.equal(COPIAS.ultimo.expirationTtl,60*86400);
+});
+
+test('com o banco fora, o clique usa a cópia e mantém o código de afiliado',async()=>{
+  const response=await abrir('abcdefgh',{DB:bancoFora,COPIAS:copias({abcdefgh:'https://shopee.com.br/oferta?af=1'})});
+  assert.equal(response.status,302);
+  assert.equal(response.headers.get('Location'),'https://shopee.com.br/oferta?af=1');
+});
+
+test('com o banco fora e sem cópia válida, abre o site em vez de erro',async()=>{
+  for(const COPIAS of [undefined,copias(),copias({abcdefgh:'https://malicioso.example/'}),{async get(){throw new Error('kv');}}]) {
+    const response=await abrir('abcdefgh',{DB:bancoFora,COPIAS});
+    assert.equal(response.status,302);
+    assert.equal(response.headers.get('Location'),'https://canaltabarato.com.br/');
+  }
+});
+
+test('link antigo ganha a cópia no primeiro clique; falha na cópia não atrapalha',async()=>{
+  const DB={prepare(){return {bind(){return this;},async first(){return {destination:'https://shopee.com.br/oferta'};},
+    async run(){return {meta:{changes:1}};}};}};
+  const COPIAS=copias();
+  assert.equal((await abrir('abcdefgh',{DB,COPIAS})).status,302);
+  assert.equal(COPIAS.dados.get('abcdefgh'),'https://shopee.com.br/oferta');
+  const quebrada={async get(){return null;},async put(){throw new Error('kv cheio');}};
+  assert.equal((await abrir('abcdefgh',{DB,COPIAS:quebrada})).headers.get('Location'),'https://shopee.com.br/oferta');
+});

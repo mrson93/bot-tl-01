@@ -9,18 +9,19 @@ export async function onRequestGet({request,env}) {
   const requested=Number(new URL(request.url).searchParams.get('limit'))||6;
   const limit=Math.max(1,Math.min(20,Math.floor(requested)));
   const now=Math.floor(Date.now()/1000),day=86400;
-  const rows=await env.DB.prepare(`SELECT o.id,o.source,o.last_checked_at,
-    COALESCE(c.quantity,0) clicks_7d FROM offers o
-    LEFT JOIN (SELECT offer_id,COUNT(*) quantity FROM clicks
-      WHERE clicked_at>=? GROUP BY offer_id)c ON c.offer_id=o.id
-    WHERE o.source IN ('Shopee','AliExpress')
-      AND o.availability!='unavailable'
-      AND COALESCE(o.last_checked_at,0)<=?-CASE
-        WHEN o.published_at>=?-? THEN 3600
-        WHEN COALESCE(c.quantity,0)>0 THEN 7200
-        WHEN o.published_at>=?-7*? THEN 21600
+  // O índice idx_offers_fila já descarta quem foi lido na última hora.
+  const rows=await env.DB.prepare(`SELECT id,source,last_checked_at,clicks_7d FROM (
+      SELECT o.id,o.source,o.last_checked_at,o.published_at,
+        (SELECT COUNT(*) FROM clicks c WHERE c.offer_id=o.id AND c.clicked_at>=?1) clicks_7d
+      FROM offers o
+      WHERE o.source IN ('Shopee','AliExpress') AND o.availability IN ('active','unverified')
+        AND COALESCE(o.last_checked_at,0)<=?2-3600)
+    WHERE COALESCE(last_checked_at,0)<=?2-CASE
+        WHEN published_at>=?2-?3 THEN 3600
+        WHEN clicks_7d>0 THEN 7200
+        WHEN published_at>=?2-7*?3 THEN 21600
         ELSE 86400 END
-    ORDER BY COALESCE(o.last_checked_at,0) ASC,COALESCE(c.quantity,0) DESC
-    LIMIT ?`).bind(now-7*day,now,now,day,now,day,limit).all();
+    ORDER BY COALESCE(last_checked_at,0) ASC,clicks_7d DESC
+    LIMIT ?4`).bind(now-7*day,now,day,limit).all();
   return json({candidates:rows.results||[]});
 }

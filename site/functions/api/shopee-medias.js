@@ -1,5 +1,5 @@
 import {authorized,json} from '../_lib.js';
-import {garantirMedias} from '../_shopee_medias.js';
+import {FAIXA_SHOPEE,garantirStats} from '../_offer_stats.js';
 
 // Média de 30 dias do preço de cada produto da Shopee no site (menor preço de
 // cada dia). O bot usa como "desconto medido": a Shopee costuma informar
@@ -7,12 +7,12 @@ import {garantirMedias} from '../_shopee_medias.js';
 export const DIAS_MINIMOS=5;
 
 export function consultaMedias(){
-  return 'SELECT offer_id, media, dias FROM shopee_medias WHERE dias>=?1';
+  return `SELECT offer_id, media, dias FROM offer_stats WHERE ${FAIXA_SHOPEE} AND dias>=?1`;
 }
 
 export async function onRequestGet({request,env}){
   if(!await authorized(request,env.PUBLISH_TOKEN)) return json({error:'unauthorized'},401);
-  await garantirMedias(env.DB);
+  await garantirStats(env.DB);
   const {results}=await env.DB.prepare(consultaMedias()).bind(DIAS_MINIMOS).all();
   const medias={};
   for(const r of results||[]){

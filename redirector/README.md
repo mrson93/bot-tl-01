@@ -25,6 +25,14 @@ não reversível. O binding `CLICK_RATE_LIMITER` adiciona o limite por cliente n
 
 Se o serviço falhar, o bot publica o link oficial de afiliado sem interromper a oferta.
 
+## Quando o D1 para
+
+A cota diária do D1 vale para a conta inteira. Em 26/12/2026 o site a estourou e
+todo link já postado deu erro até as 21h. Agora cada destino tem uma cópia de 60
+dias no KV (`COPIAS`), gravada na criação ou no primeiro clique. Com o banco
+fora, o clique usa a cópia; sem ela, abre a página inicial do site. O clique
+desse período não é contado.
+
 ## O que conta como clique
 
 Só acessos `GET` vindos do Brasil (`CLICK_COUNTRIES`, padrão `BR`) e de

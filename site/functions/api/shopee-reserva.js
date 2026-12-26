@@ -1,5 +1,5 @@
 import {authorized,json} from '../_lib.js';
-import {garantirMedias} from '../_shopee_medias.js';
+import {FAIXA_SHOPEE,garantirStats} from '../_offer_stats.js';
 
 // Reserva da Shopee para o bot (Python): quando a busca geral da API falha,
 // o bot usa produtos que já estão no site, com preço lido todo dia pela
@@ -10,14 +10,14 @@ export const DIAS_MINIMOS=5;
 export const LIMITE_PADRAO=20;
 
 export function consultaReserva(){
-  return `WITH m AS (SELECT offer_id, media, dias FROM shopee_medias)
+  return `WITH m AS (SELECT offer_id, media, dias FROM offer_stats WHERE ${FAIXA_SHOPEE} AND dias>=?2)
     SELECT o.id, o.title, o.price, o.discount, o.rating, o.sales, m.media, m.dias
-    FROM offers o JOIN m ON m.offer_id=o.id
+    FROM m CROSS JOIN offers o ON o.id=m.offer_id
     WHERE o.source='Shopee' AND o.availability='active' AND o.price>0
       AND COALESCE(o.last_checked_at,0)>=?1-172800
       AND COALESCE(o.published_at,0)<?1-604800
       AND (o.rating IS NULL OR o.rating>=4)
-      AND m.dias>=?2 AND o.price<=m.media*(1-?3)
+      AND o.price<=m.media*(1-?3)
     ORDER BY o.price/m.media ASC LIMIT ?4`;
 }
 
@@ -36,7 +36,7 @@ export async function onRequestGet({request,env}){
   const pedido=Number(new URL(request.url).searchParams.get('limite'));
   const limite=Number.isInteger(pedido)&&pedido>0&&pedido<=50?pedido:LIMITE_PADRAO;
   const agora=Math.floor(Date.now()/1000);
-  await garantirMedias(env.DB,agora);
+  await garantirStats(env.DB,agora);
   const {results}=await env.DB.prepare(consultaReserva()).bind(agora,DIAS_MINIMOS,QUEDA_MINIMA,limite).all();
   return json({itens:(results||[]).map(itemDaReserva).filter(Boolean)});
 }

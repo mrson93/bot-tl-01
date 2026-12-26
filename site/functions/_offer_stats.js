@@ -9,6 +9,8 @@ export const JANELA_S=30*86400;
 
 // Junta as colunas history_days, history_min e history_avg nas consultas.
 export const JOIN_STATS='LEFT JOIN offer_stats s ON s.offer_id=o.id';
+// Só as linhas da Shopee, pela chave da tabela (o bot usa a média de 30 dias).
+export const FAIXA_SHOPEE="offer_id>='shopee_' AND offer_id<'shopee`'";
 export const COLUNAS_STATS='COALESCE(s.dias,0) history_days,s.minimo history_min,s.media history_avg';
 
 // Grava só a linha que mudou (meio centavo de folga na média). Apagar e refazer

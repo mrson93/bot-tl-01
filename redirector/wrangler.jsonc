@@ -16,6 +16,9 @@
       "database_id": "7eeddae2-a601-42d8-908f-4d1dcdbe5481"
     }
   ],
+  "kv_namespaces": [
+    { "binding": "COPIAS", "id": "PREENCHER_AO_PUBLICAR" }
+  ],
   "ratelimits": [
     {
       "name": "CLICK_RATE_LIMITER",
