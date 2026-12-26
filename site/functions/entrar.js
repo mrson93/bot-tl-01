@@ -18,7 +18,7 @@ export function textosDaVersao(versao,queda=null) {
   if(versao==='c') return {titulo:'Vai comprar celular, TV ou notebook? Não compre antes de ver o canal.',
     lead:queda?`Tem produto que custava ${money(queda.antes)} e hoje sai por ${money(queda.agora)}. A gente acompanha o preço e avisa quando cai de verdade.`:'A gente acompanha o preço todo dia e avisa quando cai de verdade.',provas:comuns};
   if(versao==='d') return {titulo:'As melhores ofertas do dia no seu Telegram. Grátis.',
-    lead:'Mercado Livre, Shopee, Amazon e AliExpress em um lugar só.',provas:comuns};
+    lead:'Mercado Livre, Shopee e Amazon em um lugar só.',provas:comuns};
   return {titulo:'Ofertas que a gente confere antes de postar.',
     lead:'Se o desconto é falso, não vai pro canal.',provas:comuns};
 }
@@ -78,7 +78,7 @@ export async function dadosDaPagina(env,versao,cache) {
 export function paginaEntrar({versao,ofertas=[],queda=null,link=CANAL_PADRAO,membros=0,minimoMembros=1000,pixel=''}) {
   const t=textosDaVersao(versao,queda);
   const title='Canal Tá Barato no Telegram: ofertas conferidas';
-  const description='Ofertas reais do Mercado Livre, Shopee, Amazon e AliExpress, com preço conferido no histórico. Grátis no Telegram.';
+  const description='Ofertas reais do Mercado Livre, Shopee e Amazon, com preço conferido no histórico. Grátis no Telegram.';
   const contador=membros>=minimoMembros?`<p class="lp-members">${membros.toLocaleString('pt-BR')} pessoas já recebem</p>`:'';
   const lista=ofertas.length?`<section class="lp-today"><h2>${html(t.lista||'Algumas de hoje')}</h2><ul>${ofertas.map(cartao).join('')}</ul>${t.aviso?`<p class="lp-note">${html(t.aviso)}</p>`:''}</section>`:'';
   return responseHtml(`<!doctype html><html lang="pt-BR"><head>${head({title,description,canonical:`${SITE}/entrar`,indexable:false})}<script src="/entrar.js?v=20261208-1" defer></script></head><body class="lp-body" data-versao="${html(versao)}" data-pixel="${html(pixel)}"><main class="lp-page">

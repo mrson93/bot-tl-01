@@ -21,7 +21,7 @@ export function services(alertBot=DEFAULT_ALERT_BOT) {
       {icon:'🎟',title:'Cupons ativos',text:'Cupons e vouchers oficiais das lojas, com prazo e condições.',href:'/cupons',cta:'Ver cupons'},
       {icon:'★',title:'Mais vendidos e mais acessadas',text:'O que está saindo mais nas lojas e o que mais leva nossos visitantes às compras.',href:'/mais-vendidos',cta:'Ver mais vendidos'},
       {icon:'🏷',title:'Por faixa de preço',text:'Ofertas até R$ 50, de R$ 50 a R$ 100, de R$ 100 a R$ 200 e acima.',href:'/faixas-de-preco/ate-50',cta:'Explorar por preço'},
-      {icon:'🛍',title:'Lojas parceiras',text:'Shopee, Mercado Livre, Amazon e AliExpress em um só lugar, sempre com link para a página oficial.',href:'/#store-shortcuts',cta:'Ver lojas'},
+      {icon:'🛍',title:'Lojas parceiras',text:'Shopee, Mercado Livre e Amazon em um só lugar, sempre com link para a página oficial.',href:'/#store-shortcuts',cta:'Ver lojas'},
     ]},
     {group:'No seu ritmo',items:[
       {icon:'♥',title:'Favoritos',text:'Salve ofertas no seu navegador para decidir depois. Nada é enviado para nós.',href:'/',cta:'Ver ofertas'},

@@ -5,7 +5,7 @@ import {couponCard} from './cupons.js';
 // Página da Black Friday: ofertas com o selo da própria loja, maiores quedas da
 // semana, menores preços já vistos e cupons ativos, com filtro por loja (link,
 // sem formulário). Fica no ar o ano todo; o menu só a mostra na temporada.
-const LOJAS=[['','Todas'],['mercado-livre','Mercado Livre'],['shopee','Shopee'],['amazon','Amazon'],['aliexpress','AliExpress']];
+const LOJAS=[['','Todas'],['mercado-livre','Mercado Livre'],['shopee','Shopee'],['amazon','Amazon']];
 const BOT='TaBaratoAlertaDePrecoBot';
 export {emTemporada} from './_site.js';
 const diaBrasilia=now=>new Date((now-3*3600)*1000).toISOString().slice(0,10);
@@ -49,7 +49,7 @@ export async function paginaBlackFriday(env,loja='',now=Math.floor(Date.now()/10
   const s=situacao(now);
   const canonical=`${SITE}/black-friday`;
   const title='Black Friday 2026: ofertas com preço conferido | Tá Barato';
-  const description='Black Friday 2026 sem desconto falso: ofertas com o selo da loja, maiores quedas da semana e produtos no menor preço que já vimos. Mercado Livre, Shopee, Amazon e AliExpress.';
+  const description='Black Friday 2026 sem desconto falso: ofertas com o selo da loja, maiores quedas da semana e produtos no menor preço que já vimos. Mercado Livre, Shopee e Amazon.';
   const filtro=LOJAS.map(([slug,nome])=>`<a href="/black-friday${slug?`?loja=${slug}`:''}"${slug===loja?' aria-current="page"':''}>${html(nome)}</a>`).join('');
   const todos=[...d.selo,...d.quedas,...d.menores];
   const structured=JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:'Black Friday 2026 no Tá Barato',description,url:canonical,

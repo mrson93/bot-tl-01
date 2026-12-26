@@ -31,7 +31,7 @@ export function paginaComecar(bot=BOT_PADRAO) {
 <h1>Ofertas reais das lojas que você já usa.</h1>
 <p class="start-lead">A gente confere o preço. Você só compra.</p>
 <nav class="start-list" aria-label="Por onde começar">${itens}</nav>
-<p class="start-stores">Mercado Livre · Shopee · Amazon · AliExpress</p>
+<p class="start-stores">Mercado Livre · Shopee · Amazon</p>
 <nav class="start-social" aria-label="Redes sociais">${redes}</nav>
 <p class="start-note">Grátis. Links oficiais das lojas. Podemos ganhar comissão, sem custo para você.</p>
 </main></body></html>`,200,'public, max-age=3600, stale-while-revalidate=86400');
