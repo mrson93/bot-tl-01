@@ -10,6 +10,7 @@ import carrossel_card
 import design
 import feed_card
 import story_card
+import telegram_poster
 import top5
 import video_reel
 
@@ -191,6 +192,15 @@ class DescontoTest(unittest.TestCase):
         self.assertEqual(259.99, design.queda(oferta)["antes"])
         # Sem relação com o desconto anunciado: vale a conta pela porcentagem.
         self.assertAlmostEqual(258.625, design.queda({**oferta, "precoOriginal": 900})["antes"])
+
+    def test_imagem_mostra_o_mesmo_desconto_do_texto(self):
+        for preco, de, pct in ((378.39, 699.99, 45), (90, 100, 10), (944.91, 1909.90, 50),
+                               (180.47, 399.99, 54), (70, 100, 30)):
+            with self.subTest(preco=preco, de=de):
+                oferta = {"price": preco, "precoOriginal": de,
+                          "priceDiscountRate": (1 - preco / de) * 100}
+                self.assertEqual(pct, design.queda(oferta)["pct"])
+                self.assertEqual(f" (-{pct}%)", telegram_poster.sufixo_desconto(oferta))
 
     def test_desconto_inflado_da_loja_nao_aparece(self):
         inflado = {"price": 99, "priceDiscountRate": 60,

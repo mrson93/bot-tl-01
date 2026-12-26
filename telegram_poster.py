@@ -198,7 +198,8 @@ def desconto_real(oferta: dict) -> int:
     preco, original = _numero(oferta.get("price")), _numero(preco_de_exibido(oferta))
     if not preco or not original or original <= preco:
         return 0
-    return int((1 - preco / original) * 100)
+    # Sem a folga, R$ 100 por R$ 90 dava 9,999...% e virava 9%.
+    return int((1 - preco / original) * 100 + 1e-6)
 
 
 def chamada_fato(oferta: dict) -> str:

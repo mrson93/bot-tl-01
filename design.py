@@ -305,11 +305,11 @@ def queda(oferta):
     if 5 <= desconto < 95:
         # O "de" da própria loja quando ela informa; a conta pela porcentagem
         # arredondada erra alguns reais.
-        original = _numero(fmt.preco_de_exibido(oferta))
+        original, pct = _numero(fmt.preco_de_exibido(oferta)), fmt.desconto_real(oferta)
         if original <= hoje or abs((1 - hoje / original) * 100 - desconto) > 1.5:
-            original = hoje / (1 - desconto / 100)
-        return {"rotulo": "antes", "antes": original, "hoje": hoje,
-                "pct": round(desconto)}
+            original, pct = hoje / (1 - desconto / 100), round(desconto)
+        # O mesmo número do texto do post: 45,9% é 45% nos dois.
+        return {"rotulo": "antes", "antes": original, "hoje": hoje, "pct": pct}
     return None
 
 
