@@ -16,7 +16,7 @@ número mudar lá, atualize aqui.
 | O mais importante primeiro ([Layout](https://developer.apple.com/design/human-interface-guidelines/layout)) | Ordem fixa: loja, nome, preço, preço anterior e queda, foto, como comprar, aviso |
 | Cada cor com um significado só ([Color](https://developer.apple.com/design/human-interface-guidelines/color)) | Vermelho = queda de preço. Amarelo = número do Top 5. Nada mais usa essas cores nas artes de oferta |
 | Informação nunca só pela cor (idem) | A queda sai escrita ("46% menor"), além do vermelho |
-| Texto legível, sem peso fino ([Typography](https://developer.apple.com/design/human-interface-guidelines/typography)) | Inter Medium, SemiBold e Bold. Nada abaixo de 28 px numa arte de 1080 px |
+| Texto legível, sem peso fino ([Typography](https://developer.apple.com/design/human-interface-guidelines/typography)) | Inter Medium, SemiBold e Bold. Nada abaixo de 28 px numa arte de 1080 px, menos o `#ad` (22 px) |
 | Ícone simples, com poucas formas ([App icons](https://developer.apple.com/design/human-interface-guidelines/app-icons)) | Logo reconhecível em 32 px, centrada, sem frase dentro |
 
 ## Cores
@@ -29,6 +29,8 @@ número mudar lá, atualize aqui.
 | Cinza fundo | `#F5F5F7` | Caixa do link |
 | Vermelho | `#E3161E` | Só a queda de preço |
 | Amarelo | `#FFC400` | Só o número do Top 5 |
+| Amarelo da marca | `#FFCB05` | Logo, topo e rodapé do site |
+| Vermelho da marca | `#D6121A` | Logo e botão do topo do site ao passar o mouse |
 
 A arte de cupom é a exceção aprovada: tem uma tarja na cor da loja.
 
@@ -75,6 +77,7 @@ Contraste medido (mínimo de 4,5 para texto comum):
 Os vídeos (`video_reel.py`) e os anúncios (`criativos_anuncio.py`) ainda usam o
 amarelo da marca como fundo ou destaque.
 
-O site tem outra identidade: fundo creme `#F6F3EB`, laranja `#FF5A1F` e textos
-de 10 px (o mínimo da Apple no celular é 11, e o recomendado é 17). Aproximar o
-site das artes é um trabalho à parte.
+O topo e o rodapé do site já usam o amarelo da marca. O resto tem outra
+identidade: fundo creme `#F6F3EB`, laranja `#FF5A1F` e textos de 10 px (o mínimo
+da Apple no celular é 11, e o recomendado é 17). Aproximar o site das artes é um
+trabalho à parte.
