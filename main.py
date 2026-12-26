@@ -58,6 +58,7 @@ import seguranca
 import shortlinks
 import story_card
 import story_pronto
+import thread_semanal
 import top5
 import site_publisher
 import observabilidade
@@ -296,7 +297,14 @@ def publicar_assinaturas_se_preciso(agora=None, alertas_cupom=0):
             + int(publicar_post_do_dia_se_preciso(agora))
             + int(publicar_reels_se_preciso(agora))
             + int(publicar_carrossel_se_preciso(agora))
-            + int(publicar_top5_se_preciso(agora)))
+            + int(publicar_top5_se_preciso(agora))
+            + int(publicar_thread_se_preciso(agora)))
+
+
+def publicar_thread_se_preciso(agora=None):
+    """Thread semanal aprovada pelo dono (thread_semanal.py), com preço conferido agora."""
+    agora = agora or datetime.now(FUSO_BRASILIA)
+    return thread_semanal.publicar_se_preciso(agora, lambda oferta: _conferir_na_loja(oferta, {}), etiquetas)
 
 
 def texto_post_do_dia(oferta, limite_titulo=110):

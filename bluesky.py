@@ -263,6 +263,54 @@ def postar_bom_dia(mensagem: str) -> None:
         ))
 
 
+def postar_thread(posts, feitos, salvar) -> list:
+    """Posts encadeados: [(texto, [(trecho exibido, link)], [(url da imagem, descrição)])].
+
+    `feitos` traz os que já saíram numa tentativa anterior e `salvar` guarda
+    cada um assim que sai: uma falha no meio continua de onde parou.
+    """
+    if any(len(texto) > 300 for texto, _, _ in posts):
+        raise ValueError("Um post da thread passa de 300 caracteres no Bluesky")
+    sess = _sessao()
+    feitos = list(feitos)
+    for texto, links, imagens in posts[len(feitos):]:
+        record = {
+            "$type": "app.bsky.feed.post", "langs": IDIOMAS, "text": texto,
+            "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+        facetas, busca = [], 0
+        for exibido, link in links:
+            inicio = texto.index(exibido, busca)
+            busca = inicio + len(exibido)
+            facetas.append({
+                "index": {"byteStart": len(texto[:inicio].encode("utf-8")),
+                          "byteEnd": len(texto[:busca].encode("utf-8"))},
+                "features": [{"$type": "app.bsky.richtext.facet#link",
+                              "uri": seguranca.validar_url_https_publica(link, "Link da thread")}],
+            })
+        if facetas:
+            record["facets"] = facetas
+        if feitos:
+            record["reply"] = {"root": feitos[0], "parent": feitos[-1]}
+        enviadas = [(alt, _upload_imagem(sess["accessJwt"], url, hosts=("canaltabarato.com.br",)))
+                    for url, alt in imagens]
+        enviadas = [{"alt": alt, **imagem} for alt, imagem in enviadas if imagem]
+        if enviadas:
+            record["embed"] = {"$type": "app.bsky.embed.images", "images": enviadas}
+        resposta = requests.post(
+            f"{_pds()}/xrpc/com.atproto.repo.createRecord",
+            headers={"Authorization": f"Bearer {sess['accessJwt']}"},
+            json={"repo": sess["did"], "collection": "app.bsky.feed.post", "record": record},
+            timeout=30, allow_redirects=False,
+        )
+        if not 200 <= resposta.status_code < 300:
+            raise RuntimeError(seguranca.redigir_segredos(f"Bluesky recusou a thread: {resposta.text}"))
+        corpo = resposta.json()
+        feitos.append({"uri": corpo["uri"], "cid": corpo["cid"]})
+        salvar(feitos)
+    return feitos
+
+
 def postar_assinatura(texto_sem_link: str, link_afiliado: str, nome: str,
                       chamada: str = "Confira as condições:") -> None:
     """Divulga uma assinatura em texto curto, com o link clicável no fim."""

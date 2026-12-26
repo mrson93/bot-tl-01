@@ -10,6 +10,7 @@ import telegram_poster as fmt
 import store
 import turnos
 import time
+from datetime import datetime
 
 
 NOME = "X"
@@ -73,11 +74,17 @@ def esta_configurada() -> bool:
     return bool(len(_chave()) >= 20 and _CHANNEL_ID.fullmatch(_canal()))
 
 
+def vagas_reservadas() -> int:
+    """No dia da thread, o dono posta à mão e os posts dele contam no limite do X."""
+    import thread_semanal  # aqui dentro: ela também usa este módulo
+    return thread_semanal.vagas_no_x(datetime.now(turnos._FUSO))
+
+
 def pode_publicar() -> bool:
     turno, inicio, fim = turnos.janela()
     return (esta_configurada()
             and store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[NOME][turno]
-            and store.posts_canal_desde(NOME, time.time() - 86400) < 45
+            and store.posts_canal_desde(NOME, time.time() - 86400) < 45 - vagas_reservadas()
             and buffer_api.pode_chamar())
 
 

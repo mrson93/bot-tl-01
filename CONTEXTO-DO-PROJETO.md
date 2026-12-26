@@ -304,6 +304,14 @@ cupons e carrossel não vão para lá. Com a variável em `false`, vale o que se
 - O card é 1080 × 1350 (4:5), com título completo ajustado ao espaço, sem
   reticências artificiais no final.
 
+### Thread semanal
+
+`thread_semanal.py` guarda os textos (um assunto por semana, produtos só no
+último post). **Nada sai com `"aprovada": False`**: o dono aprova cada texto. No
+dia marcado, às 20h, o bot publica a thread no Bluesky e um post com imagens no
+Facebook. A do X vai pronta no privado do dono, que posta pelo site; nesse dia e
+no seguinte o bot manda menos ofertas ao X, porque o limite de 24 h é da conta.
+
 ### X
 
 - Publicação por canal conectado no Buffer.

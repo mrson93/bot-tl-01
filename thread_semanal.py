@@ -1,0 +1,271 @@
+"""Thread semanal: um assunto que ensina algo, com produtos só no último post.
+
+O texto entra em THREADS com "aprovada": False. Só vira True depois que o dono
+do canal aprova; sem isso nada sai. No dia marcado, às 20h, o bot publica no
+Bluesky (thread) e no Facebook (post único com imagem). A do X vai pronta no
+privado do dono, que posta pelo site: um post por mensagem, com as imagens.
+"""
+import json
+import re
+from datetime import date, timedelta
+
+from PIL import Image, ImageDraw
+
+import bluesky
+import buffer_x
+import carrossel
+import carrossel_card
+import config
+import design
+import facebook
+import monitor
+import observabilidade
+import reels
+import seguranca
+import shortlinks
+import store
+import telegram_poster as fmt
+import video_reel
+
+HORAS = (20, 21, 22)
+ATRASO_MAXIMO = 2      # dias em que ainda tenta, se a rede ou o site falhar
+TENTATIVAS = 3         # por rede; depois disso desiste e registra a falha
+X, BLUESKY, FACEBOOK = "X Thread", "Bluesky Thread", "Facebook Thread"
+DOSE_CREATINA = 3      # gramas
+
+THREADS = (
+    {
+        "id": "creatina",
+        "data": "2026-12-30",
+        "aprovada": False,
+        "capa": "Tipos de creatina: o que muda?",
+        "subtitulo": "Monohidratada, micronizada, HCl e Creapure",
+        "posts": (
+            "Monohidratada, micronizada, HCl, Creapure… O pote muda e o preço também.\n\n"
+            "Mas o que muda de verdade entre os tipos de creatina? 🧵",
+            "Monohidratada: a mais estudada. É com ela que as outras são comparadas.\n\n"
+            "Micronizada: a mesma monohidratada, só que em pó mais fino. Dissolve melhor no copo.",
+            "HCl: outra forma de creatina. As pesquisas até agora não mostraram que ela funciona "
+            "melhor que a monohidratada.\n\n"
+            "Creapure: não é outro tipo. É uma marca alemã de creatina monohidratada.",
+            "Pra comparar preço, esquece o tamanho do pote e faz a conta por dose:\n\n"
+            "300 g ÷ 3 g = 100 doses\nR$ 39,90 ÷ 100 = R$ 0,40 por dose\n\n"
+            "Um pote mais barato pode sair mais caro.",
+            "A Anvisa testou 41 creatinas vendidas no Brasil: só 1 tinha menos creatina que o previsto.\n\n"
+            "Já no rótulo, 40 das 41 tinham algum erro. Vale ler antes de comprar.",
+        ),
+        "facebook": (
+            "Tipos de creatina: o que muda de verdade? 👇\n\n"
+            "• Monohidratada: a mais estudada. É com ela que as outras são comparadas.\n"
+            "• Micronizada: a mesma monohidratada, em pó mais fino. Dissolve melhor no copo.\n"
+            "• HCl: as pesquisas até agora não mostraram que funciona melhor que a monohidratada.\n"
+            "• Creapure: não é outro tipo. É uma marca alemã de monohidratada.\n\n"
+            "💰 Compare por dose, não pelo pote: 300 g ÷ 3 g = 100 doses. A R$ 39,90, cada uma sai por R$ 0,40.\n\n"
+            "🔎 A Anvisa testou 41 creatinas: só 1 tinha menos creatina que o previsto, mas 40 tinham "
+            "algum erro no rótulo."
+        ),
+        "abre_produtos": "Menor preço por dose das que conferimos hoje:",
+        "fecho": "Você usa qual?\n\nDúvida sobre dose? Fale com um nutricionista.",
+        "produtos": "creatina",
+    },
+)
+
+# Só pote de pó puro: com sabor, mistura ou kit, a conta por dose engana.
+_CREATINA_FORA = re.compile(
+    r"\b(kit|combo|pack|c[aá]ps\w*|caps|comprimidos?|tabletes?|gom\w+|gumm\w+|balas?|whey|beta|pr[eé]|sabor\w*|"
+    r"gourmet|coqueteleira|hipercal\w*|bcaa|glutamina|\d+\s*(?:x|un|unidades|potes))\b|\+", re.IGNORECASE)
+
+
+def dose_creatina(oferta):
+    """Preço de uma dose de 3 g, ou None se o título não permite a conta."""
+    titulo = re.sub(r"\bsem sabor\b", "", str(oferta.get("productName") or ""), flags=re.IGNORECASE)
+    if not re.search(r"creatin", titulo, re.IGNORECASE) or _CREATINA_FORA.search(titulo):
+        return None
+    pesos = {float(n.replace(",", ".")) * (1000 if u.lower() == "kg" else 1)
+             for n, u in re.findall(r"(\d+(?:[.,]\d+)?)\s*(kg|gr?s?|gramas)\b", titulo, re.IGNORECASE)}
+    pesos = {p for p in pesos if p >= 100}
+    preco = float(oferta.get("price") or 0)
+    if len(pesos) != 1 or preco <= 0:
+        return None
+    return preco / (pesos.pop() / DOSE_CREATINA)
+
+
+# Cada assunto diz como medir o produto (menor é melhor) e como mostrar a medida.
+PRODUTOS = {"creatina": (dose_creatina, lambda valor: f"{reels._preco(valor)} por dose")}
+
+
+def da_vez(agora):
+    """A thread aprovada do dia (ou atrasada até ATRASO_MAXIMO dias), ou None."""
+    for thread in THREADS:
+        dia = date.fromisoformat(thread["data"])
+        if thread["aprovada"] and dia <= agora.date() <= dia + timedelta(days=ATRASO_MAXIMO):
+            return thread
+    return None
+
+
+def vagas_no_x(agora) -> int:
+    """Posts que o dono vai publicar à mão no X: o bot deixa espaço no limite de 24 h."""
+    for thread in THREADS:
+        dia = date.fromisoformat(thread["data"])
+        if thread["aprovada"] and dia <= agora.date() <= dia + timedelta(days=1):
+            return len(thread["posts"]) + 1
+    return 0
+
+
+def escolher_produtos(thread, agora, conferir, quantidade=2):
+    """[(oferta, fonte, rótulo)] das ofertas da semana, com o preço de agora na loja."""
+    medir, mostrar = PRODUTOS[thread["produtos"]]
+    fim = agora.timestamp()
+    candidatas = [(medir(o), o) for o in store.candidatas_reel(fim - 7 * 86400, fim, 0, limite=2000)]
+    candidatas = sorted(((v, o) for v, o in candidatas if v), key=lambda par: par[0])
+    conferidas, lojas = [], set()
+    for _, oferta in candidatas[:10]:
+        par = conferir(oferta)
+        valor = medir(par[0]) if par else None
+        if valor:
+            conferidas.append((valor, *par))
+    escolhidas = []
+    for valor, oferta, fonte in sorted(conferidas, key=lambda c: c[0]):
+        loja = (fonte.NOME, str(oferta.get("shopName") or oferta["oferta_id"]).lower())
+        if loja not in lojas and len(escolhidas) < quantidade:
+            lojas.add(loja)
+            escolhidas.append((oferta, fonte, mostrar(valor)))
+    return escolhidas
+
+
+def ultimo_post(thread, itens, limite, medir=len, exibir=lambda link: link):
+    """Produtos, pergunta e "#ad"; encurta os nomes e, por fim, tira o segundo produto."""
+    fecho = thread["fecho"]
+    while itens:
+        for tamanho in (60, 50, 42, 36, 30, 24):
+            linhas = [f"{i}. {video_reel._titulo_curto(o, tamanho)} · {rotulo}\n👉 {exibir(link)}"
+                      for i, (o, rotulo, link) in enumerate(itens, 1)]
+            texto = "\n\n".join([thread["abre_produtos"], "\n".join(linhas), f"{fecho} {fmt.com_ad()}"])
+            if medir(texto) <= limite:
+                return texto
+        itens = itens[:-1]
+    return fecho
+
+
+def capa(thread, foto=None):
+    """Quadrado branco com o assunto em destaque e a foto do primeiro produto."""
+    lado = carrossel_card.QUADRADO
+    canvas = Image.new("RGB", (design.LARGURA, lado), design.BRANCO)
+    draw = ImageDraw.Draw(canvas)
+    y = 60 if foto is not None else 300
+    linhas, letra = design.ajustar_junto(thread["capa"], carrossel_card.UTIL, (104, 96, 88, 80, 72, 64),
+                                         "inter_forte", -0.045)
+    y += letra.size
+    for linha in linhas:
+        design.centro_junto(draw, y, linha, letra, aperto=-0.045)
+        y += round(letra.size * 1.08)
+    y += round(62 - letra.size * 1.08)
+    design.centro_junto(draw, y, thread["subtitulo"], design.fonte(42, "inter"), design.CINZA_TEXTO, -0.02)
+    if foto is not None:
+        design.foto_solta(canvas, (design.MARGEM, y + 44, design.LARGURA - design.MARGEM, lado - 130), foto)
+    design.logo(canvas, lado - 100, altura=62, fundo=design.BRANCO)
+    return carrossel_card.jpeg(canvas)
+
+
+def imagens(thread, ofertas, baixar=None):
+    """Capa e um cartão quadrado por produto, na ordem."""
+    fotos = [(baixar or carrossel_card.card._baixar_imagem)(o.get("imageUrl")) for o in ofertas]
+    cartoes = [carrossel_card.jpeg(carrossel_card.slide_produto(i, o, f, carrossel_card.QUADRADO))
+               for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
+    return [capa(thread, fotos[0] if fotos else None), *cartoes]
+
+
+def _links(escolhidas, tracking, canal, etiquetas):
+    """[(oferta, rótulo, link)] com o link de afiliado e a medição daquela rede."""
+    itens = []
+    for oferta, fonte, rotulo in escolhidas:
+        link = fonte.gerar_link(oferta.get("productUrl"), tracking, etiquetas(oferta))
+        if fonte.NOME != "Mercado Livre" and shortlinks.esta_configurado():
+            try:
+                link = shortlinks.criar(link, oferta["oferta_id"], canal, fonte.NOME)
+            except Exception as erro:
+                print(f"   ⚠️  Thread com link oficial: {seguranca.redigir_segredos(erro)}")
+        itens.append((oferta, rotulo, link))
+    return itens
+
+
+def _no_x(thread, urls, itens):
+    """No privado do dono, na ordem de colar no site do X."""
+    ultimo = ultimo_post(thread, itens, 280, buffer_x._comprimento_x)
+    posts = [*thread["posts"], ultimo]
+    monitor.enviar_mensagem_privada(
+        f"🧵 Thread do X pronta: {len(posts)} posts, um por mensagem.\n\n"
+        "No site do X, cole o primeiro, toque no + para abrir o próximo e poste tudo de uma vez. "
+        "As imagens dizem em qual post entram.")
+    for i, texto in enumerate(posts, 1):
+        monitor.enviar_mensagem_privada(texto)
+        for url in urls[:1] if i == 1 else urls[1:len(itens) + 1] if i == len(posts) else ():
+            monitor.enviar_foto_privada(url, f"🖼 Imagem do post {i}")
+
+
+def _no_bluesky(thread, urls, itens):
+    ultimo = ultimo_post(thread, itens, 300, len, bluesky._link_exibivel)
+    links = [(bluesky._link_exibivel(link), link) for _, _, link in itens if bluesky._link_exibivel(link) in ultimo]
+    fotos = [(url, video_reel._titulo_curto(o, 200)) for url, (o, _, _) in zip(urls[1:], itens)]
+    posts = [(texto, [], [(urls[0], thread["capa"])] if i == 0 else []) for i, texto in enumerate(thread["posts"])]
+    posts.append((ultimo, links, fotos))
+    chave = f"thread_bluesky:{thread['id']}"
+    feitos = json.loads(store._estado(chave) or "[]")
+    bluesky.postar_thread(posts, feitos, lambda lista: store._definir_estado(chave, json.dumps(lista)))
+
+
+def _no_facebook(thread, urls, itens):
+    texto = f"{thread['facebook']}\n\n{ultimo_post(thread, itens, 1200, len, lambda l: reels.link_clicavel(l, 'Link da thread'))}"
+    carrossel.postar_facebook(urls, texto)
+
+
+def _redes():
+    """(nome da rede, código de afiliado, canal do link curto, função), só as ligadas."""
+    todas = (
+        (X, buffer_x.TRACKING_ID, buffer_x.NOME, _no_x,
+         config.TELEGRAM_ADMIN_ID and config.TELEGRAM_BOT_TOKEN),
+        (BLUESKY, bluesky.TRACKING_ID, bluesky.NOME, _no_bluesky, bluesky.esta_configurada()),
+        (FACEBOOK, facebook.TRACKING_ID, facebook.NOME, _no_facebook,
+         config.FACEBOOK_ATIVO and config.FACEBOOK_PAGE_ID and config.FACEBOOK_PAGE_ACCESS_TOKEN),
+    )
+    return [rede[:4] for rede in todas if rede[4]]
+
+
+def _pode_ter_saido(rede, erro) -> bool:
+    """Facebook sem recusa clara (4xx) pode ter publicado: repetir duplicaria."""
+    return rede == FACEBOOK and not re.search(r"recusou .*\(4\d\d\)", str(erro))
+
+
+def publicar_se_preciso(agora, conferir, etiquetas) -> bool:
+    """Publica a thread do dia nas redes que ainda faltam. Uma falha não segura as outras."""
+    thread = da_vez(agora) if agora.hour in HORAS else None
+    if thread is None:
+        return False
+    campanha = f"thread_{thread['id']}"
+    faltam = [r for r in _redes() if not store.campanha_enviada(thread["data"], campanha, r[0])]
+    if not faltam:
+        return False
+    try:
+        escolhidas = escolher_produtos(thread, agora, conferir)
+        urls = carrossel._hospedar(imagens(thread, [o for o, _, _ in escolhidas]))
+    except Exception as erro:
+        print(f"   ⚠️  Thread adiada: {seguranca.redigir_segredos(erro)}")
+        return False
+    saiu = False
+    for rede, tracking, canal, publicar in faltam:
+        chave = f"thread_tentativas:{thread['id']}:{rede}"
+        try:
+            publicar(thread, urls, _links(escolhidas, tracking, canal, etiquetas))
+        except Exception as erro:
+            vezes = int(store._estado(chave) or 0) + 1
+            store._definir_estado(chave, str(vezes))
+            print(f"   ⚠️  {rede} não saiu ({vezes}/{TENTATIVAS}): {seguranca.redigir_segredos(erro)}")
+            observabilidade.evento("campanha_falha", canal=rede, fonte="Thread", motivo="erro_canal_automatico")
+            if vezes >= TENTATIVAS or _pode_ter_saido(rede, erro):
+                store.marcar_campanha_enviada(thread["data"], campanha, rede)
+            continue
+        store.marcar_campanha_enviada(thread["data"], campanha, rede)
+        observabilidade.evento("campanha_publicada", canal=rede, fonte="Thread", motivo="automatica")
+        print(f"🧵 {rede}: {thread['id']} ({len(escolhidas)} produto(s)).")
+        saiu = True
+    return saiu
