@@ -343,9 +343,7 @@ def logo(canvas, topo, altura=104, fundo=AMARELO):
 def logo_loja(nome, caixa=(212, 72)):
     """Logo oficial da loja sobre branco, sem mudar cor nem proporção.
 
-    None quando não há arquivo: a arte escreve o nome. A Amazon fica sem logo
-    de propósito: a regra dos Associados não permite o logo padrão a quem
-    divulga links, só o selo oficial "disponível na Amazon".
+    None quando não há arquivo (ex.: AliExpress): a arte escreve o nome.
     """
     caminho = ASSETS / f"loja-{re.sub(r'[^a-z]', '', str(nome or '').lower())}.png"
     try:

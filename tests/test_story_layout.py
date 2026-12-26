@@ -26,7 +26,7 @@ def escritos(gerar):
 
 class StoryLayoutTest(unittest.TestCase):
     def test_lojas_com_logo_mostram_o_logo_no_lugar_do_nome(self):
-        for nome in (mercadolivre.NOME, shopee.NOME):
+        for nome in (amazon.NOME, mercadolivre.NOME, shopee.NOME):
             with self.subTest(loja=nome):
                 logo = design.logo_loja(nome)
                 self.assertIsNotNone(logo)
@@ -41,8 +41,6 @@ class StoryLayoutTest(unittest.TestCase):
                 area = canvas.crop((x, 295 - logo.height // 2, x + logo.width,
                                     295 - logo.height // 2 + logo.height))
                 self.assertIsNone(ImageChops.difference(area, logo).getbbox())
-        # Regra dos Associados: o logo padrão da Amazon não pode ser usado.
-        self.assertIsNone(design.logo_loja(amazon.NOME))
         self.assertIsNone(design.logo_loja("AliExpress"))
         self.assertIsNone(design.logo_loja(""))
 

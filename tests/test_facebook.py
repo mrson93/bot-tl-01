@@ -116,7 +116,7 @@ class FacebookTest(unittest.TestCase):
                 feed_card.gerar(oferta)
             return [c.args[3] for c in escrever.call_args_list]
         simples = textos({"fonte": "Amazon", "productName": "Produto", "price": 50})
-        self.assertEqual(["Amazon", "Produto", "R$ 50,00", "Foto na loja",
+        self.assertEqual(["Produto", "R$ 50,00", "Foto na loja",
                           "#ad · preço pode mudar"], simples)
         completa = textos({"fonte": "Shopee", "productName": "Produto", "price": 50,
                            "sales": 3368, "ratingStar": 4.8})
