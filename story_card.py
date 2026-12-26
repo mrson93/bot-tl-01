@@ -212,7 +212,7 @@ def _com_caixa(oferta, titulo, endereco=None, agora=None) -> bytes:
         linhas = [(texto, fonte, design.TINTA) for texto in textos]
     # Com a data: o Story fica 24 horas no ar.
     quando = lido_em(oferta, agora).strftime("%d/%m às %Hh%M")
-    fim = rodape(draw, linhas, f"#ad · preço de {quando}, pode mudar") - 8
+    fim = rodape(draw, linhas, f"Preço de {quando}, pode mudar") - 8
     topo, esquerda = fim - ALTURA_CAIXA, 120
     draw.rounded_rectangle((esquerda, topo, LARGURA - esquerda, fim), radius=48, fill=design.CINZA_FUNDO)
     if endereco:
@@ -248,6 +248,6 @@ def gerar(oferta: dict, link: str, direct_ativo=False, numero=None, agora=None) 
     if direct_ativo:
         chamada.insert(0, ("Responda QUERO no Direct", design.fonte(44, "inter_semi"), design.TINTA))
     instrucao = "ou digite no navegador" if direct_ativo else "digite no navegador"
-    topo = rodape(draw, chamada, f"{instrucao} · #ad · preço pode mudar")
+    topo = rodape(draw, chamada, f"{instrucao} · preço pode mudar")
     desenhar_oferta(canvas, oferta, _baixar_imagem(oferta.get("imageUrl")), topo - 30)
     return design.jpeg(canvas, 850_000)

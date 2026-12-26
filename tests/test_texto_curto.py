@@ -54,7 +54,7 @@ class TextoCurtoTest(unittest.TestCase):
             self.assertIn(link, x)
             self.assertTrue(b.encode()[inicio:].decode() in (link, "mercadolivre.com.br"))
             for texto in (x, b):
-                for parte in (nome.split()[0], "R$ 1.999,90" + fmt.sufixo_preco(o), "SUPERNATAL2026", "#ad", "ℹ️"):
+                for parte in (nome.split()[0], "R$ 1.999,90" + fmt.sufixo_preco(o), "SUPERNATAL2026", "ℹ️"):
                     self.assertIn(parte, texto)
                 self.assertEqual(prime, "membros Prime" in texto)
 
@@ -92,7 +92,7 @@ class TextoCurtoTest(unittest.TestCase):
             "Smart TV Samsung 50 Polegadas Crystal UHD 4K com Gaming Hub e Alexa por R$ 1.999,90 no Pix (-42%)\n\n"
             "💰 Preço anterior na loja: R$ 3.499,90\n"), texto)
         self.assertNotIn(FRASE, texto)
-        self.assertIn("#ad", texto)
+        self.assertNotIn("#ad", texto)
         self.assertIn(LINK, texto)
         sem_de = facebook.montar_texto(oferta(precoOriginal=None, priceDiscountRate=78), LINK)
         self.assertIn("por R$ 1.999,90 (78% OFF)\n", sem_de)

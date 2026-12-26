@@ -61,7 +61,7 @@ class ArteTest(unittest.TestCase):
                          story_card.condicao_do_preco({"cupomResgate": True}))
 
     def test_mantem_ad_e_a_data_do_preco(self):
-        self.assertIn("#ad · preço de 26/12 às 14h05, pode mudar", [f[0] for f in self.frases()])
+        self.assertIn("Preço de 26/12 às 14h05, pode mudar", [f[0] for f in self.frases()])
 
 
 class MensagemTest(unittest.TestCase):

@@ -62,7 +62,7 @@ class CanalTest(unittest.TestCase):
         self.assertEqual(chamadas[3][1]["message_id"], 99)
         self.assertEqual(chamadas[4][1]["message_id"], 7)
         self.assertLessEqual(len(post_fixado.DESCRICAO_CANAL), 255)
-        self.assertIn("Podemos ganhar comissão", chamadas[2][1]["text"])
+        self.assertNotIn("comissão", chamadas[2][1]["text"])
         self.assertEqual(marcados, [("canal-2026-11-cupons", "post_fixado_canal", "Telegram")])
         self.assertIn("@CanalTaBaratoCupons", chamadas[2][1]["text"])
         self.assertIn("@CanalTaBaratoCupons", post_fixado.DESCRICAO_CANAL)
@@ -132,6 +132,6 @@ class DescricaoCanalTest(unittest.TestCase):
         self.assertEqual(["setChatDescription"], [m for m, _ in chamadas])
         texto = chamadas[0][1]["description"]
         self.assertLessEqual(len(texto), 255)
-        self.assertIn("ative as notificações", texto)
+        self.assertIn("Ative as notificações", texto)
         self.assertLessEqual(len(texto.encode("utf-16-le")) // 2, 255)
         self.assertIn("se chamarem, é golpe", texto)

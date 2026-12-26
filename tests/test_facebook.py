@@ -63,7 +63,7 @@ class FacebookTest(unittest.TestCase):
         self.assertTrue(feed.args[0].endswith("/123456/feed"))
         dados = feed.kwargs["data"]
         self.assertIn("Produto util", dados["message"])
-        self.assertIn("🛒 #ad · COMPRAR NA SHOPEE:", dados["message"])
+        self.assertIn("🛒 COMPRAR NA SHOPEE:", dados["message"])
         self.assertNotIn("Link de afiliado", dados["message"])
         self.assertEqual("true", dados["published"])
         self.assertEqual(
@@ -117,7 +117,7 @@ class FacebookTest(unittest.TestCase):
             return [c.args[3] for c in escrever.call_args_list]
         simples = textos({"fonte": "Amazon", "productName": "Produto", "price": 50})
         self.assertEqual(["Produto", "R$ 50,00", "Foto na loja",
-                          "#ad · preço pode mudar"], simples)
+                          "Preço pode mudar"], simples)
         completa = textos({"fonte": "Shopee", "productName": "Produto", "price": 50,
                            "sales": 3368, "ratingStar": 4.8})
         self.assertIn("Mais de 3 mil vendidos · nota 4,8", completa)

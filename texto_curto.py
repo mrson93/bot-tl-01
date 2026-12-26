@@ -1,8 +1,8 @@
 """Texto da oferta para redes com pouco espaço (X e Bluesky).
 
 As informações são sempre as mesmas; muda a ordem em que saem quando o texto
-não cabe. Produto, preço (com "no Pix"/"no app"), cupom, exigência do Prime,
-#ad e link nunca saem: o preço pode depender deles.
+não cabe. Produto, preço (com "no Pix"/"no app"), cupom, exigência do Prime
+e link nunca saem: o preço pode depender deles.
 """
 import re
 
@@ -110,7 +110,7 @@ def montar(oferta: dict, link: str, limite: int, medir, ordem,
             itens["abertura"], itens["titulo"], *preco,
             " · ".join(itens[k] for k in ("nota", "vendas", "loja") if itens[k]),
             *desconto,
-            f"🛒 {fmt.rotulo_publicidade(oferta)} · {fmt.chamada_compra(oferta)}:\n\n{itens['link']}",
+            f"🛒 {fmt.chamada_compra(oferta)}:\n\n{itens['link']}",
         )
         return texto_natural.arejar(blocos)
 

@@ -115,7 +115,7 @@ def cena_chamada(oferta, link):
                             design.fonte(46, "semi"))
     design.texto_centro(draw, y + 14, "canal Tá Barato", design.fonte(54, "forte"))
     design.texto_centro(draw, ZONA_FIM - 40,
-                        f"{oferta.get('fonte') or 'Loja'} · #ad · preço pode mudar",
+                        f"{oferta.get('fonte') or 'Loja'} · preço pode mudar",
                         design.fonte(34, "semi"))
     return canvas
 

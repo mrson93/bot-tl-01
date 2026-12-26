@@ -38,7 +38,7 @@ class TextoNaturalTest(unittest.TestCase):
                 self.assertIn("por R$ 38,99 (-53%)", texto.split("\n")[0])
                 continue
             self.assertTrue(texto.startswith(abertura), texto)
-            self.assertIn("#ad · ", texto)
+            self.assertNotIn("#ad", texto)
             self.assertIn("Ver na Amazon", texto)
             self.assertIn("tag=canaltabarato-20", texto)
             self.assertIn("38,99", texto)

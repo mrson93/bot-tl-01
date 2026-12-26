@@ -23,7 +23,7 @@ class BoasVindasTest(unittest.TestCase):
         uris = [f["features"][0]["uri"] for f in post_fixado.facetas(boas_vindas.TEXTO_BLUESKY)]
         self.assertEqual(uris, [
             "https://t.me/TaBaratoAlertaDePrecoBot?start=bsky", "https://canaltabarato.com.br",
-            "https://t.me/CanalTaBarato", "https://bsky.app/profile/canaltabarato.com.br/feed/promocoes-brasil"])
+            "https://t.me/CanalTaBarato"])
 
     def _rodar(self, redes, feitas, no_ar=True):
         resposta = mock.Mock(ok=no_ar, headers={"Content-Type": "image/jpeg"})
@@ -67,6 +67,61 @@ class BoasVindasTest(unittest.TestCase):
         with mock.patch.object(post_fixado, "_canal", side_effect=canal), \
              mock.patch.object(boas_vindas.requests, "post", return_value=envio):
             self.assertIn("não consegui fixar", boas_vindas._telegram())
+
+
+    def test_aviso_de_afiliado_fica_na_descricao_e_nao_no_post(self):
+        for texto in (boas_vindas.TEXTO_TELEGRAM, boas_vindas.TEXTO_FACEBOOK, boas_vindas.TEXTO_INSTAGRAM,
+                      post_fixado.POST_CANAL, post_fixado.POST_CUPONS):
+            self.assertNotIn("comissão", texto)
+            self.assertEqual(texto, texto.strip())
+        for descricao in (post_fixado.DESCRICAO_CANAL, post_fixado.DESCRICAO_CUPONS):
+            self.assertIn("Posts com links de afiliado", descricao)
+            self.assertLessEqual(len(descricao), 255)
+
+    def _ajustar_canal(self, fixado, ajuste="_ajustar_ofertas", alvo="_canal"):
+        chamadas = []
+
+        def canal(metodo, **corpo):
+            chamadas.append((metodo, corpo))
+            if metodo == "setChatDescription":
+                raise RuntimeError("Bad Request: chat description is not modified")
+            return {"pinned_message": fixado} if metodo == "getChat" else True
+        with mock.patch.object(post_fixado, alvo, side_effect=canal):
+            return getattr(boas_vindas, ajuste)(), chamadas
+
+    def test_ajuste_edita_o_fixado_sem_perder_os_botoes(self):
+        _, chamadas = self._ajustar_canal({"message_id": 99, "caption": "👋 Bem-vindo ao Tá Barato, agora"})
+        self.assertEqual([m for m, _ in chamadas], ["getChat", "setChatDescription", "editMessageCaption"])
+        self.assertEqual((chamadas[-1][1]["message_id"], chamadas[-1][1]["reply_markup"]), (99, boas_vindas.BOTOES))
+        _, chamadas = self._ajustar_canal({"message_id": 5, "text": "🎟 Bem-vindo ao Tá Barato Cupons"},
+                                          "_ajustar_cupons", "_cupons")
+        self.assertEqual((chamadas[-1][0], chamadas[-1][1]["text"]), ("editMessageText", post_fixado.POST_CUPONS))
+
+    def test_ajuste_nao_mexe_em_outro_post_fixado(self):
+        with self.assertRaises(RuntimeError):
+            self._ajustar_canal({"message_id": 99, "text": "Oferta do dia"})
+
+    def _trocar_bluesky(self, texto, resultado="publicado e fixado"):
+        respostas = {"app.bsky.actor.profile": {"pinnedPost": {"uri": "at://did:x/app.bsky.feed.post/velho"}},
+                     "app.bsky.feed.post": {"text": texto}}
+
+        def ler(url, params=None, **_):
+            return mock.Mock(json=lambda: {"value": respostas[params["collection"]]})
+        with mock.patch.object(boas_vindas.bluesky, "_sessao", return_value={"accessJwt": "x", "did": "did:x"}), \
+             mock.patch.object(boas_vindas.bluesky, "_pds", return_value="https://pds"), \
+             mock.patch.object(boas_vindas, "_bluesky", return_value=resultado) as publicar, \
+             mock.patch.object(boas_vindas.requests, "get", side_effect=ler), \
+             mock.patch.object(boas_vindas.requests, "post", return_value=mock.Mock(ok=True)) as apagar:
+            try:
+                boas_vindas._trocar_bluesky()
+            except RuntimeError:
+                pass
+            return publicar.call_count, [c.kwargs["json"]["rkey"] for c in apagar.call_args_list]
+
+    def test_bluesky_so_apaga_o_antigo_depois_do_novo_fixado(self):
+        self.assertEqual(self._trocar_bluesky("👋 Bem-vindo ao Tá Barato, agora"), (1, ["velho"]))
+        self.assertEqual(self._trocar_bluesky("👋 Bem-vindo ao Tá Barato", "publicado (não consegui fixar)"), (1, []))
+        self.assertEqual(self._trocar_bluesky("Outro post"), (0, []))
 
 
 if __name__ == "__main__":

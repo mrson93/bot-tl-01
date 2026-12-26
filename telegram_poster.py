@@ -334,11 +334,6 @@ def titulo_post(oferta: dict) -> str:
     return re.sub(r"(?:\.{3,}|…)+$", "", titulo).rstrip(" ,;:-") or "Oferta"
 
 
-def rotulo_publicidade(oferta: dict) -> str:
-    """Identificação curta de afiliado, visível junto ao link em todas as lojas."""
-    return "#ad"
-
-
 def nome_plataforma(oferta: dict) -> str:
     """Nome curto da plataforma para identificar o destino antes do link."""
     return str(oferta.get("fonte") or "Loja").strip()[:30] or "Loja"
@@ -568,7 +563,7 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
         if condicao:
             linhas.append(("ℹ️ Cupom: " if passos else "ℹ️ ") + html.escape(condicao))
     linhas.append("")
-    linhas.append(f'🛒 {rotulo_publicidade(oferta)} · <a href="{link_html}">'
+    linhas.append(f'🛒 <a href="{link_html}">'
                   f'{html.escape(chamada_compra(oferta))}</a>')
     tag = hashtags_post(oferta)
     if tag:

@@ -67,7 +67,7 @@ def tela(oferta, foto, fatos="", altura=ALTURA, numero=None):
     medidas = ({"loja": 84, "titulos": (60, 56, 50, 46), "folga": 36} if altura == QUADRADO
                else {"loja": 104, "titulos": (68, 62, 56, 50, 46)})
     base.desenhar_oferta(canvas, oferta, foto, altura - (210 if fatos else 144), numero, **medidas)
-    rodape(canvas, "#ad · preço pode mudar")
+    rodape(canvas, "Preço pode mudar")
     return canvas
 
 

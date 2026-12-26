@@ -218,7 +218,7 @@ class TemasTest(unittest.TestCase):
         texto = carrossel.legenda("5 ACHADOS DE CASA ATÉ R$ 50", [oferta(1, _media_30d=40.0)])
         self.assertIn("1. Produto de casa número 1: R$ 21,00 (-48%)", texto)
         self.assertIn("canaltabarato.com.br/achados", texto)
-        self.assertIn("#ad", texto)
+        self.assertNotIn("#ad", texto)
         self.assertTrue(texto.startswith("5 achados de casa até R$ 50 👇"))
 
 
@@ -229,7 +229,7 @@ class TemasTest(unittest.TestCase):
         self.assertIn("1. Produto de casa número 1: R$ 21,00 (-48%)\n👉 https://canaltabarato.com.br/aaa111", texto)
         self.assertIn("👉 https://canaltabarato.com.br/bbb222", texto)
         self.assertNotIn("Links no perfil", texto)
-        self.assertIn("#ad", texto)
+        self.assertNotIn("#ad", texto)
 
 
 class PublicacaoTest(unittest.TestCase):

@@ -830,6 +830,7 @@ def executar_campanha(nome):
         "canal_cupons": lambda: post_fixado.configurar_canal_cupons(),
         "fotos_canais": lambda: post_fixado.atualizar_fotos_canais(),
         "boas_vindas": lambda: boas_vindas.executar(),
+        "boas_vindas_ajuste": lambda: boas_vindas.ajustar(),
         "mercadolivre_mais_vendido": publicar_mais_vendido_mercadolivre,
         "monitor_precos": lambda: monitor_precos.executar(),
         "direct_teste": lambda: instagram_stories.diagnosticar_direct(),

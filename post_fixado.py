@@ -256,11 +256,11 @@ DATA_CANAL = "canal-2026-11-cupons"  # marcação única desta versão do texto
 CANAL_CUPONS = "https://t.me/CanalTaBaratoCupons"
 
 DESCRICAO_CANAL = (
-    "Ofertas reais de Mercado Livre, Shopee, Amazon e AliExpress. "
-    "Acabam rápido, ative as notificações\n\n"
-    "🔔 Aviso de produto: @TaBaratoAlertaDePrecoBot\n"
+    "Ofertas de Mercado Livre, Shopee, Amazon e AliExpress. Ative as notificações\n\n"
+    "🔔 Alerta: @TaBaratoAlertaDePrecoBot\n"
     "🎟 Cupons: @CanalTaBaratoCupons\n"
-    "🌐 canaltabarato.com.br\n\n"
+    "🌐 canaltabarato.com.br\n"
+    "🔗 Posts com links de afiliado\n\n"
     "⚠️ Nunca chamamos no privado: se chamarem, é golpe"
 )
 POST_CANAL = (
@@ -268,8 +268,7 @@ POST_CANAL = (
     "Aqui só entra oferta conferida: preço real, comparado com o histórico.\n\n"
     "🔥 Ative as notificações deste canal\n"
     "🔔 Quer um produto específico? @TaBaratoAlertaDePrecoBot avisa quando baixar\n"
-    "🎟 Cupons em tempo real, com aviso de quando acabam: @CanalTaBaratoCupons\n\n"
-    "<i>Links oficiais das lojas. Podemos ganhar comissão, sem custo para você.</i>"
+    "🎟 Cupons em tempo real, com aviso de quando acabam: @CanalTaBaratoCupons"
 )
 BOTOES_CANAL = {"inline_keyboard": [
     [{"text": "🔔 Criar alerta de preço", "url": BOT + "?start=canal_fixado"}],
@@ -347,15 +346,15 @@ DESCRICAO_CUPONS = (
     "Quando um acaba, avisamos.\n\n"
     "🔥 Ofertas: @CanalTaBarato\n"
     "🔔 Alerta de preço: @TaBaratoAlertaDePrecoBot\n"
-    "🌐 canaltabarato.com.br/cupons"
+    "🌐 canaltabarato.com.br/cupons\n"
+    "🔗 Posts com links de afiliado"
 )
 POST_CUPONS = (
     "🎟 <b>Bem-vindo ao Tá Barato Cupons</b>\n\n"
     "Aqui só entram cupons e vouchers das lojas oficiais, assim que aparecem.\n\n"
     "📋 Toque em <b>Copiar código</b> e depois em <b>Ativar na loja</b>\n"
     "❌ Cupom que acabou fica marcado como <b>encerrado</b>\n"
-    "🔔 Ative as notificações para pegar os cupons antes de esgotar\n\n"
-    "<i>Links oficiais das lojas. Podemos ganhar comissão, sem custo para você.</i>"
+    "🔔 Ative as notificações para pegar os cupons antes de esgotar"
 )
 BOTOES_CUPONS = {"inline_keyboard": [
     [{"text": "🔥 Canal de ofertas", "url": "https://t.me/CanalTaBarato"}],

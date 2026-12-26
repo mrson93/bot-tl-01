@@ -233,7 +233,7 @@ class InstagramStoriesTest(unittest.TestCase):
                 endereco.args[2], endereco.args[3], endereco.args[5]), 740)
             self.assertIn(titulo, textos)
             self.assertIn("Preço no Pix", textos)
-            self.assertTrue(any(texto.startswith("#ad · preço de ") for texto in textos))
+            self.assertTrue(any(texto.startswith("Preço de ") for texto in textos))
             self.assertNotIn("a7kp3mq9", " ".join(textos))
             self.assertEqual((1080, 1920), Image.open(io.BytesIO(arte)).size)
 

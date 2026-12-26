@@ -42,8 +42,7 @@ TEXTO_TELEGRAM = (
     '<a href="https://x.com/canaltabarato">X</a> · '
     '<a href="https://www.facebook.com/canaltabarato">Facebook</a> · '
     '<a href="https://bsky.app/profile/canaltabarato.com.br">Bluesky</a>\n\n'
-    "⚠️ Não vendemos nada no privado. Se oferecerem em nosso nome, é golpe\n\n"
-    "<i>Links oficiais das lojas. Podemos ganhar comissão, sem custo para você.</i>"
+    "⚠️ Não vendemos nada no privado. Se oferecerem em nosso nome, é golpe"
 )
 TEXTO_BLUESKY = (
     "👋 Bem-vindo ao Tá Barato, agora de cara nova!\n\n"
@@ -51,8 +50,7 @@ TEXTO_BLUESKY = (
     "🎟 Cupons em tempo real\n\n"
     "🔔 Alerta de preço grátis: t.me/TaBaratoAlertaDePrecoBot?start=bsky\n\n"
     "🌐 canaltabarato.com.br\n\n"
-    "📲 t.me/CanalTaBarato\n\n"
-    "📌 Feed: bsky.app/profile/canaltabarato.com.br/feed/promocoes-brasil"
+    "📲 t.me/CanalTaBarato"
 )
 TEXTO_FACEBOOK = (
     "👋 Bem-vindo ao Tá Barato, agora de cara nova!\n\n"
@@ -64,8 +62,7 @@ TEXTO_FACEBOOK = (
     "🌐 Site: https://canaltabarato.com.br\n\n"
     "📸 Instagram: https://www.instagram.com/ofertascanaltabarato/\n\n"
     "𝕏 X: https://x.com/canaltabarato\n\n"
-    "🦋 Bluesky: https://bsky.app/profile/canaltabarato.com.br\n\n"
-    "Links oficiais das lojas. Podemos ganhar comissão, sem custo para você."
+    "🦋 Bluesky: https://bsky.app/profile/canaltabarato.com.br"
 )
 TEXTO_X = (
     "👋 Bem-vindo ao Tá Barato, agora de cara nova!\n\n"
@@ -82,7 +79,6 @@ TEXTO_INSTAGRAM = (
     "🔔 Alerta de preço grátis: procure @TaBaratoAlertaDePrecoBot no Telegram, mande o link do "
     "produto e avisamos quando baixar\n\n"
     "🔗 Site e canal do Telegram no link da bio\n\n"
-    "Links oficiais das lojas. Podemos ganhar comissão, sem custo para você.\n\n"
     "#ofertas #promoção #descontos #cupons #economia"
 )
 BOTOES = {"inline_keyboard": [
@@ -150,6 +146,27 @@ REDES = (
 )
 
 
+def _rodar(campanha, redes):
+    """Uma vez por rede: rodar de novo só repete as que falharam."""
+    publicadas = 0
+    for nome, configurada, publicar in redes:
+        if store.campanha_enviada(DATA, campanha, nome):
+            print(f"   · {nome}: já feito antes.")
+            continue
+        if not configurada():
+            print(f"   ⚠️ {nome}: não configurado.")
+            continue
+        try:
+            resultado = publicar()
+        except Exception as erro:
+            print(f"   ❌ {nome}: {seguranca.redigir_segredos(erro)[:200]}")
+            continue
+        store.marcar_campanha_enviada(DATA, campanha, nome)
+        publicadas += 1
+        print(f"   ✅ {nome}: {resultado}.")
+    return publicadas > 0
+
+
 def executar():
     if not ARTE.exists():
         print("❌ Arte das boas-vindas não encontrada.")
@@ -163,20 +180,87 @@ def executar():
     if not pronta:
         print("❌ A arte das boas-vindas ainda não está no site. Tente de novo em alguns minutos.")
         return False
-    publicadas = 0
-    for nome, configurada, publicar in REDES:
-        if store.campanha_enviada(DATA, CAMPANHA, nome):
-            print(f"   · {nome}: já publicado antes.")
-            continue
-        if not configurada():
-            print(f"   ⚠️ {nome}: não configurado.")
-            continue
+    return _rodar(CAMPANHA, REDES)
+
+
+# --- Ajuste do que já foi publicado (26/12/2026) -------------------------------
+# O aviso de afiliado saiu dos posts e foi para a descrição de cada perfil.
+# Instagram, Facebook e X foram ajustados pelo navegador.
+CAMPANHA_AJUSTE = "boas_vindas_ajuste"
+INICIO_POST = "👋 Bem-vindo ao Tá Barato"
+
+
+def _sem_mudanca(erro):
+    return "not modified" in str(erro)
+
+
+def _ajustar_canal(chamar, descricao, editar):
+    """Descrição do canal e texto do post fixado, sem publicar nada de novo."""
+    if len(descricao) > 255:
+        raise RuntimeError("Descrição do canal passa de 255 caracteres.")
+    fixado = (chamar("getChat") or {}).get("pinned_message") or {}
+    texto = str(fixado.get("caption") or fixado.get("text") or "")
+    if "Bem-vindo ao Tá Barato" not in texto:
+        raise RuntimeError("o post fixado não é o de boas-vindas; nada foi mudado")
+    for metodo, corpo in (("setChatDescription", {"description": descricao}),
+                          editar(fixado["message_id"], "caption" in fixado)):
         try:
-            resultado = publicar()
-        except Exception as erro:
-            print(f"   ❌ {nome}: {seguranca.redigir_segredos(erro)[:200]}")
-            continue
-        store.marcar_campanha_enviada(DATA, CAMPANHA, nome)
-        publicadas += 1
-        print(f"   ✅ {nome}: {resultado}.")
-    return publicadas > 0
+            chamar(metodo, **corpo)
+        except RuntimeError as erro:
+            if not _sem_mudanca(erro):
+                raise
+    return f"descrição e post fixado {fixado['message_id']} atualizados"
+
+
+def _editar(texto, botoes):
+    def montar(mensagem, com_foto):
+        # Sem repetir os botões, o Telegram os apaga na edição.
+        corpo = {"message_id": mensagem, "parse_mode": "HTML", "reply_markup": botoes}
+        return (("editMessageCaption", {**corpo, "caption": texto}) if com_foto else
+                ("editMessageText", {**corpo, "text": texto, "disable_web_page_preview": True}))
+    return montar
+
+
+def _ajustar_ofertas():
+    return _ajustar_canal(post_fixado._canal, post_fixado.DESCRICAO_CANAL, _editar(TEXTO_TELEGRAM, BOTOES))
+
+
+def _ajustar_cupons():
+    return _ajustar_canal(post_fixado._cupons, post_fixado.DESCRICAO_CUPONS,
+                          _editar(post_fixado.POST_CUPONS, post_fixado.BOTOES_CUPONS))
+
+
+def _trocar_bluesky():
+    """O Bluesky não edita post: publica o novo, fixa e só então apaga o antigo."""
+    sess, pds = bluesky._sessao(), bluesky._pds()
+    cabecalho = {"Authorization": f"Bearer {sess['accessJwt']}"}
+
+    def registro(colecao, chave):
+        resposta = requests.get(f"{pds}/xrpc/com.atproto.repo.getRecord", headers=cabecalho, timeout=30,
+                                params={"repo": sess["did"], "collection": colecao, "rkey": chave})
+        resposta.raise_for_status()
+        return resposta.json()["value"]
+
+    antigo = str((registro("app.bsky.actor.profile", "self").get("pinnedPost") or {}).get("uri") or "").rsplit("/", 1)[-1]
+    if not antigo or not registro("app.bsky.feed.post", antigo)["text"].startswith(INICIO_POST):
+        raise RuntimeError("o post fixado não é o de boas-vindas; nada foi mudado")
+    resultado = _bluesky()
+    if resultado != "publicado e fixado":
+        return f"{resultado}; o antigo continua no perfil"
+    try:
+        apagado = requests.post(f"{pds}/xrpc/com.atproto.repo.deleteRecord", headers=cabecalho, timeout=30,
+                                json={"repo": sess["did"], "collection": "app.bsky.feed.post", "rkey": antigo})
+    except requests.RequestException:
+        return f"{resultado}; não consegui apagar o antigo"
+    return f"{resultado}; o antigo foi apagado" if apagado.ok else f"{resultado}; não consegui apagar o antigo"
+
+
+AJUSTES = (
+    ("Canal de ofertas", telegram_poster.esta_configurada, _ajustar_ofertas),
+    ("Canal de cupons", lambda: bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CANAL_CUPONS), _ajustar_cupons),
+    ("Bluesky", bluesky.esta_configurada, _trocar_bluesky),
+)
+
+
+def ajustar():
+    return _rodar(CAMPANHA_AJUSTE, AJUSTES)

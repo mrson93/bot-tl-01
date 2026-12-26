@@ -203,7 +203,7 @@ def legenda(titulo_tema, ofertas, pergunta=""):
                "Salva pra não perder e manda pra quem precisa.",
                "🔗 Links no perfil: canaltabarato.com.br/achados",
                "Mais ofertas todo dia no canal Tá Barato no Telegram.",
-               "#ad · Preços podem mudar.", config.CAROSSEL_HASHTAGS]
+               "Preços podem mudar.", config.CAROSSEL_HASHTAGS]
     return ("\n".join(linhas) + "\n" + "\n\n".join(rodape)).strip()[:2100]
 
 
@@ -219,7 +219,7 @@ def legenda_facebook(titulo_tema, ofertas, itens, pergunta=""):
         linhas.append("")
     rodape = [*([pergunta] if pergunta else []), "💾 Salva pra não perder e manda pra quem precisa.",
                "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
-               "#ad · Preços podem mudar.", config.CAROSSEL_HASHTAGS]
+               "Preços podem mudar.", config.CAROSSEL_HASHTAGS]
     return ("\n".join(linhas) + "\n" + "\n\n".join(rodape)).strip()[:2100]
 
 

@@ -55,14 +55,14 @@ def capa(titulo_, ofertas, fotos):
                         design.CINZA_TEXTO, -0.02)
     # O número é o que a pessoa vai procurar no link do perfil.
     design.mosaico(canvas, TOPO + 410, FIM - 150, fotos)
-    story_card.rodape(draw, _chamada("Links no perfil"), "#ad · preços podem mudar")
+    story_card.rodape(draw, _chamada("Links no perfil"), "Preços podem mudar")
     return canvas
 
 
 def cartao(numero, oferta, foto):
     canvas, draw = story_card.tela()
     topo = story_card.rodape(draw, _chamada(f"Nº {numero} no link do perfil"),
-                             "#ad · preço pode mudar")
+                             "Preço pode mudar")
     story_card.desenhar_oferta(canvas, oferta, foto, topo - 30, numero=numero)
     return canvas
 
@@ -81,7 +81,7 @@ def fechamento():
     story_card.rodape(draw, [
         ("Mais ofertas todo dia no Telegram", design.fonte(44, "inter_semi"), design.TINTA),
         ("canal Tá Barato", design.fonte(44, "inter"), design.CINZA_TEXTO),
-    ], carrossel_card.ENDERECO_ACHADOS + " · #ad")
+    ], carrossel_card.ENDERECO_ACHADOS)
     return canvas
 
 
