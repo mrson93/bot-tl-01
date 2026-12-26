@@ -1,4 +1,4 @@
-:root{--ink:#171612;--paper:#f6f3eb;--white:#fff;--orange:#ff5a1f;--yellow:#ffd84a;--muted:#706d65;--line:#dcd7cb;--green:#16865c;--soft:#efebe1;--shadow:0 18px 50px rgba(26,22,12,.10)}
+:root{--ink:#171612;--paper:#f6f3eb;--white:#fff;--orange:#ff5a1f;--yellow:#ffd84a;--marca:#ffcb05;--marca-vermelho:#d6121a;--muted:#706d65;--line:#dcd7cb;--green:#16865c;--soft:#efebe1;--shadow:0 18px 50px rgba(26,22,12,.10)}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
@@ -621,9 +621,14 @@ footer{grid-template-columns:1fr;gap:20px}
 .alerts-extras{grid-template-columns:1fr}}
 /* Layout 2026-11: topo fixo com busca, "Caiu agora", bento e selos de preço */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.topbar{position:sticky;top:0;z-index:30;background:var(--paper);box-shadow:0 0 0 100vmax var(--paper);clip-path:inset(0 -100vmax)}
+/* Topo no amarelo da logo oficial, de ponta a ponta da tela. */
+.topbar{position:sticky;top:0;z-index:30;background:var(--marca);border-bottom:0;box-shadow:0 0 0 100vmax var(--marca);clip-path:inset(0 -100vmax)}
+.topbar .main-nav a:not(.nav-cta):not(.nav-bf){color:var(--ink)}
+.topbar .main-nav a:not(.nav-cta):not(.nav-bf):hover,.topbar .main-nav a:not(.nav-cta):not(.nav-bf)[aria-current="page"]{background:rgba(255,255,255,.6)}
+.topbar .top-search{border-color:transparent}
+.topbar .top-search:focus-within,.topbar .top-search-link:hover{border-color:var(--ink);box-shadow:none}
 .main-nav .nav-cta{background:var(--ink);color:var(--white);margin-left:4px}
-.main-nav .nav-cta:hover{background:var(--orange);color:var(--white)}
+.main-nav .nav-cta:hover{background:var(--marca-vermelho);color:var(--white)}
 .topbar-home{grid-template-columns:auto minmax(0,1fr) auto;gap:22px}
 .top-search{display:flex;align-items:center;gap:10px;background:var(--white);border:1px solid var(--line);border-radius:99px;padding:0 16px;height:46px;max-width:560px;width:100%;justify-self:center;color:var(--muted);transition:border-color .2s,box-shadow .2s}
 .top-search:focus-within{border-color:var(--orange);box-shadow:0 0 0 4px rgba(255,90,31,.14)}
@@ -698,7 +703,7 @@ footer{grid-template-columns:1fr;gap:20px}
 .tile:hover{transform:none}}
 .top-search-link{text-decoration:none;font-size:15px}
 .top-search-link:hover{border-color:var(--orange)}
-.main-nav .nav-cta[aria-current="page"]{background:var(--orange);color:var(--white)}
+.main-nav .nav-cta[aria-current="page"]{background:var(--marca-vermelho);color:var(--white)}
 @media(max-width:800px){.topbar-site .main-nav{grid-row:3;grid-column:1/-1;justify-content:center}
 .topbar-site .main-nav a:not(.nav-cta){display:inline-block}}
 .store-amazon-prime{background:#1a98ff;color:#fff}
