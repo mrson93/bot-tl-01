@@ -12,7 +12,7 @@ class HashtagXTest(unittest.TestCase):
                   "priceDiscountRate": 40, "fonte": "Amazon"}
         with patch.object(buffer_x, "esta_configurada", return_value=True), \
              patch.object(buffer_x, "_chave", return_value="k"), patch.object(buffer_x, "_canal", return_value="c"), \
-             patch.object(buffer_x.feed_card, "gerar", return_value=None), \
+             patch.object(buffer_x.feed_card, "gerar_x", return_value=None), \
              patch.object(buffer_x.buffer_api, "publicar_confirmado", side_effect=lambda oid, nome, criar, **k: criar()), \
              patch.object(buffer_x.buffer_api, "publicar_no_canal") as no_canal:
             buffer_x.postar(oferta, "https://go.canaltabarato.com.br/abcdefgh")

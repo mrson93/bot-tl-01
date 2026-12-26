@@ -1,8 +1,11 @@
-"""Gera o cartão 4:5 das ofertas no feed do Facebook e do X.
+"""Gera os cartões 4:5 das ofertas no feed do Facebook e do X.
 
-Foto do produto num cartão branco sobre cinza-claro e, embaixo, loja, nome,
+Facebook (gerar): foto do produto num cartão branco sobre cinza-claro e, embaixo, loja, nome,
 preço com o selo de desconto e uma linha de fatos. O espaço que sobra vai
 sempre para a foto: a medida é feita de baixo pra cima.
+
+X (gerar_x): a mesma tela dos Stories, em fundo branco, com o nome e o preço
+em cima e o produto embaixo.
 """
 from PIL import Image, ImageDraw
 
@@ -24,6 +27,8 @@ FATOS_BASE = 1226
 PRECO_BASE = 1152
 APERTO_TITULO = -0.022
 APERTO_PRECO = -0.045
+X_LOJA_BASE = 104
+X_TITULOS = (68, 62, 56, 50, 46)
 
 
 def _layout(titulo):
@@ -125,8 +130,25 @@ def gerar(oferta: dict) -> bytes:
     _preco(draw, oferta, dados)
     _linha_fatos(draw, oferta, dados)
 
-    design.escrever_junto(draw, MARGEM, RODAPE_BASE, "#ad · preço pode mudar",
+    return _fechar(canvas, design.CINZA_FUNDO)
+
+
+def _fechar(canvas, fundo):
+    """Aviso de publicidade à esquerda, logo à direita e o JPEG."""
+    design.escrever_junto(ImageDraw.Draw(canvas), MARGEM, RODAPE_BASE, "#ad · preço pode mudar",
                           design.fonte(design.TEXTO_MINIMO, "inter"), design.CINZA_TEXTO)
-    logo = design._logo(design.CINZA_FUNDO, (170, 60))
+    logo = design._logo(fundo, (170, 60))
     canvas.paste(logo, (LARGURA - MARGEM - logo.width, RODAPE_BASE - 10 - logo.height // 2))
     return design.jpeg(canvas, MAX_JPEG, qualidades=(92, 86, 78, 68))
+
+
+def gerar_x(oferta: dict) -> bytes:
+    """Devolve o JPEG 4:5 do X, na mesma arte dos Stories."""
+    canvas = Image.new("RGB", (LARGURA, ALTURA), design.BRANCO)
+    fatos = _fatos(oferta, UTIL)
+    if fatos:
+        design.centro_junto(ImageDraw.Draw(canvas), FATOS_BASE - 18, fatos[:1].upper() + fatos[1:],
+                            design.fonte(36, "inter"), design.CINZA_TEXTO, -0.01)
+    base.desenhar_oferta(canvas, oferta, base._baixar_imagem(oferta.get("imageUrl")),
+                         1140 if fatos else 1206, loja=X_LOJA_BASE, titulos=X_TITULOS)
+    return _fechar(canvas, design.BRANCO)

@@ -114,10 +114,10 @@ class FacebookTest(unittest.TestCase):
         self.assertEqual("Produto completo enviado pelo catálogo", nome)
 
     def test_card_mostra_loja_aviso_e_so_fatos_informados(self):
-        def textos(oferta):
+        def textos(oferta, gerar=feed_card.gerar):
             with patch.object(feed_card.base, "_baixar_imagem", return_value=None), \
                  patch.object(design, "escrever_junto", wraps=design.escrever_junto) as escrever:
-                feed_card.gerar(oferta)
+                gerar(oferta)
             return [c.args[3] for c in escrever.call_args_list]
         simples = textos({"fonte": "Amazon", "productName": "Produto", "price": 50})
         self.assertEqual(["Amazon", "Produto", "R$ 50,00", "#ad · preço pode mudar"], simples)
@@ -127,6 +127,11 @@ class FacebookTest(unittest.TestCase):
         amazon = textos({"fonte": "Amazon", "productName": "Produto", "price": 50,
                          "comprasMes": 1000})
         self.assertIn("Mais de mil compras no último mês", amazon)
+        # A arte do X mostra os mesmos fatos e o mesmo aviso.
+        no_x = textos({"fonte": "Shopee", "productName": "Produto", "price": 50,
+                       "sales": 3368, "ratingStar": 4.8}, feed_card.gerar_x)
+        self.assertCountEqual(["Shopee", "Produto", "R$ 50,00", "Mais de 3 mil vendidos · nota 4,8",
+                               "Foto na loja", "#ad · preço pode mudar"], no_x)
 
     def test_foto_recusada_cai_para_post_de_link(self):
         oferta = {"fonte": "Shopee", "productName": "Produto", "price": 50,

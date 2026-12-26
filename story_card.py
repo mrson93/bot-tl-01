@@ -29,6 +29,8 @@ UTIL = LARGURA - 2 * MARGEM
 APERTO_TITULO = -0.035
 APERTO_PRECO = -0.045
 APERTO = -0.02
+LOJA_BASE = ZONA_TOPO + 80
+TITULOS = (80, 74, 68, 62, 56, 50, 46)
 
 
 def tela():
@@ -76,11 +78,10 @@ def _comparacao(draw, base, dados):
     design.escrever_junto(draw, fim, base, queda, forte, design.VERMELHO, -0.01)
 
 
-def layout(oferta):
+def layout(oferta, loja=LOJA_BASE, titulos=TITULOS):
     """Linhas de base de cima pra baixo; a foto fica com o espaço que sobra."""
     linhas, fonte = design.ajustar_junto(design.nome_produto(oferta), UTIL,
-                                         (80, 74, 68, 62, 56, 50, 46), "inter_forte", APERTO_TITULO)
-    loja = ZONA_TOPO + 80
+                                         titulos, "inter_forte", APERTO_TITULO)
     titulo = loja + round(fonte.size * 1.2) + 28
     passo = round(fonte.size * 1.1)
     preco = titulo + passo * (len(linhas) - 1) + round(fonte.size * 0.75) + 104
@@ -90,9 +91,9 @@ def layout(oferta):
             "preco": preco, "dados": dados, "fim": fim, "foto": fim + 64}
 
 
-def desenhar_oferta(canvas, oferta, foto, fim_foto, numero=None):
-    """Loja, nome, preço e a foto do produto até `fim_foto`."""
-    draw, pos = ImageDraw.Draw(canvas), layout(oferta)
+def desenhar_oferta(canvas, oferta, foto, fim_foto, numero=None, **medidas):
+    """Loja, nome, preço e a foto do produto até `fim_foto` (Stories e X)."""
+    draw, pos = ImageDraw.Draw(canvas), layout(oferta, **medidas)
     _loja(canvas, draw, pos["loja"], fmt.nome_plataforma(oferta), numero)
     y = pos["titulo"]
     for linha in pos["linhas"]:

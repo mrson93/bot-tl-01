@@ -50,6 +50,7 @@ def gerar_tudo(oferta, imagem):
         for nome, gerar in (
             ("story", lambda: story_card.gerar(oferta, LINK)),
             ("feed", lambda: feed_card.gerar(oferta)),
+            ("x", lambda: feed_card.gerar_x(oferta)),
             ("capa", lambda: carrossel_card.capa("Casa até R$ 50", [imagem] * 5)),
             ("slide", lambda: carrossel_card.slide_produto(5, oferta, imagem)),
             ("fechamento", carrossel_card.fechamento),
@@ -100,7 +101,7 @@ class RegrasDasArtesTest(unittest.TestCase):
         for nome, textos in self.casos():
             for texto, *_ in textos:
                 with self.subTest(arte=nome, texto=texto[:30]):
-                    peso = "inter_semi" if nome.startswith(("feed", "story", "top5")) else "semi"
+                    peso = "inter_semi" if nome.startswith(("feed", "x", "story", "top5")) else "semi"
                     self.assertTrue(all(design.tem_glifo(c, peso) for c in texto), texto)
 
     def test_mesmo_desconto_em_todas_as_artes(self):
@@ -109,7 +110,7 @@ class RegrasDasArtesTest(unittest.TestCase):
                 with self.subTest(arte=nome):
                     selos = [t for t, *_ in textos if t.startswith("-") and t.endswith("%")]
                     self.assertEqual(["-27%"], selos)
-            elif nome in ("story", "top5_oferta"):
+            elif nome in ("story", "top5_oferta", "x"):
                 with self.subTest(arte=nome):  # escrito letra a letra, sem selo
                     frase = "".join(t for t, *_ in textos)
                     self.assertEqual(1, frase.count("27% menor"))
@@ -119,10 +120,13 @@ class RegrasDasArtesTest(unittest.TestCase):
         with patch.object(story_card, "_baixar_imagem", return_value=foto()):
             story = story_card.gerar(PIOR, LINK)
             feed = feed_card.gerar(PIOR)
+            x = feed_card.gerar_x(PIOR)
         self.assertEqual((1080, 1920), Image.open(io.BytesIO(story)).size)
         self.assertEqual((1080, 1350), Image.open(io.BytesIO(feed)).size)
         self.assertLessEqual(len(story), 850_000)
         self.assertLessEqual(len(feed), feed_card.MAX_JPEG)
+        self.assertEqual((1080, 1350), Image.open(io.BytesIO(x)).size)
+        self.assertLessEqual(len(x), feed_card.MAX_JPEG)
 
 
 class FotoDoStoryTest(unittest.TestCase):
