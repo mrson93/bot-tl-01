@@ -43,6 +43,7 @@ import store
 import telegram_poster
 import bluesky
 import bluesky_fila
+import boas_vindas
 import facebook
 import botize
 import buffer_x
@@ -828,6 +829,7 @@ def executar_campanha(nome):
         "descricao_canal": lambda: post_fixado.atualizar_descricao_canal(),
         "canal_cupons": lambda: post_fixado.configurar_canal_cupons(),
         "fotos_canais": lambda: post_fixado.atualizar_fotos_canais(),
+        "boas_vindas": lambda: boas_vindas.executar(),
         "mercadolivre_mais_vendido": publicar_mais_vendido_mercadolivre,
         "monitor_precos": lambda: monitor_precos.executar(),
         "direct_teste": lambda: instagram_stories.diagnosticar_direct(),

@@ -115,24 +115,37 @@ def _telegram():
 
 
 def _bluesky():
+    return publicar_bluesky(ARTE, TEXTO_BLUESKY, "Tá Barato: ofertas de verdade todos os dias. "
+                            "Novo: bot de alerta de preço no Telegram, t.me/TaBaratoAlertaDePrecoBot.", (1254, 1568))
+
+
+def publicar_bluesky(arte, texto, alt, tamanho):
+    """Post com imagem no Bluesky, fixado no perfil (troca o fixado anterior)."""
     sess, pds = bluesky._sessao(), bluesky._pds()
     cabecalho = {"Authorization": f"Bearer {sess['accessJwt']}"}
-    blob = requests.post(f"{pds}/xrpc/com.atproto.repo.uploadBlob", data=ARTE.read_bytes(),
+    blob = requests.post(f"{pds}/xrpc/com.atproto.repo.uploadBlob", data=arte.read_bytes(),
                          headers={**cabecalho, "Content-Type": "image/jpeg"}, timeout=60)
     blob.raise_for_status()
     registro = {
-        "$type": "app.bsky.feed.post", "text": TEXTO_BLUESKY, "facets": facetas(TEXTO_BLUESKY),
+        "$type": "app.bsky.feed.post", "text": texto, "facets": facetas(texto),
         "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "embed": {"$type": "app.bsky.embed.images", "images": [{
-            "image": blob.json()["blob"], "alt": "Tá Barato: ofertas de verdade todos os dias. "
-            "Novo: bot de alerta de preço no Telegram, t.me/TaBaratoAlertaDePrecoBot.",
-            "aspectRatio": {"width": 1254, "height": 1568}}]},
+            "image": blob.json()["blob"], "alt": alt,
+            "aspectRatio": {"width": tamanho[0], "height": tamanho[1]}}]},
         "langs": ["pt"],
     }
     criado = requests.post(f"{pds}/xrpc/com.atproto.repo.createRecord", headers=cabecalho, json={
         "repo": sess["did"], "collection": "app.bsky.feed.post", "record": registro}, timeout=30)
     criado.raise_for_status()
     post = criado.json()
+    # O post já saiu: falha daqui em diante só deixa de fixar, nunca repete o post.
+    try:
+        return _fixar_bluesky(sess, pds, cabecalho, post)
+    except (requests.RequestException, KeyError, ValueError):
+        return "publicado (não consegui fixar)"
+
+
+def _fixar_bluesky(sess, pds, cabecalho, post):
     perfil = requests.get(f"{pds}/xrpc/com.atproto.repo.getRecord", headers=cabecalho, params={
         "repo": sess["did"], "collection": "app.bsky.actor.profile", "rkey": "self"}, timeout=30)
     perfil.raise_for_status()
@@ -158,8 +171,12 @@ def _x():
 
 
 def _instagram():
+    return publicar_instagram(ARTE_URL, TEXTO_INSTAGRAM)
+
+
+def publicar_instagram(arte_url, legenda):
     conta = instagram_stories._conta_instagram()
-    container = instagram_stories._post(f"{conta}/media", {"image_url": ARTE_URL, "caption": TEXTO_INSTAGRAM})
+    container = instagram_stories._post(f"{conta}/media", {"image_url": arte_url, "caption": legenda})
     container_id = str(container.get("id") or "")
     instagram_stories._aguardar_container(container_id)
     instagram_stories._post(f"{conta}/media_publish", {"creation_id": container_id}, repetir_rede=False)
