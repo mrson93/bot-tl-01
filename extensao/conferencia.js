@@ -1,17 +1,27 @@
 // Conferência ao vivo: o bot diz ao site quais ofertas devem sair em seguida e
 // a extensão abre só esses produtos, para confirmar preço e estoque pouco antes
 // do post. Leitura duvidosa não é enviada: o bot segue com a cópia que já tem.
+// Aqui também fica a releitura lenta das ofertas antigas do site (relerAntigas).
 import { baixar } from "./amazon/rotinas.js";
 import { precoBR } from "./amazon/escolha.js";
 import { baixarConferido, comAbaDoMl, mlEmPausa, pausarMl } from "./mercadolivre/rotinas.js";
 import { paginaDoProduto } from "./mercadolivre/monitor.js";
 import { SITE, comTrava, enviarAoSite, esperar, tokenDoSite } from "./comum.js";
 
-export const ALARMES = { "conferir-precos": { periodo: 5, atraso: 2 } };
+export const ALARMES = {
+  "conferir-precos": { periodo: 5, atraso: 2 },
+  "reler-antigas": { periodo: 30, atraso: 4 },
+};
 const PAUSA_PRODUTO_MS = 3000;
+// Releitura das antigas: sem pressa entre uma página e outra. Se a loja pedir
+// verificação, só esta fila para por 24 h; as outras leituras voltam em 2 h.
+const PAUSA_ANTIGAS_MS = 8000;
+export const PAUSA_FILA_MS = 24 * 3600 * 1000;
 // A Amazon pediu para provar que é gente: para e só volta depois deste tempo.
 export const PAUSA_VERIFICACAO_MS = 2 * 3600 * 1000;
 
+const PEDIDO = /^(amazon_[A-Z0-9]{10}|mercadolivre_MLB\d{6,15})$/;
+const NOMES = { amazon: "Amazon", mercadolivre: "Mercado Livre" };
 const INDISPONIVEL = { preco: null, disponivel: false };
 const valorOk = (n) => Number.isFinite(n) && n > 0;
 
@@ -64,10 +74,13 @@ export function lerProdutoMl(texto) {
   return valorOk(preco) ? { preco, disponivel: true } : null;
 }
 
+// As duas devolvem { leituras, tentados, verificacao }: `tentados` são as páginas
+// que abriram (com preço claro ou não) e `verificacao`, se a loja pediu uma.
 async function conferirAmazon(ids, ler, pausa) {
-  const leituras = [];
+  const leituras = [], tentados = [];
+  let verificacao = false;
   const { conferenciaAmazonAte = 0 } = await chrome.storage.local.get("conferenciaAmazonAte");
-  if (Date.now() < conferenciaAmazonAte) return leituras;
+  if (Date.now() < conferenciaAmazonAte) return { leituras, tentados, verificacao };
   let falhas = 0;
   for (const [i, id] of ids.entries()) {
     if (i) await esperar(pausa);
@@ -76,31 +89,38 @@ async function conferirAmazon(ids, ler, pausa) {
       const html = await ler(`https://www.amazon.com.br/dp/${asin}`);
       if (amazonPediuVerificacao(html)) {
         await chrome.storage.local.set({ conferenciaAmazonAte: Date.now() + PAUSA_VERIFICACAO_MS });
+        verificacao = true;
         break;
       }
       const lido = lerProdutoAmazon(html, asin);
+      tentados.push(id);
       if (lido) leituras.push({ id, ...lido });
       falhas = 0;
     } catch (erro) {
-      if (/respondeu 404/.test(String(erro?.message))) { leituras.push({ id, ...INDISPONIVEL }); continue; }
+      if (/respondeu 404/.test(String(erro?.message))) { tentados.push(id); leituras.push({ id, ...INDISPONIVEL }); continue; }
       if (++falhas >= 2) break;   // fora do ar: tenta na próxima
     }
   }
-  return leituras;
+  return { leituras, tentados, verificacao };
 }
 
 async function conferirMl(ids, pausa) {
-  const leituras = [];
-  if (!ids.length || await mlEmPausa()) return leituras;
+  const leituras = [], tentados = [];
+  let verificacao = false;
+  if (!ids.length || await mlEmPausa()) return { leituras, tentados, verificacao };
   await comAbaDoMl(async (aba) => {
     for (const [i, id] of ids.entries()) {
       if (i) await esperar(pausa);
       const pagina = await baixarConferido(aba, paginaDoProduto(id.slice("mercadolivre_".length)));
       const lido = pagina.status === 404 ? INDISPONIVEL : pagina.status < 400 ? lerProdutoMl(pagina.html) : null;
+      if (pagina.status === 404 || pagina.status < 400) tentados.push(id);
       if (lido) leituras.push({ id, ...lido });
     }
-  }).catch(pausarMl);   // o que já foi lido continua valendo
-  return leituras;
+  }).catch(async (erro) => {   // o que já foi lido continua valendo
+    verificacao = /pediu verifica/i.test(String(erro?.message || erro));
+    await pausarMl(erro);
+  });
+  return { leituras, tentados, verificacao };
 }
 
 export function conferirPrecos({ ler = baixar, pausa = PAUSA_PRODUTO_MS, fetchImpl = fetch } = {}) {
@@ -110,11 +130,11 @@ export function conferirPrecos({ ler = baixar, pausa = PAUSA_PRODUTO_MS, fetchIm
       const token = await tokenDoSite();
       const resposta = await fetchImpl(`${SITE}/api/conferencia`, { headers: { Authorization: `Bearer ${token}` } });
       if (!resposta.ok) throw new Error(`O site respondeu ${resposta.status}`);
-      const pedidos = ((await resposta.json()).pedidos || []).filter((id) => /^(amazon_[A-Z0-9]{10}|mercadolivre_MLB\d{6,15})$/.test(id));
+      const pedidos = ((await resposta.json()).pedidos || []).filter((id) => PEDIDO.test(id));
       if (!pedidos.length) return { ok: true, lidos: 0, pedidos: 0 };
       const leituras = [
-        ...await conferirAmazon(pedidos.filter((id) => id.startsWith("amazon_")), ler, pausa),
-        ...await conferirMl(pedidos.filter((id) => id.startsWith("mercadolivre_")), pausa),
+        ...(await conferirAmazon(pedidos.filter((id) => id.startsWith("amazon_")), ler, pausa)).leituras,
+        ...(await conferirMl(pedidos.filter((id) => id.startsWith("mercadolivre_")), pausa)).leituras,
       ];
       if (!leituras.length) throw new Error("Nenhum preço pôde ser confirmado nas páginas dos produtos.");
       await enviarAoSite("/api/conferencia", { leituras }, token, fetchImpl);
@@ -127,4 +147,36 @@ export function conferirPrecos({ ler = baixar, pausa = PAUSA_PRODUTO_MS, fetchIm
   });
 }
 
-export const ROTINAS = { "conferir-precos": () => conferirPrecos() };
+// Ofertas antigas do site que ainda recebem clique: poucas páginas a cada 30 min.
+// O site escolhe quais (/api/fila-precos) e guarda o que foi lido.
+export function relerAntigas({ ler = baixar, pausa = PAUSA_ANTIGAS_MS, fetchImpl = fetch, lerMl = conferirMl } = {}) {
+  return comTrava("filaDesde", async () => {
+    const { filaPausa = {} } = await chrome.storage.local.get("filaPausa");
+    const emPausa = (loja) => Date.now() < (filaPausa[loja] || 0);
+    if (emPausa("amazon") && emPausa("mercadolivre")) return null;
+    let resultado;
+    try {
+      const token = await tokenDoSite();
+      const resposta = await fetchImpl(`${SITE}/api/fila-precos`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!resposta.ok) throw new Error(`O site respondeu ${resposta.status}`);
+      const fila = ((await resposta.json()).fila || []).filter((id) => PEDIDO.test(id) && !emPausa(id.split("_")[0]));
+      const da = (loja) => fila.filter((id) => id.startsWith(`${loja}_`));
+      const lojas = { amazon: await conferirAmazon(da("amazon"), ler, pausa), mercadolivre: await lerMl(da("mercadolivre"), pausa) };
+      const juntar = (campo) => Object.values(lojas).flatMap((loja) => loja[campo]);
+      const leituras = juntar("leituras"), tentados = juntar("tentados");
+      const pediram = Object.keys(lojas).filter((loja) => lojas[loja].verificacao);
+      for (const loja of pediram) filaPausa[loja] = Date.now() + PAUSA_FILA_MS;
+      if (pediram.length) await chrome.storage.local.set({ filaPausa });
+      if (tentados.length) await enviarAoSite("/api/fila-precos", { tentados, leituras }, token, fetchImpl);
+      resultado = pediram.length
+        ? { ok: false, erro: `Verificação pedida (${pediram.map((loja) => NOMES[loja]).join(" e ")}): esta releitura volta em 24 h.` }
+        : { ok: true, lidos: leituras.length, pedidos: fila.length };
+    } catch (erro) {
+      resultado = { ok: false, erro: String(erro?.message || erro) };
+    }
+    await chrome.storage.local.set({ ultimaReleitura: { ...resultado, em: Date.now() } });
+    return resultado;
+  });
+}
+
+export const ROTINAS = { "conferir-precos": () => conferirPrecos(), "reler-antigas": () => relerAntigas() };

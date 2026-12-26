@@ -12,6 +12,7 @@ export const ROTINAS = [
   ["buscar-ofertas", "Amazon · busca automática", "ultimaBusca", (r) => `${r.lidas} lidas, ${r.enviadas} enviadas${Number.isInteger(r.novas) ? `, ${r.novas} novas` : ""}`],
   ["encher-reserva", "Amazon · encher reserva (antes de fechar o Mac)", "ultimaReserva", (r) => `${r.paginas} de ${r.total} páginas, ${r.enviadas} ofertas`],
   ["conferir-precos", "Preço ao vivo · próximas ofertas", "ultimaConferencia", (r) => `${r.lidos} de ${r.pedidos} confirmado(s)`],
+  ["reler-antigas", "Preços antigos · releitura lenta", "ultimaReleitura", (r) => (r.pedidos ? `${r.lidos} de ${r.pedidos} lido(s)` : "nada para reler agora")],
   [null, "Amazon · limpeza da lista", "ultimaLimpeza", (r) => `${r.removidos} removido(s) de ${r.lidos}`],
 ];
 

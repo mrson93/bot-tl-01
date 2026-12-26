@@ -15,6 +15,7 @@ janela só.
 | Amazon · lista de ideias "Ofertas" (cópia para o bot) | a cada 30 min | `/api/amazon-list` |
 | Amazon · busca automática: Ofertas do Dia e buscas (se ligada) | a cada 20 min | `/api/amazon-deals` |
 | Preço ao vivo das próximas ofertas (as duas lojas) | pergunta ao site a cada 5 min | `/api/conferencia` |
+| Preços antigos · releitura lenta (as duas lojas) | até 5 páginas a cada 30 min | `/api/fila-precos` |
 | Amazon · checkbox "Adicionar às Ofertas" e filtros | nas páginas da Amazon | lista de ideias na Amazon |
 | Amazon · limpeza da lista (máx. 400 produtos) | a cada 3 dias, na 1ª página da Amazon aberta | lista de ideias na Amazon |
 
@@ -72,6 +73,11 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
   8) e a extensão lê a página delas para confirmar preço e estoque
   (`conferencia.js`). Leitura duvidosa não é enviada. Se a Amazon ou o Mercado
   Livre pedir verificação, a leitura para por 2 h.
+- **Releitura lenta (2.6.0).** A cada 30 min, até 3 produtos da Amazon e 2 do
+  Mercado Livre que já estão no site, receberam clique em 30 dias e estão há
+  mais de 24 h sem leitura; os mais clicados primeiro. O site corrige o preço e,
+  depois de três leituras seguidas como esgotado, tira a oferta. Se a loja pedir
+  verificação, só esta fila para por 24 h (as outras leituras, por 2 h).
 - **Guia esquecida (2.3.2).** Se a leitura for interrompida (Mac dormindo,
   extensão recarregada), a guia que sobrou é fechada na rotina seguinte,
   depois de 10 min. Guias suas nunca são fechadas, nem (2.3.3) uma guia que
