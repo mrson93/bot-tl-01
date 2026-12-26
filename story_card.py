@@ -50,13 +50,18 @@ def rodape(draw, linhas, aviso, base=ZONA_FIM - 10):
 
 
 def _loja(canvas, draw, base, loja, numero):
-    """Nome da loja em cinza, com o número do Top 5 na frente."""
-    fonte = design.fonte(42, "inter_semi")
-    raio, vao = (40, 22) if numero is not None else (0, 0)
-    x = (LARGURA - 2 * raio - vao - design.largura_junta(loja, fonte, -0.01)) / 2
+    """Logo da loja (ou o nome em cinza), com o número do Top 5 na frente."""
+    fonte, logo, meio = design.fonte(42, "inter_semi"), design.logo_loja(loja), base - 15
+    raio, vao = (40, 26 if logo else 22) if numero is not None else (0, 0)
+    largura = logo.width if logo else design.largura_junta(loja, fonte, -0.01)
+    x = (LARGURA - 2 * raio - vao - largura) / 2
     if numero is not None:
-        design.bola_numero(canvas, x + raio, base - 15, raio, numero)
-    design.escrever_junto(draw, x + 2 * raio + vao, base, loja, fonte, design.CINZA_TEXTO, -0.01)
+        design.bola_numero(canvas, x + raio, meio, raio, numero)
+    x += 2 * raio + vao
+    if logo:
+        canvas.paste(logo, (round(x), meio - logo.height // 2))
+    else:
+        design.escrever_junto(draw, x, base, loja, fonte, design.CINZA_TEXTO, -0.01)
 
 
 def _comparacao(draw, base, dados):

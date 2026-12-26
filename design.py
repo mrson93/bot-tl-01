@@ -339,6 +339,22 @@ def logo(canvas, topo, altura=104, fundo=AMARELO):
     return topo + imagem.height
 
 
+@lru_cache(maxsize=16)
+def logo_loja(nome, caixa=(212, 72)):
+    """Logo oficial da loja sobre branco, sem mudar cor nem proporção.
+
+    None quando não há arquivo: a arte escreve o nome. A Amazon fica sem logo
+    de propósito: a regra dos Associados não permite o logo padrão a quem
+    divulga links, só o selo oficial "disponível na Amazon".
+    """
+    caminho = ASSETS / f"loja-{re.sub(r'[^a-z]', '', str(nome or '').lower())}.png"
+    try:
+        with Image.open(caminho) as original:
+            return ImageOps.contain(original.convert("RGB"), caixa, Image.Resampling.LANCZOS)
+    except OSError:
+        return None
+
+
 def pilula(draw, centro, texto, fonte_, fundo=TINTA, cor=BRANCO, folga=28, altura=None):
     """Etiqueta arredondada centrada em `centro`; devolve a caixa usada."""
     cx, cy = centro
