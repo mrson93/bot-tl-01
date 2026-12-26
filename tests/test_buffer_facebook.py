@@ -275,5 +275,103 @@ class BufferFacebookTest(unittest.TestCase):
             self.assertEqual(90, buffer_facebook.limite_diario(agora + 21 * 86400))
 
 
+class ConferenciaEmGrupoTest(unittest.TestCase):
+    """X: um pedido confere vários posts, em vez de um pedido por post."""
+    AGORA = 1_900_000_000
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        import store
+        self.store = store
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pedidos, self.estados = [], {}
+        self.relogio = self.AGORA
+        self.patches = [
+            patch.object(store, "_DB", Path(self.tmp.name) / "estado.db"),
+            patch.object(buffer_facebook.config, "BUFFER_MAX_CHAMADAS_DIA", 90),
+            patch.object(buffer_facebook, "FRACAO_ATE_18H", 1),
+            patch.object(buffer_facebook.time, "time", side_effect=lambda: self.relogio),
+            patch.object(buffer_facebook.time, "sleep"),
+            patch.object(buffer_facebook.requests, "post", side_effect=self._buffer),
+            patch("builtins.print"),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+        self.tmp.cleanup()
+
+    def _buffer(self, _url, json=None, **_):
+        self.pedidos.append(json)
+        if "BufferPosts" in json["query"]:
+            return Resposta({"data": {
+                f"p{chave[1:]}": ({"id": v["id"], "status": self.estados[v["id"]]}
+                                  if v["id"] in self.estados else None)
+                for chave, v in json["variables"].items()}})
+        return Resposta({"data": {"editPost": {"post": {"id": json["variables"]["input"]["id"]}}}})
+
+    def _postar(self, *ids):
+        for i in ids:
+            buffer_facebook.publicar_confirmado(f"oferta-{i}", "X", lambda i=i: f"post_{i}", "x" * 30)
+
+    def _conferir(self, depois=0):
+        self.relogio = self.AGORA + depois
+        return buffer_facebook.conferir_entregas("x" * 30)
+
+    def test_quatro_posts_gastam_uma_conferencia(self):
+        self._postar(1, 2, 3)
+        self.assertEqual([], self._conferir(600))
+        self.assertEqual([], self.pedidos)             # poucos e recentes: espera
+        self._postar(4)
+        self.estados = {f"post_{i}": "sent" for i in (1, 2, 3, 4)}
+        self.assertEqual([], self._conferir(900))
+        self.assertEqual(1, len(self.pedidos))
+        self.assertEqual(4, len(self.pedidos[0]["variables"]))
+        self.assertEqual(1, len(buffer_facebook._chamadas_recentes(self.relogio)))
+        self.assertEqual([], self._conferir(9 * 3600))  # nada mais a conferir
+        self.assertEqual(1, len(self.pedidos))
+
+    def test_post_sozinho_e_conferido_depois_de_duas_horas(self):
+        self._postar(1)
+        self.estados = {"post_1": "sent"}
+        self._conferir(3600)
+        self.assertEqual([], self.pedidos)
+        self._conferir(2 * 3600)
+        self.assertEqual(1, len(self.pedidos))
+
+    def test_erro_e_reenviado_uma_vez_no_mesmo_post_e_depois_avisa(self):
+        self._postar(1, 2, 3, 4)
+        self.estados = {"post_1": "error", "post_2": "sent", "post_3": "sending"}   # o 4 foi apagado
+        self.assertEqual([], self._conferir(600))
+        self.assertEqual(2, len(self.pedidos))          # conferência e um reenvio
+        self.assertEqual("post_1", self.pedidos[1]["variables"]["input"]["id"])
+        self.assertEqual([], self._conferir(700))
+        self.assertEqual(2, len(self.pedidos))          # espera antes de perguntar de novo
+        self.estados["post_3"] = "sent"
+        self.assertEqual([("oferta-1", "X")], self._conferir(2 * 3600))
+        self.assertEqual(3, len(self.pedidos))
+        self.assertEqual([], buffer_facebook._a_conferir()["posts"])
+
+    def test_oferta_velha_nao_e_reenviada(self):
+        self._postar(1)
+        self.estados = {"post_1": "error"}
+        self.assertEqual([("oferta-1", "X")], self._conferir(6 * 3600))
+        self.assertEqual(1, len(self.pedidos))
+
+    def test_falha_na_conferencia_guarda_os_posts_e_espera(self):
+        self._postar(1, 2, 3, 4)
+        with self.assertRaisesRegex(RuntimeError, "conferência"):
+            self._conferir(600)                         # nenhum estado conhecido
+        self.assertEqual(4, len(buffer_facebook._a_conferir()["posts"]))
+        self._conferir(1200)
+        self.assertEqual(1, len(self.pedidos))
+        self.estados = {f"post_{i}": "sent" for i in (1, 2, 3, 4)}
+        self._conferir(600 + 1800)
+        self.assertEqual([], buffer_facebook._a_conferir()["posts"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -293,6 +293,10 @@ class FluxoTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = patch.object(store, "_DB", Path(self.tmp.name) / "estado.db")
         self.db.start()
+        # O modo com carrossel no Facebook (FACEBOOK_SO_TOP5=false) segue valendo.
+        so_top5 = patch.object(config, "FACEBOOK_SO_TOP5", False)
+        so_top5.start()
+        self.addCleanup(so_top5.stop)
         self.agora = datetime(2026, 12, 12, 20, 5, tzinfo=BRT)
         base = self.agora.timestamp() - 2 * 86400
         self.consulta = {}

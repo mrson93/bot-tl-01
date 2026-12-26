@@ -71,6 +71,9 @@ def _limite_agora(limite, agora=None):
 
 
 def pode_publicar(agora=None) -> bool:
+    """Ofertas avulsas e resumo de cupons; o Top 5 tem hora marcada (main)."""
+    if config.FACEBOOK_SO_TOP5:
+        return False
     limite = config.FACEBOOK_MAX_POSTS_DIA
     turno, inicio, fim = turnos.janela(agora)
     # Direto na Graph API e com FACEBOOK_MAX_POSTS_DIA=0, acompanha todas as

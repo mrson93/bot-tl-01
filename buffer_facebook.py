@@ -1,5 +1,6 @@
 """Publica no Facebook pelo Buffer usando a API GraphQL oficial."""
 from io import BytesIO
+import json
 import os
 import re
 import time
@@ -19,13 +20,23 @@ import store
 API_URL = "https://api.buffer.com"
 _CHANNEL_ID = re.compile(r"^[0-9a-f]{24}$", re.IGNORECASE)
 _MAX_IMAGEM_HOSPEDADA = 850_000
-# O plano grátis do Buffer aceita 100 chamadas por dia e 3.000 por mês, somando
-# Facebook e X. Por isso cada post confere o estado uma vez só, depois de uma
-# espera, e "sending" já conta como entregue: insistir esgotava a cota e o
-# Buffer passava a recusar tudo com 429.
+# O plano grátis do Buffer aceita 1.000 chamadas em 30 dias por canal conectado
+# (Facebook e X: 2.000), somando tudo. Fora do X, cada post confere o estado uma
+# vez só, depois de uma espera, e "sending" já conta como entregue: insistir
+# esgotava a cota e o Buffer passava a recusar tudo com 429.
 _ESPERA_ANTES_DE_CONFERIR = 6
 _ESTADO_CHAMADAS = "buffer_chamadas_24h"
 _ESTADO_PAUSA = "buffer_pausado_ate"
+# X (26/12/2026): conferir cada post sozinho gastava metade da cota. Os posts
+# ficam anotados aqui e uma chamada só confere todos (o Buffer conta por pedido).
+_ESTADO_A_CONFERIR = "buffer_a_conferir"
+CANAIS_EM_GRUPO = ("X",)
+CONFERIR_COM = 4               # posts esperando a conferência…
+CONFERIR_APOS = 2 * 3600       # …ou o mais antigo esperando este tempo
+_CONFERIR_MAXIMO = 25          # o Buffer aceita até 30 consultas num pedido
+_REENVIAR_ATE = 3 * 3600       # oferta mais velha que isso não volta ao X
+_ESQUECER_APOS = 24 * 3600
+_POST_ID = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 # O Buffer devolve em cada resposta quantas chamadas restam (RateLimit-*).
 # Guardamos a leitura da janela de 30 dias para repartir o que sobra pelos
 # dias até ela renovar: estourar essa janela parava Facebook e X por dias.
@@ -342,6 +353,85 @@ def consultar_status(post_id: str, api_key: Optional[str] = None) -> str:
     return status
 
 
+def _a_conferir() -> dict:
+    try:
+        dados = json.loads(store._estado(_ESTADO_A_CONFERIR) or "{}")
+        return {"posts": [list(p) for p in dados.get("posts") or [] if len(p) == 5],
+                "depois_de": float(dados.get("depois_de") or 0)}
+    except (TypeError, ValueError, AttributeError):
+        return {"posts": [], "depois_de": 0}
+
+
+def _anotar_para_conferir(post_id, oferta_id, canal_nome, agora=None):
+    if not _POST_ID.fullmatch(str(post_id)):
+        return
+    dados = _a_conferir()
+    dados["posts"].append([str(post_id), str(oferta_id), canal_nome, int(agora or time.time()), 0])
+    store._definir_estado(_ESTADO_A_CONFERIR, json.dumps(dados))
+
+
+def consultar_varios(ids, api_key: Optional[str] = None) -> dict:
+    """{post_id: estado} de vários posts com um pedido só."""
+    chave = (api_key or os.getenv("BUFFER_API_KEY", "")).strip()
+    campos = " ".join(f"p{i}: post(input: $i{i}) {{ id status }}" for i in range(len(ids)))
+    consulta = f"query BufferPosts({', '.join(f'$i{i}: PostInput!' for i in range(len(ids)))}) {{ {campos} }}"
+    try:
+        resposta = _chamar(chave, {"query": consulta, "variables": {
+            f"i{i}": {"id": post_id} for i, post_id in enumerate(ids)}}, 30)
+        corpo = resposta.json() or {}
+    except (requests.RequestException, ValueError):
+        raise RuntimeError("Não foi possível conferir os posts no Buffer") from None
+    # Um post apagado vem vazio e com erro, mas os outros continuam valendo.
+    posts = [p for p in (corpo.get("data") or {}).values() if isinstance(p, dict)]
+    if not 200 <= resposta.status_code < 300 or not posts:
+        raise RuntimeError("Buffer recusou a conferência dos posts")
+    return {str(p.get("id")): str(p.get("status") or "") for p in posts}
+
+
+def conferir_entregas(api_key: Optional[str] = None, agora=None) -> list:
+    """Confere em grupo os posts anotados. Devolve [(oferta_id, canal)] que falharam.
+
+    Post com erro é reenviado uma vez, no mesmo registro (não duplica), se a
+    oferta ainda for recente.
+    """
+    agora = agora or time.time()
+    dados = _a_conferir()
+    posts = dados["posts"]
+    if (not posts or agora < dados["depois_de"]
+            or (len(posts) < CONFERIR_COM and agora - min(p[3] for p in posts) < CONFERIR_APOS)
+            or not pode_chamar(1, agora)):
+        return []
+    lote, resto = posts[:_CONFERIR_MAXIMO], posts[_CONFERIR_MAXIMO:]
+    falhas = []
+    try:
+        estados = consultar_varios([p[0] for p in lote], api_key)
+        esperando = []
+        for post_id, oferta_id, canal_nome, criado, reenviado in lote:
+            estado = estados.get(post_id)
+            if estado in (None, "", "sent") or agora - criado > _ESQUECER_APOS:
+                continue
+            if estado == "error":
+                if reenviado or agora - criado > _REENVIAR_ATE:
+                    falhas.append((oferta_id, canal_nome))
+                    continue
+                try:
+                    retentar_post_com_erro(post_id, api_key)
+                    reenviado = 1
+                except (BufferSemCota, RuntimeError):
+                    falhas.append((oferta_id, canal_nome))
+                    continue
+            esperando.append([post_id, oferta_id, canal_nome, criado, reenviado])
+        print(f"   📬 Buffer: {len(lote) - len(esperando) - len(falhas)} post(s) conferidos"
+              f", {len(esperando)} em espera, {len(falhas)} com falha.")
+        posts = esperando + resto
+    finally:
+        # Mesmo com falha, só tenta de novo mais tarde: insistir gasta a cota.
+        store._definir_estado(_ESTADO_A_CONFERIR, json.dumps({
+            "posts": [p for p in posts if agora - p[3] <= _ESQUECER_APOS],
+            "depois_de": int(agora + CONFERIR_APOS / 4)}))
+    return falhas
+
+
 def retentar_post_com_erro(post_id: str, api_key: Optional[str] = None) -> None:
     """Reenvia o mesmo registro em erro, sem criar um segundo post na fila."""
     chave = (api_key or os.getenv("BUFFER_API_KEY", "")).strip()
@@ -359,7 +449,10 @@ def retentar_post_com_erro(post_id: str, api_key: Optional[str] = None) -> None:
 
 def publicar_confirmado(oferta_id: str, canal_nome: str, criar,
                         api_key: Optional[str] = None) -> str:
-    """Evita duplicar posts em fila e confirma a entrega com uma consulta só."""
+    """Evita duplicar posts em fila e confirma a entrega com uma consulta só.
+
+    No X a conferência é em grupo, nas rodadas seguintes (conferir_entregas).
+    """
     if not pode_chamar():
         raise BufferSemCota("Cota diária de chamadas do Buffer esgotada; o canal espera")
     info = store.buffer_post_info(oferta_id, canal_nome)
@@ -367,6 +460,9 @@ def publicar_confirmado(oferta_id: str, canal_nome: str, criar,
     if not post_id:
         post_id = str(criar())
         store.registrar_buffer_post(oferta_id, canal_nome, post_id)
+        if canal_nome in CANAIS_EM_GRUPO:
+            _anotar_para_conferir(post_id, oferta_id, canal_nome)
+            return post_id
         info = store.buffer_post_info(oferta_id, canal_nome)
         time.sleep(_ESPERA_ANTES_DE_CONFERIR)
     status = consultar_status(post_id, api_key)

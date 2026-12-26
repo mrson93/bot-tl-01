@@ -288,6 +288,11 @@ abertura objetiva.
 
 ### Facebook
 
+**Desde 26/12/2026 (`FACEBOOK_SO_TOP5`, ligado por padrão):** a Página recebe só
+o Top 5, às 12h e às 19h (`TOP5_HORAS`), num álbum de 5 cartões quadrados com o
+link de cada oferta no texto, direto pela Graph API. Ofertas avulsas, resumo de
+cupons e carrossel não vão para lá. Com a variável em `false`, vale o que segue:
+
 - Caminho preferido: canal conectado no Buffer.
 - Alternativa: Graph API direta da Página, somente quando o Buffer não está
   configurado.
@@ -302,6 +307,12 @@ abertura objetiva.
 ### X
 
 - Publicação por canal conectado no Buffer.
+- O Buffer grátis dá 1.000 chamadas em 30 dias por canal conectado. Desde
+  26/12/2026 cada post gasta uma, e uma conferência em grupo olha 4 ou mais de
+  uma vez (`conferir_entregas`). Não desconectar o Facebook do Buffer: a cota
+  cairia pela metade.
+- O X aceita até 50 posts em 24 h de conta não verificada; as cotas por turno
+  (8, 15 e 22) deixam folga para o post do dia e os cupons.
 - Limite rígido de 280 caracteres.
 - O texto remove elementos opcionais progressivamente, corta apenas em limite
   de palavra e nunca acrescenta reticências ao título.

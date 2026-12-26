@@ -81,6 +81,11 @@ def pode_publicar() -> bool:
             and buffer_api.pode_chamar())
 
 
+def conferir_entregas() -> list:
+    """Confere de uma vez os últimos posts do X (ver buffer_facebook)."""
+    return buffer_api.conferir_entregas(_chave()) if esta_configurada() else []
+
+
 def montar_texto(oferta: dict, link_afiliado: str) -> str:
     """Direto ao ponto: a frase de abertura sai primeiro; o cupom nunca sai."""
     link = seguranca.validar_url_https_publica(link_afiliado, "Link de afiliado")

@@ -586,7 +586,7 @@ def publicar_carrossel_se_preciso(agora=None, forcar=False):
         return False
     data, campanha = agora.date().isoformat(), f"carrossel_{agora.hour:02d}"
     destinos = [(carrossel.NOME_INSTAGRAM, carrossel.postar_instagram)]
-    if config.CAROSSEL_FACEBOOK_ATIVO:
+    if config.CAROSSEL_FACEBOOK_ATIVO and not config.FACEBOOK_SO_TOP5:
         destinos.append((carrossel.NOME_FACEBOOK, carrossel.postar_facebook))
     if not forcar:
         destinos = [(canal, postar) for canal, postar in destinos
@@ -714,23 +714,86 @@ def escolher_top5(agora):
     return None
 
 
+def _lembrar_top5(agora, ofertas):
+    """As cinco não voltam ao Top 5 por 3 dias."""
+    corte = int(agora.timestamp()) - 3 * 86400
+    recentes = {k: v for k, v in _top5_recentes().items() if v >= corte}
+    recentes.update({o["oferta_id"]: int(agora.timestamp()) for o in ofertas})
+    store._definir_estado("top5_recentes", json.dumps(recentes))
+
+
+def _top5_no_facebook(agora, campanha, escolhidas, forcar=False):
+    """As mesmas cinco num álbum da Página, cada uma com o seu link no texto."""
+    data, canal = agora.date().isoformat(), top5.NOME_FACEBOOK
+    ofertas = [o for o, _, _ in escolhidas]
+    enviando = False
+    try:
+        itens = []
+        for i, (oferta, fonte, _) in enumerate(escolhidas, 1):
+            link = fonte.gerar_link(oferta.get("productUrl"), facebook.TRACKING_ID, etiquetas(oferta))
+            if fonte.NOME != "Mercado Livre" and shortlinks.esta_configurado():
+                try:
+                    link = shortlinks.criar(link, oferta["oferta_id"], facebook.NOME, fonte.NOME)
+                except Exception as erro:
+                    print(f"   ⚠️  {canal} com link oficial: {seguranca.redigir_segredos(erro)}")
+            itens.append(carrossel.item_da_pagina(i, oferta, link))
+        urls = carrossel._hospedar(top5.gerar_facebook(ofertas, [f for _, _, f in escolhidas]))
+        time.sleep(3)
+        enviando = True
+        carrossel.postar_facebook(urls, carrossel.legenda_facebook(
+            top5.titulo(agora), ofertas, itens, "Qual você levaria?"))
+    except Exception as erro:
+        print(f"   ⚠️  {canal} não publicado: {seguranca.redigir_segredos(erro)}")
+        observabilidade.evento("campanha_falha", canal=canal, fonte="Top 5",
+                               motivo="erro_canal_manual" if forcar else "erro_canal_automatico")
+        # Só tenta de novo quando é certo que o álbum não saiu.
+        if enviando and not re.search(r"recusou .*\(4\d\d\)", str(erro)):
+            store.marcar_campanha_enviada(data, campanha, canal)
+        return False
+    store.marcar_campanha_enviada(data, campanha, canal)
+    _lembrar_top5(agora, ofertas)
+    observabilidade.evento("campanha_publicada", canal=canal, fonte="Top 5",
+                           motivo="manual" if forcar else "automatica")
+    print(f"🏆 {top5.titulo(agora)} no Facebook: álbum com {len(ofertas)} ofertas.")
+    return True
+
+
 def publicar_top5_se_preciso(agora=None, forcar=False):
-    """Em TOP5_HORAS, a sequência numerada nos Stories com links em /achados."""
+    """Em TOP5_HORAS, as cinco melhores nos Stories e num álbum do Facebook."""
     agora = agora or datetime.now(FUSO_BRASILIA)
     agora = (agora.replace(tzinfo=FUSO_BRASILIA) if agora.tzinfo is None
              else agora.astimezone(FUSO_BRASILIA))
-    if not top5.esta_configurado():
+    if not forcar and agora.hour not in config.TOP5_HORAS:
         return False
     data, campanha = agora.date().isoformat(), f"top5_{agora.hour:02d}"
-    if not forcar and (not config.TOP5_ATIVO or agora.hour not in config.TOP5_HORAS
-                       or store.campanha_enviada(data, campanha, top5.NOME)):
+    # Cada rede tem a sua chave: desligar ou falhar numa não segura a outra.
+    destinos = [nome for nome, ligado in (
+        (top5.NOME_FACEBOOK, top5.facebook_configurado()),
+        (top5.NOME, top5.esta_configurado() and (forcar or config.TOP5_ATIVO)),
+    ) if ligado and (forcar or not store.campanha_enviada(data, campanha, nome))]
+    if not destinos:
         return False
     try:
         escolhidas = escolher_top5(agora)
-        if not escolhidas:
-            print("🏆 Top 5: menos de 5 ofertas variadas conferidas na loja.")
-            store.marcar_campanha_enviada(data, campanha, top5.NOME)
-            return False
+    except Exception as erro:
+        print(f"   ⚠️  Top 5 não montado: {seguranca.redigir_segredos(erro)}")
+        observabilidade.evento("campanha_falha", canal=top5.NOME, fonte="Top 5", motivo="montagem")
+        return False
+    if not escolhidas:
+        print("🏆 Top 5: menos de 5 ofertas variadas conferidas na loja.")
+        for nome in destinos:
+            store.marcar_campanha_enviada(data, campanha, nome)
+        return False
+    saiu = top5.NOME_FACEBOOK in destinos and _top5_no_facebook(agora, campanha, escolhidas, forcar)
+    if top5.NOME in destinos:
+        saiu = _top5_nos_stories(agora, campanha, escolhidas, forcar) or saiu
+    return saiu
+
+
+def _top5_nos_stories(agora, campanha, escolhidas, forcar=False):
+    """A sequência numerada nos Stories, com os links em /achados."""
+    data = agora.date().isoformat()
+    try:
         conta = instagram_stories._conta_instagram()
         if not top5.cabe_no_limite(conta):
             print("🏆 Top 5: sem espaço no limite de 24 h do Instagram.")
@@ -766,10 +829,7 @@ def publicar_top5_se_preciso(agora=None, forcar=False):
                                motivo="erro_canal_manual" if forcar else "erro_canal_automatico")
     if not feitos:
         return False
-    corte = int(agora.timestamp()) - 3 * 86400
-    recentes = {k: v for k, v in _top5_recentes().items() if v >= corte}
-    recentes.update({o["oferta_id"]: int(agora.timestamp()) for o in ofertas})
-    store._definir_estado("top5_recentes", json.dumps(recentes))
+    _lembrar_top5(agora, ofertas)
     if erro is None:
         observabilidade.evento("campanha_publicada", canal=top5.NOME, fonte="Top 5",
                                motivo="manual" if forcar else "automatica")
@@ -1002,7 +1062,8 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
     ativos = [c for c in canais_ativos() if somente in (None, c.NOME)]
     for canal in CANAIS:
         if somente is None and canal not in ativos and canal.esta_configurada():
-            resultados[canal.NOME] = "⏸ limite do turno ou de 24 h"
+            resultados[canal.NOME] = ("⏭ só o Top 5" if canal is facebook and config.FACEBOOK_SO_TOP5
+                                      else "⏸ limite do turno ou de 24 h")
     for canal in ativos:
         if canal.NOME in config.BUFFER_CANAIS and not merece_buffer(oferta):
             resultados[canal.NOME] = "⏭ fora das melhores do dia"
@@ -2633,6 +2694,19 @@ def _publicar_fila(fila, limite):
     return postadas
 
 
+def conferir_posts_do_x() -> int:
+    """Confere em grupo os posts do X; nunca atrapalha a rodada."""
+    try:
+        falhas = buffer_x.conferir_entregas()
+    except Exception as erro:
+        print(f"   ⚠️  Conferência do X adiada: {seguranca.redigir_segredos(erro)}")
+        return 0
+    for oferta_id, canal in falhas:
+        observabilidade.evento("publicacao_falha", oferta_id=oferta_id, canal=canal,
+                               motivo="erro_na_entrega")
+    return len(falhas)
+
+
 def rodar_uma_vez() -> int:
     """Busca lojas em paralelo e compara todas as ofertas antes de publicar."""
     observabilidade.evento("execucao_iniciada")
@@ -2867,6 +2941,7 @@ def main():
         if not dentro_do_horario():
             print(f"🌙 Fora do horario ({config.HORA_INICIO}h as {config.HORA_FIM}h59). Nada a fazer.")
             return
+        conferir_posts_do_x()
         proximo = store.proximo_post()
         agora_ts = int(time.time())
         agenda_interna = any((config.MIN_MINUTOS_ENTRE_POSTS,

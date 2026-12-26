@@ -88,13 +88,16 @@ FACEBOOK_MAX_POSTS_DIA = max(0, _int("FACEBOOK_MAX_POSTS_DIA", 30))
 FACEBOOK_FRACAO_ATE_18H = min(1.0, max(0.0, _float("FACEBOOK_FRACAO_ATE_18H", 0.4)))
 # Posts do feed pelo Buffer (antigo); o padrão é direto pela Graph API.
 FACEBOOK_VIA_BUFFER = _bool("FACEBOOK_VIA_BUFFER", False)
-# Chamadas ao Buffer em 24 h, somando Facebook e X. O plano grátis aceita 100
-# por dia e 3.000 em 30 dias; 90 deixa folga e cabe no limite mensal.
+# Página do Facebook só com o Top 5 (TOP5_HORAS), um álbum por vez: sem as
+# ofertas avulsas, o resumo de cupons e o carrossel (26/12/2026).
+FACEBOOK_SO_TOP5 = _bool("FACEBOOK_SO_TOP5", True)
+# Chamadas ao Buffer em 24 h (só o X usa). O plano grátis dá 1.000 em 30 dias
+# por canal conectado; o bot ainda reparte o saldo do mês pelos dias.
 BUFFER_MAX_CHAMADAS_DIA = max(0, _int("BUFFER_MAX_CHAMADAS_DIA", 90))
-# Facebook e X (via Buffer) recebem só as melhores ofertas: a nota precisa
-# estar acima deste percentil das últimas ofertas publicadas. Com ~2 chamadas
-# por post e dois canais, 90 chamadas cobrem ~22 ofertas das ~55 do dia.
-BUFFER_NOTA_PERCENTIL = max(0.0, min(95.0, _float("BUFFER_NOTA_PERCENTIL", 60)))
+# O X recebe as ofertas em tempo real, menos as mais fracas: a nota precisa
+# estar acima deste percentil das últimas publicadas. Saem ~55 por dia e o X
+# aceita até 50 de conta não verificada, então uma parte pequena fica de fora.
+BUFFER_NOTA_PERCENTIL = max(0.0, min(95.0, _float("BUFFER_NOTA_PERCENTIL", 20)))
 BUFFER_CANAIS = ("Facebook", "X")
 # Oferta que teve cliques de verdade volta uma vez no dia seguinte, em outro
 # horário, se o preço não subiu.

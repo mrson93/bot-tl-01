@@ -265,7 +265,7 @@ def linha_sem_cota(momento):
     if not momento:
         return None
     hora = datetime.fromtimestamp(float(momento), _FUSO).strftime("%Hh%M")
-    return f"📵 Buffer sem cota a partir das {hora}: X e Facebook pararam até a cota renovar"
+    return f"📵 Buffer sem cota a partir das {hora}: o X parou até a cota renovar"
 
 
 

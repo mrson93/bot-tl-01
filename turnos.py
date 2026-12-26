@@ -4,8 +4,9 @@ from zoneinfo import ZoneInfo
 
 _FUSO = ZoneInfo("America/Sao_Paulo")
 
-# Manhã < tarde < noite. O Facebook fica abaixo do teto do Buffer (35/24 h)
-# e o X abaixo do teto de contas não verificadas (50/24 h).
+# Manhã < tarde < noite. As cotas do Facebook só valem com ofertas avulsas
+# (FACEBOOK_SO_TOP5=false); o X fica abaixo do teto de contas não verificadas
+# (50/24 h), com folga para o post do dia e os cupons.
 COTAS = {
     "Ofertas": {"manha": 10, "tarde": 20, "noite": 30},
     "Facebook": {"manha": 5, "tarde": 10, "noite": 15},

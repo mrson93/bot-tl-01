@@ -181,6 +181,54 @@ class FluxoTest(unittest.TestCase):
             self.assertFalse(self._publicar()[0])
             self.assertTrue(self._publicar(forcar=True)[0])
 
+    def _com_facebook(self, agora=None, postar=None, **kw):
+        with patch.multiple(config, FACEBOOK_ATIVO=True, FACEBOOK_SO_TOP5=True, FACEBOOK_PAGE_ID="1",
+                            FACEBOOK_PAGE_ACCESS_TOKEN="t"), \
+             patch.object(main.top5, "gerar_facebook", return_value=[b"\xff\xd8\xff"] * 5) as arte, \
+             patch.object(main.carrossel, "postar_facebook", side_effect=postar or ["1_2"]) as album:
+            saiu = self._publicar(agora, **kw)[0]
+        self.assertLessEqual(arte.call_count, 1)
+        return saiu, album
+
+    def test_facebook_recebe_um_album_com_as_mesmas_cinco_e_os_links(self):
+        saiu, album = self._com_facebook()
+        self.assertTrue(saiu)
+        texto = album.call_args.args[1]
+        self.assertTrue(texto.startswith("Top 5 do dia"))
+        self.assertEqual(5, texto.count("👉 https://"))
+        self.assertIn("#ad", texto)
+        self.assertEqual(["preparar", "pagina", "stories"], self.passos)
+        self.assertFalse(self._com_facebook()[0])       # uma vez por horário
+
+    def test_facebook_sai_mesmo_com_os_stories_desligados_ou_com_falha(self):
+        with patch.object(config, "TOP5_ATIVO", False):
+            saiu, album = self._com_facebook()
+            self.assertTrue(saiu)
+            self.assertEqual([], self.passos)
+            self.assertEqual(5, len(json.loads(store._estado("top5_recentes"))))
+        with patch.object(main, "escolher_top5", return_value=None):
+            self.assertFalse(self._com_facebook(self.agora.replace(hour=19))[0])
+
+    def test_falha_nos_stories_nao_repete_o_facebook(self):
+        self._com_facebook(preparar=RuntimeError("meta fora"))
+        with patch.object(main, "escolher_top5", wraps=main.escolher_top5):
+            _, album = self._com_facebook()
+        album.assert_not_called()
+
+    def test_facebook_so_tenta_de_novo_quando_a_meta_recusou(self):
+        with patch.object(config, "TOP5_ATIVO", False):
+            recusa = RuntimeError("Facebook recusou uma imagem do carrossel (400): url")
+            self.assertFalse(self._com_facebook(postar=[recusa])[0])
+            duvida = RuntimeError("Facebook recusou o carrossel (500): erro")
+            self.assertFalse(self._com_facebook(postar=[duvida])[0])
+            saiu, album = self._com_facebook()
+        self.assertFalse(saiu)
+        album.assert_not_called()
+
+    def test_ofertas_avulsas_e_carrossel_nao_vao_ao_facebook(self):
+        with patch.object(config, "FACEBOOK_SO_TOP5", True):
+            self.assertFalse(main.facebook.pode_publicar())
+
 
 if __name__ == "__main__":
     unittest.main()

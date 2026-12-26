@@ -14,6 +14,7 @@ import instagram_stories
 import story_card
 
 NOME = "Instagram Top 5"
+NOME_FACEBOOK = "Facebook Top 5"
 TRACKING_ID = "instagram"
 CHAVE = "top5"
 QUANTIDADE = 5
@@ -26,6 +27,12 @@ TEMA = (CHAVE, "TOP 5", lambda o, c: True, carrossel._queda, ())
 
 def esta_configurado() -> bool:
     return instagram_stories.esta_configurada()
+
+
+def facebook_configurado() -> bool:
+    """O álbum do Facebook acompanha FACEBOOK_SO_TOP5, sem depender dos Stories."""
+    return bool(config.FACEBOOK_ATIVO and config.FACEBOOK_SO_TOP5
+                and config.FACEBOOK_PAGE_ID and config.FACEBOOK_PAGE_ACCESS_TOKEN)
 
 
 def titulo(agora) -> str:
@@ -91,6 +98,12 @@ def gerar(titulo_, ofertas, fotos):
     telas += [cartao(i, o, f) for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
     telas.append(fechamento())
     return [design.jpeg(t, 850_000) for t in telas]
+
+
+def gerar_facebook(ofertas, fotos):
+    """Um cartão quadrado e numerado por oferta: a montagem do álbum não corta."""
+    return [carrossel_card.jpeg(carrossel_card.slide_produto(i, o, f, carrossel_card.QUADRADO))
+            for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
 
 
 def cabe_no_limite(conta) -> bool:

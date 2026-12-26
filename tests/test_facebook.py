@@ -21,6 +21,12 @@ class Resposta:
 
 
 class FacebookTest(unittest.TestCase):
+    def setUp(self):
+        # Regras das ofertas avulsas; com FACEBOOK_SO_TOP5 elas nem saem.
+        so_top5 = patch.object(facebook.config, "FACEBOOK_SO_TOP5", False)
+        so_top5.start()
+        self.addCleanup(so_top5.stop)
+
     def test_facebook_respeita_cota_do_turno_sem_parar_outras_redes(self):
         with patch.object(facebook, "esta_configurada", return_value=True), \
              patch.object(facebook.config, "FACEBOOK_MAX_POSTS_DIA", 30), \
