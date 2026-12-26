@@ -85,7 +85,9 @@ class RegrasDasArtesTest(unittest.TestCase):
         for nome, textos in self.casos():
             for texto, tamanho, (x0, y0, x1, y1), (largura, altura) in textos:
                 with self.subTest(arte=nome, texto=texto[:30]):
-                    self.assertGreaterEqual(tamanho, design.TEXTO_MINIMO)
+                    # Só o "#ad" pode ser menor (as artes registram letra a letra).
+                    minimo = design.AD_TAMANHO if texto in design.AD else design.TEXTO_MINIMO
+                    self.assertGreaterEqual(tamanho, minimo)
                     self.assertGreaterEqual(x0, 40)
                     self.assertLessEqual(x1, largura - 40)
                     self.assertGreaterEqual(y0, 40)

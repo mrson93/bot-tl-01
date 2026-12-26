@@ -37,7 +37,7 @@ class CartoesTest(unittest.TestCase):
         for tela in telas:
             self.assertEqual((1080, 1920), Image.open(io.BytesIO(tela)).size)
             self.assertLessEqual(len(tela), 850_000)
-        self.assertGreaterEqual(min(tamanhos), top5.design.TEXTO_MINIMO)
+        self.assertGreaterEqual(min(t for t in tamanhos if t != top5.design.AD_TAMANHO), top5.design.TEXTO_MINIMO)
 
     def test_ordena_por_cliques_e_depois_por_queda(self):
         lista = [oferta(1, priceDiscountRate=50), oferta(2, priceDiscountRate=20),

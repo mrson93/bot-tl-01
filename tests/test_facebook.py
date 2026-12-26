@@ -117,7 +117,7 @@ class FacebookTest(unittest.TestCase):
             return [c.args[3] for c in escrever.call_args_list]
         simples = textos({"fonte": "Amazon", "productName": "Produto", "price": 50})
         self.assertEqual(["Produto", "R$ 50,00", "Foto na loja",
-                          "Preço pode mudar"], simples)
+                          "Preço pode mudar", "#ad"], simples)
         completa = textos({"fonte": "Shopee", "productName": "Produto", "price": 50,
                            "sales": 3368, "ratingStar": 4.8})
         self.assertIn("Mais de 3 mil vendidos · nota 4,8", completa)

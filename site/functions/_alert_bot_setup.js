@@ -23,7 +23,7 @@ export const COMANDOS_GRUPO=[
   {command:'ajuda',description:'Como funciona no grupo'},
   {command:'parar',description:'Apagar a lista do grupo (admins)'},
 ];
-export const DESCRICAO='Cole o link de um produto. Eu acompanho o preço e aviso quando baixar de verdade.\n\n✅ Mercado Livre, Shopee e AliExpress\n✅ Histórico e gráfico de preço\n✅ Grátis e sem cadastro';
+export const DESCRICAO='Cole o link de um produto. Eu acompanho o preço e aviso quando baixar de verdade.\n\n✅ Mercado Livre, Shopee e AliExpress\n✅ Histórico e gráfico de preço\n✅ Grátis e sem cadastro\n\n🔥 Ofertas: @CanalTaBarato\n🎟 Cupons: @CanalTaBaratoCupons';
 // Foto do bot: a logo Tá Barato com a palavra "alertas". Foto nova pede nome de
 // arquivo novo (cache) e mudança na descrição, que é o que dispara a troca.
 export const FOTO_URL='https://canaltabarato.com.br/bot/tabarato-alertas.jpg';

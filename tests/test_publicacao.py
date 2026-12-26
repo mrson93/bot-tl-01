@@ -294,7 +294,11 @@ class PublicacaoTest(unittest.TestCase):
              patch.object(bluesky.requests, "post", return_value=Resposta({})) as postar:
             bluesky.postar(oferta, "  https://oferta.test/x  ")
         record = postar.call_args.kwargs["json"]["record"]
-        self.assertTrue(record["text"].endswith("https://oferta.test/x"))
+        # O "#ad" fecha o post e fica fora do link.
+        self.assertTrue(record["text"].endswith("https://oferta.test/x\n\n#ad"))
+        faixa = record["facets"][0]["index"]
+        self.assertEqual("https://oferta.test/x",
+                         record["text"].encode()[faixa["byteStart"]:faixa["byteEnd"]].decode())
         self.assertEqual(
             "https://oferta.test/x",
             record["facets"][0]["features"][0]["uri"],

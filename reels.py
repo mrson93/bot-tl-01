@@ -146,7 +146,7 @@ def legenda(oferta: dict, link: str, gancho: str, valores=None) -> str:
     linhas += ["", f"🔗 Link no perfil ou digite: {exibivel}",
                "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
                f"Preço {desempenho.com_artigo('d', oferta.get('fonte') or 'loja')} pode mudar.", "",
-               config.REELS_HASHTAGS]
+               fmt.com_ad(config.REELS_HASHTAGS)]
     return fmt.texto_natural.arejar(linhas)[:2100]
 
 
@@ -155,7 +155,7 @@ def legenda_facebook(oferta: dict, link: str, gancho: str, valores=None) -> str:
     linhas = [f"🛒 Compre aqui: {link_clicavel(link)}", "", gancho, *_linhas_produto(oferta, valores),
               "", "📣 Mais ofertas todo dia no canal Tá Barato no Telegram.",
               f"Preço {desempenho.com_artigo('d', oferta.get('fonte') or 'loja')} pode mudar.", "",
-              config.REELS_HASHTAGS]
+              fmt.com_ad(config.REELS_HASHTAGS)]
     return fmt.texto_natural.arejar(linhas)[:2100]
 
 

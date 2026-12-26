@@ -20,12 +20,15 @@ class HashtagXTest(unittest.TestCase):
         self.assertEqual(2, no_canal.call_count)
         for chamada in no_canal.call_args_list:
             texto = chamada.args[0]
-            self.assertTrue(texto.endswith("\n\n#SDV #ofertas"))
             self.assertLessEqual(buffer_x._comprimento_x(texto), 280)
+        self.assertTrue(no_canal.call_args_list[0].args[0].endswith("\n\n#SDV #ofertas #ad"))
+        self.assertTrue(no_canal.call_args_list[1].args[0].endswith("\n\n#SDV #ofertas"))
 
     def test_vazio_desliga(self):
         with patch.object(buffer_x, "_SUFIXO", ""):
             self.assertEqual("oferta", buffer_x._com_hashtag("oferta"))
+        with patch.object(buffer_x, "HASHTAG", ""):
+            self.assertEqual("oferta\n\n#ad", buffer_x._da_oferta("oferta"))
 
 
 if __name__ == "__main__":

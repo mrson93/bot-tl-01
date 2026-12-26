@@ -315,6 +315,11 @@ def hashtags_post(oferta: dict) -> str:
     return " ".join(p for p in partes if p)
 
 
+def com_ad(hashtags: str = "") -> str:
+    """"#ad" discreto: a última palavra do post, longe do link."""
+    return f"{hashtags} #ad".strip()
+
+
 def hashtag_categoria(oferta: dict) -> str:
     """Hashtag da categoria (clicável no Telegram); vazia se a classificação for incerta."""
     try:
@@ -565,9 +570,7 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     linhas.append("")
     linhas.append(f'🛒 <a href="{link_html}">'
                   f'{html.escape(chamada_compra(oferta))}</a>')
-    tag = hashtags_post(oferta)
-    if tag:
-        linhas.append(tag)
+    linhas.append(com_ad(hashtags_post(oferta)))
 
     return texto_natural.arejar(linhas)
 

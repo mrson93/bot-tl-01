@@ -114,9 +114,10 @@ def cena_chamada(oferta, link):
     y = design.texto_centro(draw, caixa[3] + 120, "Mais ofertas todo dia no Telegram:",
                             design.fonte(46, "semi"))
     design.texto_centro(draw, y + 14, "canal Tá Barato", design.fonte(54, "forte"))
-    design.texto_centro(draw, ZONA_FIM - 40,
-                        f"{oferta.get('fonte') or 'Loja'} · preço pode mudar",
-                        design.fonte(34, "semi"))
+    aviso, fonte_aviso = f"{oferta.get('fonte') or 'Loja'} · preço pode mudar", design.fonte(34, "semi")
+    design.texto_centro(draw, ZONA_FIM - 40, aviso, fonte_aviso)
+    base = ZONA_FIM - 40 - design._folga_topo(fonte_aviso) + fonte_aviso.getmetrics()[0]
+    design.ad(draw, (LARGURA + design.largura_texto(draw, aviso, fonte_aviso)) / 2, base, design.TINTA)
     return canvas
 
 

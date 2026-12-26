@@ -12,6 +12,7 @@ from PIL import Image
 
 import config
 import seguranca
+import telegram_poster as fmt
 import texto_curto
 import observabilidade
 
@@ -180,8 +181,11 @@ def _comprimir(dados: bytes) -> bytes:
     raise ValueError("imagem continua maior que 1 MB")
 
 
+FIM_OFERTA = "\n\n" + fmt.com_ad()
+
+
 def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
-    """Monta o texto (<=300 chars) e devolve (texto, inicio_do_link_em_bytes)."""
+    """Texto até o link (com o FIM_OFERTA cabe nos 300) e onde o link começa, em bytes."""
     link_afiliado = seguranca.validar_url_https_publica(
         link_afiliado, "Link de afiliado"
     )
@@ -190,7 +194,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> tuple:
     # continua abrindo o link inteiro, com o código de afiliado.
     curto = _link_exibivel(link_afiliado)
     exibido = link_afiliado if _eh_link_mercado_livre(link_afiliado) else curto
-    texto = texto_curto.montar(oferta, exibido, 300, len, texto_curto.ORDEM_BLUESKY,
+    texto = texto_curto.montar(oferta, exibido, 300 - len(FIM_OFERTA), len, texto_curto.ORDEM_BLUESKY,
                                link_curto=curto)
     if not texto.endswith(exibido):
         exibido = curto
@@ -207,7 +211,7 @@ def postar(oferta: dict, link_afiliado: str) -> None:
 
     record = {
         "$type": "app.bsky.feed.post", "langs": IDIOMAS,
-        "text": texto,
+        "text": texto + FIM_OFERTA,
         "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "facets": [{
             "index": {"byteStart": inicio_link,
@@ -383,7 +387,6 @@ def postar_post_do_dia(texto_sem_link: str, link: str, oferta_id: str = "") -> N
 def postar_cupom(cupom: dict, link_afiliado: str) -> None:
     """Publica alerta de cupom sem imagem, mantendo o link clicavel."""
     link_afiliado = seguranca.validar_url_https_publica(link_afiliado, "Link do cupom")
-    import telegram_poster as fmt
     corpo = fmt.texto_cupom(cupom, html_ok=False)
     espaco = 300 - len("\n🔗 ") - len(link_afiliado)
     if len(corpo) > espaco:
@@ -413,7 +416,6 @@ def postar_cupom(cupom: dict, link_afiliado: str) -> None:
 
 def postar_resumo_cupons(cupons: list, link: str, chave_resumo: str = "") -> None:
     """Vários cupons num post só, com o logo da loja e o link da página de cupons."""
-    import telegram_poster as fmt
     del chave_resumo
     link = seguranca.validar_url_https_publica(link, "Página de cupons") + "?c=bsky"
     cabeca, linhas, rodape = fmt.texto_resumo_redes(cupons, link)

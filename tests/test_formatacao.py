@@ -330,9 +330,9 @@ class ClarezaDoPostTest(unittest.TestCase):
         self.assertNotIn("Graves Potentes", legenda)
         self.assertIn("por <b>R$ 120,00</b> (-51%)", legenda)
         self.assertIn("🏷 Marca: Soundcore", legenda)
-        self.assertTrue(legenda.rstrip().endswith("#Eletronicos"))
+        self.assertTrue(legenda.rstrip().endswith("#Eletronicos #ad"))
         self.assertIn("(-51%)", texto_fb)
-        self.assertTrue(texto_fb.rstrip().endswith("#Eletronicos"))
+        self.assertTrue(texto_fb.rstrip().endswith("#Eletronicos #ad"))
         # A plataforma repetida não vira linha de loja; vendedor do Mercado Livre sim.
         self.assertEqual("", telegram.rotulo_loja({"fonte": "Amazon", "shopName": "Amazon"}))
         self.assertEqual("🏬 Loja: Casa Laura", telegram.rotulo_loja({"fonte": "Mercado Livre", "shopName": "Casa Laura"}))
@@ -349,7 +349,7 @@ class LojaParcelasTest(unittest.TestCase):
         legenda = telegram.montar_legenda(oferta, "https://www.mercadolivre.com.br/p/MLB1?matt_tool=1")
         self.assertIn("por <b>R$ 109,90</b> à vista", legenda)
         self.assertIn("💳 ou 12x de R$ 9,16 sem juros", legenda)
-        self.assertTrue(legenda.rstrip().endswith("#MercadoLivre #Cozinha"))
+        self.assertTrue(legenda.rstrip().endswith("#MercadoLivre #Cozinha #ad"))
         self.assertEqual("", telegram.linha_parcelas({"parcelas": {"n": 1, "valor": 10}}))
         self.assertEqual("Preço à vista", telegram.rotulo_pagamento({"precoAVista": True}))
 

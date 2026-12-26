@@ -44,8 +44,7 @@ def tela():
 
 def rodape(draw, linhas, aviso, base=ZONA_FIM - 10):
     """Chamada e, embaixo, o aviso em letra menor; devolve o topo do bloco."""
-    design.centro_junto(draw, base, aviso, design.fonte(design.TEXTO_MINIMO, "inter"),
-                        design.CINZA_TEXTO, -0.01)
+    design.aviso_com_ad(draw, base, aviso, design.TEXTO_MINIMO)
     y = base - 52
     for texto, fonte, cor in reversed(linhas):
         design.centro_junto(draw, y, texto, fonte, cor, APERTO)

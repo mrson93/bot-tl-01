@@ -75,10 +75,13 @@ test('/start curto com atalhos e "Como funciona" com o passo a passo',async()=>{
   const [boas,atalhos]=await handleUpdate(env,{message:{chat:{id:55,type:'private'},text:'/start'}},AGORA);
   assert.ok(boas.text.split('\n').length<=5);
   assert.ok(boas.markup.keyboard);
-  assert.deepEqual(atalhos.markup.inline_keyboard.flat().map(b=>b.callback_data),['bn','ex']);
+  assert.deepEqual(atalhos.markup.inline_keyboard.flat().map(b=>b.callback_data||b.url),
+    ['bn','ex','https://t.me/CanalTaBarato','https://t.me/CanalTaBaratoCupons']);
   const ajuda=await handleAlertCallback(env,'55','aj',AGORA);
   assert.match(ajuda.text,/Como funciona/);
   assert.match(ajuda.text,/Compartilhar → Copiar link/);
+  // O bot também leva aos canais de ofertas e de cupons, dizendo o que cada um faz.
+  for(const texto of [atalhos.text,ajuda.text]) assert.match(texto,/@CanalTaBarato\n.+[\s\S]+@CanalTaBaratoCupons\n.+/);
 });
 
 test('botão da lista traz termômetro, nome e preço',()=>{

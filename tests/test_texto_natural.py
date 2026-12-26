@@ -32,13 +32,14 @@ class TextoNaturalTest(unittest.TestCase):
         o = oferta()
         abertura = tn.abertura(o)
         self.assertTrue(abertura)
-        for texto in (telegram_poster.montar_legenda(o, LINK), bluesky.montar_texto(o, LINK)[0],
-                      buffer_x.montar_texto(o, LINK), facebook.montar_texto(o, LINK)):
+        for texto in (telegram_poster.montar_legenda(o, LINK), bluesky.montar_texto(o, LINK)[0] + bluesky.FIM_OFERTA,
+                      buffer_x._da_oferta(buffer_x.montar_texto(o, LINK)), facebook.montar_texto(o, LINK)):
+            self.assertTrue(texto.endswith("#ad"), texto)
             if texto.startswith("Protetor Solar"):  # Facebook: produto e preço na primeira linha
                 self.assertIn("por R$ 38,99 (-53%)", texto.split("\n")[0])
                 continue
             self.assertTrue(texto.startswith(abertura), texto)
-            self.assertNotIn("#ad", texto)
+            self.assertNotIn("#ad ·", texto)
             self.assertIn("Ver na Amazon", texto)
             self.assertIn("tag=canaltabarato-20", texto)
             self.assertIn("38,99", texto)

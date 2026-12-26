@@ -78,6 +78,15 @@ class BoasVindasTest(unittest.TestCase):
             self.assertIn("Posts com links de afiliado", descricao)
             self.assertLessEqual(len(descricao), 255)
 
+    def test_cada_canal_explica_os_tres_servicos(self):
+        for texto, aqui in ((boas_vindas.TEXTO_TELEGRAM, "Ofertas"), (post_fixado.POST_CUPONS, "Cupons"),
+                            (post_fixado.POST_CANAL, "Ofertas")):
+            self.assertIn(f"<b>{aqui}</b> (você está aqui)", texto)
+            self.assertEqual(texto.count("(você está aqui)"), 1)
+            for _, _, nome, endereco, explicacao in post_fixado.SERVICOS:
+                self.assertIn(explicacao, texto)
+                self.assertEqual(f"<b>{nome}</b>: {endereco}" in texto, nome != aqui)
+
     def _ajustar_canal(self, fixado, ajuste="_ajustar_ofertas", alvo="_canal"):
         chamadas = []
 
@@ -122,6 +131,17 @@ class BoasVindasTest(unittest.TestCase):
         self.assertEqual(self._trocar_bluesky("👋 Bem-vindo ao Tá Barato, agora"), (1, ["velho"]))
         self.assertEqual(self._trocar_bluesky("👋 Bem-vindo ao Tá Barato", "publicado (não consegui fixar)"), (1, []))
         self.assertEqual(self._trocar_bluesky("Outro post"), (0, []))
+
+
+    def test_feed_sai_antes_do_post_novo_e_so_ele_e_apagado(self):
+        nomes = [nome for nome, _, _ in boas_vindas.AJUSTES]
+        self.assertLess(nomes.index("Feed do Bluesky"), nomes.index("Bluesky"))
+        with mock.patch.object(boas_vindas.bluesky, "_sessao", return_value={"accessJwt": "x", "did": "did:x"}), \
+             mock.patch.object(boas_vindas.bluesky, "_pds", return_value="https://pds"), \
+             mock.patch.object(boas_vindas.requests, "post") as apagar:
+            boas_vindas._excluir_feed()
+        self.assertEqual(apagar.call_args.kwargs["json"], {
+            "repo": "did:x", "collection": "app.bsky.feed.generator", "rkey": "promocoes-brasil"})
 
 
 if __name__ == "__main__":

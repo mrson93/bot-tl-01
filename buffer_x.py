@@ -64,6 +64,11 @@ def _com_hashtag(texto: str) -> str:
     return texto.rstrip() + _SUFIXO
 
 
+def _da_oferta(texto: str) -> str:
+    """Oferta: hashtags e, por último, o "#ad"."""
+    return f"{texto.rstrip()}\n\n{fmt.com_ad(HASHTAG)}"
+
+
 def esta_configurada() -> bool:
     return bool(len(_chave()) >= 20 and _CHANNEL_ID.fullmatch(_canal()))
 
@@ -79,7 +84,7 @@ def pode_publicar() -> bool:
 def montar_texto(oferta: dict, link_afiliado: str) -> str:
     """Direto ao ponto: a frase de abertura sai primeiro; o cupom nunca sai."""
     link = seguranca.validar_url_https_publica(link_afiliado, "Link de afiliado")
-    return texto_curto.montar(oferta, link, _LIMITE_TEXTO, _comprimento_x, texto_curto.ORDEM_X,
+    return texto_curto.montar(oferta, link, 280 - len(_da_oferta("")), _comprimento_x, texto_curto.ORDEM_X,
                               cupom_com_preco=True, prime_com_link=True)
 
 
@@ -97,13 +102,13 @@ def postar(oferta: dict, link_afiliado: str) -> None:
     def criar():
         try:
             return buffer_api.publicar_no_canal(
-                _com_hashtag(texto), card, oferta.get("imageUrl"), _canal(), api_key=chave,
+                _da_oferta(texto), card, oferta.get("imageUrl"), _canal(), api_key=chave,
             )
         except buffer_api.FalhaHospedagemCard as erro:
             print("   ⚠️  X via Buffer sem card personalizado: "
                   f"{seguranca.redigir_segredos(erro)}")
             return buffer_api.publicar_no_canal(
-                _com_hashtag(texto), None, oferta.get("imageUrl"), _canal(), api_key=chave,
+                _da_oferta(texto), None, oferta.get("imageUrl"), _canal(), api_key=chave,
             )
     buffer_api.publicar_confirmado(
         str(oferta.get("oferta_id") or ""), NOME, criar, api_key=chave,

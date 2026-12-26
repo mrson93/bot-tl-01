@@ -263,12 +263,31 @@ DESCRICAO_CANAL = (
     "🔗 Posts com links de afiliado\n\n"
     "⚠️ Nunca chamamos no privado: se chamarem, é golpe"
 )
+# Os três serviços do Telegram: cada post fixado explica todos e marca o lugar
+# em que a pessoa já está.
+SERVICOS = (
+    ("ofertas", "🔥", "Ofertas", "@CanalTaBarato",
+     "Todo dia, achados do Mercado Livre, da Shopee e da Amazon com o preço comparado com o histórico."),
+    ("cupons", "🎟", "Cupons", "@CanalTaBaratoCupons",
+     "Códigos e vouchers das lojas assim que aparecem, com aviso de quando acabam."),
+    ("alertas", "🔔", "Alerta de preço", "@TaBaratoAlertaDePrecoBot",
+     "Mande o link de um produto do Mercado Livre, da Shopee ou do AliExpress. O bot avisa no "
+     "privado quando baixar."),
+)
+
+
+def texto_servicos(aqui: str) -> str:
+    """Os três serviços, começando pelo lugar em que a pessoa está."""
+    ordem = sorted(SERVICOS, key=lambda servico: servico[0] != aqui)
+    return "Nossos 3 serviços no Telegram, todos grátis:\n\n" + "\n\n".join(
+        f"{icone} <b>{nome}</b>{' (você está aqui)' if chave == aqui else ': ' + endereco}\n{explicacao}"
+        for chave, icone, nome, endereco, explicacao in ordem)
+
+
 POST_CANAL = (
     "👋 <b>Bem-vindo ao Tá Barato</b>\n\n"
-    "Aqui só entra oferta conferida: preço real, comparado com o histórico.\n\n"
-    "🔥 Ative as notificações deste canal\n"
-    "🔔 Quer um produto específico? @TaBaratoAlertaDePrecoBot avisa quando baixar\n"
-    "🎟 Cupons em tempo real, com aviso de quando acabam: @CanalTaBaratoCupons"
+    f"{texto_servicos('ofertas')}\n\n"
+    "👉 Ative as notificações deste canal"
 )
 BOTOES_CANAL = {"inline_keyboard": [
     [{"text": "🔔 Criar alerta de preço", "url": BOT + "?start=canal_fixado"}],
@@ -350,14 +369,16 @@ DESCRICAO_CUPONS = (
     "🔗 Posts com links de afiliado"
 )
 POST_CUPONS = (
-    "🎟 <b>Bem-vindo ao Tá Barato Cupons</b>\n\n"
-    "Aqui só entram cupons e vouchers das lojas oficiais, assim que aparecem.\n\n"
+    "👋 <b>Bem-vindo ao Tá Barato Cupons</b>\n\n"
+    f"{texto_servicos('cupons')}\n\n"
+    "<b>Como usar um cupom</b>\n"
     "📋 Toque em <b>Copiar código</b> e depois em <b>Ativar na loja</b>\n"
-    "❌ Cupom que acabou fica marcado como <b>encerrado</b>\n"
-    "🔔 Ative as notificações para pegar os cupons antes de esgotar"
+    "❌ Cupom que acabou fica marcado como <b>encerrado</b>\n\n"
+    "👉 Ative as notificações para pegar os cupons antes de esgotar"
 )
 BOTOES_CUPONS = {"inline_keyboard": [
     [{"text": "🔥 Canal de ofertas", "url": "https://t.me/CanalTaBarato"}],
+    [{"text": "🔔 Criar alerta de preço", "url": BOT + "?start=canal_cupons"}],
     [{"text": "🎟 Cupons no site", "url": "https://canaltabarato.com.br/cupons"}],
 ]}
 

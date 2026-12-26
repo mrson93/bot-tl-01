@@ -49,8 +49,8 @@ class TextoCurtoTest(unittest.TestCase):
             if onde:
                 o[onde] = True
             x, (b, inicio) = buffer_x.montar_texto(o, link), bluesky.montar_texto(o, link)
-            self.assertLessEqual(buffer_x._comprimento_x(buffer_x._com_hashtag(x)), 280)
-            self.assertLessEqual(len(b), 300)
+            self.assertLessEqual(buffer_x._comprimento_x(buffer_x._da_oferta(x)), 280)
+            self.assertLessEqual(len(b + bluesky.FIM_OFERTA), 300)
             self.assertIn(link, x)
             self.assertTrue(b.encode()[inicio:].decode() in (link, "mercadolivre.com.br"))
             for texto in (x, b):
@@ -92,7 +92,7 @@ class TextoCurtoTest(unittest.TestCase):
             "Smart TV Samsung 50 Polegadas Crystal UHD 4K com Gaming Hub e Alexa por R$ 1.999,90 no Pix (-42%)\n\n"
             "💰 Preço anterior na loja: R$ 3.499,90\n"), texto)
         self.assertNotIn(FRASE, texto)
-        self.assertNotIn("#ad", texto)
+        self.assertTrue(texto.endswith("#ad"), texto)
         self.assertIn(LINK, texto)
         sem_de = facebook.montar_texto(oferta(precoOriginal=None, priceDiscountRate=78), LINK)
         self.assertIn("por R$ 1.999,90 (78% OFF)\n", sem_de)

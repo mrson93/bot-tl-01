@@ -119,8 +119,7 @@ def fechamento(altura=ALTURA):
         design.centro_junto(draw, topo, texto, design.fonte(tamanho, peso), cor, aperto)
     design.centro_junto(draw, altura - 122, "Mais ofertas todo dia no Telegram: canal Tá Barato",
                         design.fonte(36, "inter"), design.CINZA_TEXTO, -0.02)
-    design.centro_junto(draw, altura - 60, "Preços podem mudar",
-                        design.fonte(FONTE_MINIMA, "inter"), design.CINZA_TEXTO, -0.01)
+    design.aviso_com_ad(draw, altura - 60, "Preços podem mudar", FONTE_MINIMA)
     return canvas
 
 

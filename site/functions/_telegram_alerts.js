@@ -63,15 +63,29 @@ function ajuda(env) {
     '',
     `Até ${maxPorPessoa(env)} produtos por pessoa. Convide amigos (/convidar) para ganhar mais vagas.`,
     'Lojas: Mercado Livre, Shopee e AliExpress. Grátis. /parar apaga seus dados.',
+    '',
+    OUTROS_SERVICOS,
   ].join('\n');
 }
 
 // /start curto: o essencial e três atalhos; o passo a passo fica no ❓ Ajuda.
+// Os outros dois serviços do Telegram aparecem embaixo, com o que cada um faz.
+const OUTROS_SERVICOS=[
+  '<b>Também no Telegram, grátis:</b>',
+  '',
+  '🔥 <b>Ofertas</b>: @CanalTaBarato',
+  'Todo dia, achados com o preço comparado com o histórico.',
+  '',
+  '🎟 <b>Cupons</b>: @CanalTaBaratoCupons',
+  'Códigos e vouchers das lojas, com aviso de quando acabam.',
+].join('\n');
+const BOTOES_CANAIS=[{text:'🔥 Ofertas',url:'https://t.me/CanalTaBarato'},{text:'🎟 Cupons',url:'https://t.me/CanalTaBaratoCupons'}];
+
 // Duas mensagens porque o menu fixo (teclado) e os botões não cabem na mesma.
 function boasVindas(antes='') {
   return [{text:`${antes}Oi! Eu aviso quando um produto baixar de preço.\n\n👉 <b>Cole aqui o link do produto.</b> Só isso.`,markup:MENU},
-    {text:'Mercado Livre, Shopee ou AliExpress. Sem link? Busque pelo nome.',markup:{inline_keyboard:[
-      [{text:'🔎 Buscar pelo nome',callback_data:'bn'},{text:'📲 Ver um exemplo',callback_data:'ex'}]]}}];
+    {text:`Mercado Livre, Shopee ou AliExpress. Sem link? Busque pelo nome.\n\n${OUTROS_SERVICOS}`,markup:{inline_keyboard:[
+      [{text:'🔎 Buscar pelo nome',callback_data:'bn'},{text:'📲 Ver um exemplo',callback_data:'ex'}],BOTOES_CANAIS]}}];
 }
 
 const NOVO=[

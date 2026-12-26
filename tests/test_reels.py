@@ -160,8 +160,7 @@ class PublicacaoReelsTest(unittest.TestCase):
         self.assertTrue(texto.startswith("ACHADO DE CASA\n\nConjunto Potes"))
         self.assertIn("💰 R$ 29,89 (média de 30 dias: R$ 41,50 · -28%)", texto)
         self.assertIn("digite: canaltabarato.com.br/a1b2c3", texto)
-        self.assertNotIn("#ad", texto)
-        self.assertTrue(texto.endswith(config.REELS_HASHTAGS))
+        self.assertTrue(texto.endswith(config.REELS_HASHTAGS + " #ad"))
         self.assertLessEqual(len(config.REELS_HASHTAGS.split()), 5)
 
 
@@ -172,7 +171,7 @@ class PublicacaoReelsTest(unittest.TestCase):
         self.assertIn("ACHADO DE CASA\n\nConjunto Potes", texto)
         self.assertIn("💰 R$ 29,89 (média de 30 dias: R$ 41,50 · -28%)", texto)
         self.assertNotIn("digite", texto)
-        self.assertNotIn("#ad", texto)
+        self.assertTrue(texto.endswith(" #ad"))
         with self.assertRaises(Exception):
             reels.legenda_facebook(oferta(), "http://inseguro.com/x", "G")
 

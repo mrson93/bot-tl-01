@@ -78,7 +78,7 @@ class StoryLayoutTest(unittest.TestCase):
         for gerar in (lambda: story_card.gerar(oferta, LINK), lambda: top5.cartao(2, oferta, None),
                       lambda: top5.capa("TOP 5 DO DIA", [oferta] * 5, [foto] * 5),
                       top5.fechamento):
-            self.assertNotIn("#ad", " ".join(t for t, _, _ in escritos(gerar)))
+            self.assertIn("#ad", " ".join(t for t, _, _ in escritos(gerar)))
 
 
 if __name__ == "__main__":

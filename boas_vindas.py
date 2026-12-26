@@ -33,11 +33,8 @@ ALT = (
 
 TEXTO_TELEGRAM = (
     "👋 <b>Bem-vindo ao Tá Barato, agora de cara nova!</b>\n\n"
-    "Todo dia, ofertas do Mercado Livre, da Shopee e da Amazon com o preço comparado "
-    "com o histórico.\n\n"
-    "🔥 Ative as notificações deste canal\n\n"
-    "🎟 Cupons em tempo real: @CanalTaBaratoCupons\n\n"
-    "🔔 Quer um produto específico? @TaBaratoAlertaDePrecoBot avisa quando baixar. Grátis\n\n"
+    f"{post_fixado.texto_servicos('ofertas')}\n\n"
+    "👉 Ative as notificações deste canal\n\n"
     '📲 Siga também: <a href="https://www.instagram.com/ofertascanaltabarato/">Instagram</a> · '
     '<a href="https://x.com/canaltabarato">X</a> · '
     '<a href="https://www.facebook.com/canaltabarato">Facebook</a> · '
@@ -255,9 +252,24 @@ def _trocar_bluesky():
     return f"{resultado}; o antigo foi apagado" if apagado.ok else f"{resultado}; não consegui apagar o antigo"
 
 
+FEED_ANTIGO = "promocoes-brasil"
+
+
+def _excluir_feed():
+    """Tira do ar o cadastro do feed Promoções Brasil (cópia guardada em 26/12/2026)."""
+    sess, pds = bluesky._sessao(), bluesky._pds()
+    apagado = requests.post(f"{pds}/xrpc/com.atproto.repo.deleteRecord", timeout=30,
+                            headers={"Authorization": f"Bearer {sess['accessJwt']}"},
+                            json={"repo": sess["did"], "collection": "app.bsky.feed.generator", "rkey": FEED_ANTIGO})
+    apagado.raise_for_status()
+    return "feed Promoções Brasil excluído"
+
+
 AJUSTES = (
     ("Canal de ofertas", telegram_poster.esta_configurada, _ajustar_ofertas),
     ("Canal de cupons", lambda: bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CANAL_CUPONS), _ajustar_cupons),
+    # O feed sai antes: o post fixado novo já não fala dele.
+    ("Feed do Bluesky", bluesky.esta_configurada, _excluir_feed),
     ("Bluesky", bluesky.esta_configurada, _trocar_bluesky),
 )
 

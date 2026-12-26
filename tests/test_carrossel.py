@@ -96,7 +96,8 @@ class RegrasDoCarrosselTest(unittest.TestCase):
             slides = carrossel_card.gerar("PRESENTES ATÉ R$ 100 PARA QUEM TEM POUCO TEMPO E MUITA PRESSA",
                                           self.PIOR, baixar=lambda url: None if "5" in url else foto)
         self.assertEqual(7, len(slides))
-        self.assertGreaterEqual(min(tamanhos), carrossel_card.FONTE_MINIMA)
+        self.assertGreaterEqual(min(t for t in tamanhos if t != carrossel_card.design.AD_TAMANHO),
+                                carrossel_card.FONTE_MINIMA)
         for slide in slides:
             self.assertLessEqual(len(slide), carrossel_card.LIMITE_BYTES)
 
@@ -218,7 +219,7 @@ class TemasTest(unittest.TestCase):
         texto = carrossel.legenda("5 ACHADOS DE CASA ATÉ R$ 50", [oferta(1, _media_30d=40.0)])
         self.assertIn("1. Produto de casa número 1: R$ 21,00 (-48%)", texto)
         self.assertIn("canaltabarato.com.br/achados", texto)
-        self.assertNotIn("#ad", texto)
+        self.assertTrue(texto.endswith(" #ad"))
         self.assertTrue(texto.startswith("5 achados de casa até R$ 50 👇"))
 
 
@@ -229,7 +230,7 @@ class TemasTest(unittest.TestCase):
         self.assertIn("1. Produto de casa número 1: R$ 21,00 (-48%)\n👉 https://canaltabarato.com.br/aaa111", texto)
         self.assertIn("👉 https://canaltabarato.com.br/bbb222", texto)
         self.assertNotIn("Links no perfil", texto)
-        self.assertNotIn("#ad", texto)
+        self.assertTrue(texto.endswith(" #ad"))
 
 
 class PublicacaoTest(unittest.TestCase):

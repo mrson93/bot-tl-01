@@ -4,7 +4,8 @@ Cada layout monta a tela com os mesmos blocos (logo, cartão da foto, título,
 bloco de preço, rodapé), na mesma fonte, nas mesmas cores e com o mesmo
 desconto. Regras duras, cobradas pelos testes:
 
-- nenhum texto menor que TEXTO_MINIMO px (numa tela de 1080 de largura);
+- nenhum texto menor que TEXTO_MINIMO px (numa tela de 1080 de largura), menos o
+  "#ad", que o usuário quer bem pequeno (26/12/2026);
 - uma cor de preço só (TINTA) e um selo de queda só (VERMELHO);
 - o desconto vem de queda(): média de 30 dias, preço normal medido ou o
   "de" da loja que passou pelo filtro de desconto inflado, nessa ordem;
@@ -40,6 +41,7 @@ CINZA_FUNDO = "#F5F5F7"
 BRANCO = "#FFFFFF"
 
 TEXTO_MINIMO = 28
+AD, AD_TAMANHO, AD_VAO = "#ad", 22, 14
 MARGEM = 60
 RAIO = 36
 LARGURA = 1080
@@ -150,6 +152,19 @@ def centro_junto(draw, base, texto, fonte_, cor=TINTA, aperto=0.0, centro=LARGUR
     """escrever_junto() com o texto centrado em `centro`."""
     return escrever_junto(draw, centro - largura_junta(texto, fonte_, aperto) / 2, base,
                           texto, fonte_, cor, aperto)
+
+
+def ad(draw, x, base, cor=CINZA_TEXTO):
+    """"#ad" bem pequeno, logo depois do aviso que termina em x."""
+    return escrever_junto(draw, x + AD_VAO, base, AD, fonte(AD_TAMANHO, "inter"), cor, -0.01)
+
+
+def aviso_com_ad(draw, base, texto, tamanho):
+    """Aviso do rodapé centrado junto com o "#ad" pequeno."""
+    letra = fonte(tamanho, "inter")
+    extra = AD_VAO + largura_junta(AD, fonte(AD_TAMANHO, "inter"), -0.01)
+    x = (LARGURA - largura_junta(texto, letra, -0.01) - extra) / 2
+    return ad(draw, escrever_junto(draw, x, base, texto, letra, CINZA_TEXTO, -0.01), base)
 
 
 def entrelinha(fonte_):

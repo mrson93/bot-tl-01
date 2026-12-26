@@ -129,7 +129,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
         f"🛒 {fmt.chamada_compra(oferta)}: {link_afiliado}",
         "" if historico == fato else historico, fmt.linha_parcelas(oferta), fmt.linha_preco_unidade(oferta),
         " · ".join(item for item in reputacao if item), fmt.linha_loja_oficial(oferta),
-        fmt.hashtags_post(oferta),
+        fmt.com_ad(fmt.hashtags_post(oferta)),
     ))
 
 

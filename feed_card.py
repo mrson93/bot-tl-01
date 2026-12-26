@@ -52,8 +52,9 @@ def _fatos(oferta, livre):
 def rodape(canvas, aviso):
     """Aviso de publicidade à esquerda e logo à direita."""
     linha = canvas.height - 52
-    design.escrever_junto(ImageDraw.Draw(canvas), MARGEM, linha, aviso,
-                          design.fonte(AVISO, "inter"), design.CINZA_TEXTO, -0.01)
+    draw = ImageDraw.Draw(canvas)
+    design.ad(draw, design.escrever_junto(draw, MARGEM, linha, aviso, design.fonte(AVISO, "inter"),
+                                          design.CINZA_TEXTO, -0.01), linha)
     logo = design._logo(design.BRANCO, (170, 60))
     canvas.paste(logo, (LARGURA - MARGEM - logo.width, linha - 10 - logo.height // 2))
 
