@@ -34,7 +34,7 @@ async function pagina(offer,precos){
   return (await offerPage({params:{id:offer.id},env:{DB}})).text();
 }
 const oferta={id:'shopee_1',title:'Panela antiaderente',image_url:'https://example.com/p.jpg',source:'Shopee',
-  category:'casa',shop:'Loja',published_at:1_780_000_000,last_checked_at:1_780_000_000,availability:'active'};
+  category:'casa',shop:'Loja',published_at:Math.floor(Date.now()/1000)-3600,last_checked_at:Math.floor(Date.now()/1000)-3600,availability:'active'};
 
 test('página: preço normal (mediana) e veredito de desconto inflado',async()=>{
   const texto=await pagina({...oferta,price:100,original_price:200,discount:50},[95,100,101,99,100,102,100,100]);

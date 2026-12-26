@@ -1,3 +1,4 @@
+import {sqlPrecoVivo,precoAntigo} from '../_site.js';
 import {json} from '../_lib.js';
 import {cachedJson} from '../_cache_json.js';
 import {COLUNAS_STATS,JOIN_STATS,statsProntos} from '../_offer_stats.js';
@@ -27,6 +28,8 @@ export function priceLevel(price,days,min,avg,anunciado=0) {
   return 'medio';
 }
 export function withPriceLevel({history_days,history_min,history_avg,...offer}) {
+  // Favorita com preço antigo: aparece, mas sem o desconto daquela época.
+  if(precoAntigo(offer)) return {...offer,discount:0,original_price:null,price_level:null};
   return {...offer,price_level:priceLevel(offer.price,history_days,history_min,history_avg,descontoAnunciado(offer))};
 }
 export async function onRequestGet({request,env}) {
@@ -38,6 +41,7 @@ export async function onRequestGet({request,env}) {
     if(!ids.length)return json({offers:[],total:0,best_discount:0,latest_checked_at:null,facets:{sources:[],categories:[],shops:[]},limit,offset,has_more:false},200,'public, max-age=30');
     conditions.push(`o.id IN (${ids.map(()=>'?').join(',')})`);values.push(...ids);
   }
+  else conditions.push(sqlPrecoVivo('o.'));
   if(requestedHours){conditions.push('COALESCE(o.cataloged_at,o.published_at)>=?');values.push(Math.floor(Date.now()/1000)-requestedHours*3600);}
   const add=(sql,value)=>{if(value!==null&&value!==''){conditions.push(sql);values.push(value);}};
   for(const term of titleSearchTerms(p.get('q')))add(condicaoTitulo('o.title'),term);
@@ -52,8 +56,8 @@ export async function onRequestGet({request,env}) {
       await env.DB.prepare(`SELECT COUNT(*)total,MAX(COALESCE(last_checked_at,published_at))latest,MAX(discount)best_discount FROM offers o WHERE ${where}`).bind(...values).first()||{}),
     cachedJson('offers-facetas',FACETAS_CACHE_S,async()=>{
       const [facets,shops]=await env.DB.batch([
-        env.DB.prepare(`SELECT group_concat(DISTINCT source)sources,group_concat(DISTINCT category)categories FROM offers WHERE availability!='unavailable'`),
-        env.DB.prepare(`SELECT shop FROM offers WHERE availability!='unavailable' AND shop IS NOT NULL AND TRIM(shop)!='' GROUP BY shop ORDER BY shop LIMIT 300`)]);
+        env.DB.prepare(`SELECT group_concat(DISTINCT source)sources,group_concat(DISTINCT category)categories FROM offers WHERE availability!='unavailable' AND ${sqlPrecoVivo()}`),
+        env.DB.prepare(`SELECT shop FROM offers WHERE availability!='unavailable' AND ${sqlPrecoVivo()} AND shop IS NOT NULL AND TRIM(shop)!='' GROUP BY shop ORDER BY shop LIMIT 300`)]);
       return {facet:(facets.results||[])[0]||{},shops:(shops.results||[]).map(x=>x.shop)};
     })]);
   const facet=facetas.facet||{};

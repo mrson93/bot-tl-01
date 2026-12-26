@@ -1,4 +1,4 @@
-import {SITE,compact,couponActive,priceCheckHtml,footer,head,header,html,label,money,notFound,offerCard,offerIdFromPath,offerPath,productStructuredData,responseHead,responseHtml,shorten,slugify} from '../_site.js';
+import {SITE,compact,couponActive,priceCheckHtml,footer,head,header,html,label,money,notFound,offerCard,offerIdFromPath,offerPath,productStructuredData,responseHead,responseHtml,shorten,slugify,sqlPrecoVivo,precoAntigo} from '../_site.js';
 import {indexableOffer} from '../_indexing.js';
 import {DIAS_INFLADO,DIAS_SELO,descontoAnunciado} from '../api/offers.js';
 import {graficoComAbas,linhaResumo,regua,resumoPreco} from '../_price_sheet.js';
@@ -9,14 +9,17 @@ export async function onRequestGet({params,env}) {
   if(!id||id.length>160) return notFound('Oferta não encontrada');
   const offer=await env.DB.prepare('SELECT id,title,price,original_price,discount,rating,sales,shop,image_url,source,category,published_at,cataloged_at,last_checked_at,last_seen_at,availability,price_changed_at,coupon_code,coupon_condition,coupon_expires_at,payment_label FROM offers WHERE id=?').bind(id).first();
   if(!offer) return notFound('Oferta não encontrada');
+  // Preço antigo (30 dias sem leitura): a página avisa e não anuncia desconto.
+  const antigo=precoAntigo(offer);
+  if(antigo) Object.assign(offer,{discount:0,original_price:null});
   const relatedValues=[id]; let relatedFilter='';
   if(offer.category){relatedFilter=' AND category=?';relatedValues.push(offer.category);}
   const since30d=Math.floor(Date.now()/1000)-30*86400;
   const [pricesResult,relatedResult]=await env.DB.batch([
     env.DB.prepare('SELECT price,observed_at FROM (SELECT price,observed_at FROM offer_prices WHERE offer_id=? AND observed_at>=? ORDER BY observed_at DESC LIMIT 400) recent ORDER BY observed_at ASC').bind(id,since30d-335*86400),
-    env.DB.prepare(`SELECT id,title,price,original_price,discount,rating,sales,shop,image_url,source,category,published_at,cataloged_at,last_checked_at,last_seen_at,availability,coupon_code,coupon_condition,coupon_expires_at,payment_label FROM offers WHERE id!=? AND availability!='unavailable'${relatedFilter} ORDER BY discount DESC LIMIT 3`).bind(...relatedValues),
+    env.DB.prepare(`SELECT id,title,price,original_price,discount,rating,sales,shop,image_url,source,category,published_at,cataloged_at,last_checked_at,last_seen_at,availability,coupon_code,coupon_condition,coupon_expires_at,payment_label FROM offers WHERE id!=? AND availability!='unavailable' AND ${sqlPrecoVivo()}${relatedFilter} ORDER BY discount DESC LIMIT 3`).bind(...relatedValues),
   ]);
-  const canonical=`${SITE}${offerPath(offer)}`,productName=shorten(offer.title,180),sourceName=shorten(offer.source||'loja parceira',30),title=shorten(`${productName} por ${money(offer.price)} | Tá Barato`,65),description=shorten(`${productName} por ${money(offer.price)}${offer.discount?` com ${Math.round(offer.discount)}% de desconto`:''} ${/^(Mercado Livre|AliExpress)$/.test(sourceName)?'no':'na'} ${sourceName}. Confira preço e condições.`,155);
+  const canonical=`${SITE}${offerPath(offer)}`,productName=shorten(offer.title,180),sourceName=shorten(offer.source||'loja parceira',30),title=shorten(`${productName}${antigo?'':` por ${money(offer.price)}`} | Tá Barato`,65),description=shorten(`${productName}${antigo?'':` por ${money(offer.price)}`}${offer.discount?` com ${Math.round(offer.discount)}% de desconto`:''} ${/^(Mercado Livre|AliExpress)$/.test(sourceName)?'no':'na'} ${sourceName}. Confira preço e condições.`,155);
   const checked=new Date(Number(offer.last_seen_at||offer.published_at)*1000),checkedText=checked.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
   const inStock=offer.availability!=='unavailable';
   const product=productStructuredData(offer,canonical);
@@ -38,7 +41,8 @@ export async function onRequestGet({params,env}) {
   else if(prices.length>=DIAS_SELO&&latestPrice>averagePrice*1.05){verdictClass='high';verdictTitle='Preço acima da média';verdictText='Talvez valha acompanhar mais um pouco antes de comprar.';}
   else if(prices.length>=7){verdictClass='stable';verdictTitle='Preço dentro da média';verdictText='O valor atual está próximo da média registrada no período.';}
   const history=prices.length?`<section class="price-history"><div class="subsection-head"><div><p class="eyebrow">HISTÓRICO</p><h2>Preço observado</h2><p class="history-count">${html(trackedText)} nos últimos 30 dias</p></div></div><div class="price-verdict ${verdictClass}"><strong>${html(verdictTitle)}</strong><p>${html(verdictText)}</p>${abaixoDoNormal>0?`<p class="below-normal">${html(money(abaixoDoNormal))} abaixo do preço normal</p>`:''}</div>${regua(resumo,offer.price)}<div class="history-stats"><div><span>Preço atual</span><strong>${html(money(latestPrice))}</strong></div><div><span>Menor observado</span><strong>${html(money(minPrice))}</strong></div><div><span>Preço normal (mediana)</span><strong>${html(money(medianPrice))}</strong></div><div><span>Média observada</span><strong>${html(money(averagePrice))}</strong></div><div class="history-trend ${variationClass}"><span>Variação no período</span><strong>${html(variationText)}</strong></div></div>${prices.length===1?'<p class="history-start">O acompanhamento deste produto começou hoje. Os próximos preços serão adicionados diariamente.</p>':graficoComAbas(todosPrecos,Math.floor(Date.now()/1000))}<p class="history-note">Cada ponto mostra o preço observado em um dia. Com menos de ${DIAS_SELO} registros, evitamos classificar o valor como bom ou ruim. Este histórico não garante o menor preço de todo o mercado.</p></section>`:'',related=offer.category&&offer.category!=='outros'&&(relatedResult.results||[]).length?`<section class="related"><div class="subsection-head"><div><p class="eyebrow">VOCÊ TAMBÉM PODE GOSTAR</p><h2>Ofertas relacionadas</h2></div></div><div class="offer-grid">${relatedResult.results.map(offerCard).join('')}</div></section>`:'';
-  const warning=offer.availability==='unavailable'?'<p class="offer-warning">Este produto não está disponível na consulta mais recente.</p>':offer.availability==='unverified'?'<p class="offer-warning">A plataforma não confirmou este produto na última consulta. Estamos verificando novamente.</p>':'';
+  const avisoAntigo=`<p class="offer-warning">Preço antigo: a última leitura foi em ${html(checkedText.split(',')[0])}. Confira o valor de hoje na loja antes de comprar.</p>`;
+  const warning=offer.availability==='unavailable'?'<p class="offer-warning">Este produto não está disponível na consulta mais recente.</p>':offer.availability==='unverified'?'<p class="offer-warning">A plataforma não confirmou este produto na última consulta. Estamos verificando novamente.</p>':antigo?avisoAntigo:'';
   const alertBot=/^[A-Za-z0-9_]{5,32}$/.test(String(env.TELEGRAM_ALERTS_BOT_USERNAME||''))?env.TELEGRAM_ALERTS_BOT_USERNAME:'';
   // Quem chega pelo Google já tem intenção de compra: é o melhor público para o canal.
   // Atalho para o bot já criar o alerta deste produto (mesmo link dos posts do canal).

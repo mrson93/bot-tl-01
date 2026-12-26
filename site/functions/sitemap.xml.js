@@ -1,4 +1,4 @@
-import {SITE,offerPath,slugify,xml} from './_site.js';
+import {SITE,offerPath,slugify,xml,sqlPrecoVivo} from './_site.js';
 import {MIN_COLLECTION_OFFERS,MIN_PRICE_HISTORY_DAYS,MIN_STORE_OFFERS,OFFERS_IN_INDEX} from './_indexing.js';
 import {JOIN_STATS,statsProntos} from './_offer_stats.js';
 
@@ -12,8 +12,8 @@ export async function onRequestGet({env}) {
     env.DB.prepare(`SELECT o.id,o.title,COALESCE(o.last_checked_at,o.published_at) updated_at FROM offers o
       ${JOIN_STATS} WHERE o.availability='active' AND COALESCE(s.dias,0)>=?
       ORDER BY updated_at DESC LIMIT 5000`).bind(MIN_PRICE_HISTORY_DAYS).all(),
-    env.DB.prepare("SELECT category value FROM offers WHERE availability!='unavailable' AND category IS NOT NULL AND TRIM(category)!='' GROUP BY category HAVING COUNT(*)>=?").bind(MIN_COLLECTION_OFFERS).all(),
-    env.DB.prepare("SELECT shop value FROM offers WHERE availability!='unavailable' AND shop IS NOT NULL AND TRIM(shop)!='' GROUP BY shop HAVING COUNT(*)>=?").bind(MIN_STORE_OFFERS).all()
+    env.DB.prepare("SELECT category value FROM offers WHERE availability!='unavailable' AND "+sqlPrecoVivo()+" AND category IS NOT NULL AND TRIM(category)!='' GROUP BY category HAVING COUNT(*)>=?").bind(MIN_COLLECTION_OFFERS).all(),
+    env.DB.prepare("SELECT shop value FROM offers WHERE availability!='unavailable' AND "+sqlPrecoVivo()+" AND shop IS NOT NULL AND TRIM(shop)!='' GROUP BY shop HAVING COUNT(*)>=?").bind(MIN_STORE_OFFERS).all()
   ]);
   let posts=[];try{const result=await env.DB.prepare("SELECT slug,updated_at FROM blog_posts WHERE status='published' AND published_at<=? ORDER BY published_at DESC LIMIT 1000").bind(Math.floor(Date.now()/1000)).all();posts=result.results||[];}catch{}
   const urls=[entry('/','','hourly','1.0'),entry('/stories','','hourly','0.8'),entry('/achados','','daily','0.7'),entry('/cupons','','hourly','0.9'),entry('/blog','','daily','0.8'),

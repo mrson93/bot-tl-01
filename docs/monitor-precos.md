@@ -371,3 +371,9 @@ um preço por dia (`offer_prices`, uma linha por dia):
 - **Amazon:** sem API (a Creators API recusa a conta), continua como antes.
 - A fila do dia é quem ainda não foi conferido desde a meia-noite de Brasília,
   os mais clicados primeiro. Quem some 3 vezes seguidas sai do site.
+
+**Preço antigo (26/12/2026).** Oferta sem leitura há mais de 30 dias sai das
+listas, da busca do site e do bot e do sitemap (`sqlPrecoVivo` em
+`site/functions/_site.js`). Ela não é apagada: a página segue aberta com aviso e
+sem desconto, o `/go/` continua levando à loja, as favoritas continuam na lista
+de quem salvou, e ela volta sozinha quando o preço é lido de novo.

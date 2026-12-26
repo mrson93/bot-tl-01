@@ -1,4 +1,4 @@
-import {html,money} from './_site.js';
+import {html,money,sqlPrecoVivo} from './_site.js';
 import {termometro} from './_price_alerts.js';
 import {condicaoTitulo,termosDeBusca} from './_busca_texto.js';
 
@@ -117,7 +117,7 @@ async function buscarCatalogo(env,termo) {
   if(!termos.length) return [];
   const {results=[]}=await env.DB.prepare(
     `SELECT id,title,price,rating,sales,image_url FROM offers
-     WHERE availability!='unavailable' AND price>0 AND (id LIKE 'mercadolivre\\_%' ESCAPE '\\' OR id LIKE 'shopee\\_%' ESCAPE '\\' OR id LIKE 'aliexpress\\_%' ESCAPE '\\')
+     WHERE availability!='unavailable' AND ${sqlPrecoVivo()} AND price>0 AND (id LIKE 'mercadolivre\\_%' ESCAPE '\\' OR id LIKE 'shopee\\_%' ESCAPE '\\' OR id LIKE 'aliexpress\\_%' ESCAPE '\\')
        AND ${termos.map(()=>condicaoTitulo('title')).join(' AND ')}
      ORDER BY COALESCE(sales,0) DESC,COALESCE(cataloged_at,published_at) DESC LIMIT 10`,
   ).bind(...termos).all();
@@ -175,7 +175,7 @@ export async function amazonNoCatalogo(env,termo) {
   if(!termos.length) return null;
   try{
     const r=await env.DB.prepare(
-      `SELECT id,title,price FROM offers WHERE availability!='unavailable' AND price>0 AND id LIKE 'amazon\\_%' ESCAPE '\\'
+      `SELECT id,title,price FROM offers WHERE availability!='unavailable' AND ${sqlPrecoVivo()} AND price>0 AND id LIKE 'amazon\\_%' ESCAPE '\\'
          AND ${termos.map(()=>condicaoTitulo('title')).join(' AND ')} ORDER BY price ASC LIMIT 1`,
     ).bind(...termos).first();
     return r?{nome:String(r.title||'').slice(0,90),preco:Number(r.price),link:`https://canaltabarato.com.br/go/${encodeURIComponent(r.id)}`}:null;

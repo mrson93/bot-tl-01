@@ -285,12 +285,12 @@ test('faixa de categorias: em todas as páginas, sem "Outros", e a página da ca
   const index=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
   assert.ok(index.replace(' data-metric="categoria"','').includes(faixaCategorias()));            // a inicial (arquivo fixo) usa a mesma faixa
   assert.ok(!index.includes('id="category-links"'));       // pílulas repetidas saíram dos filtros
-  const card=offerCard({id:'shopee_1_2',title:'Panela',price:90,discount:10,source:'Shopee',image_url:'https://x/i.jpg',published_at:1,price_level:'baixo'});
+  const card=offerCard({id:'shopee_1_2',title:'Panela',price:90,discount:10,source:'Shopee',image_url:'https://x/i.jpg',published_at:Math.floor(Date.now()/1000)-3600,price_level:'baixo'});
   assert.match(card,/class="price-level level-baixo"/);
   const {collectionPage}=await import('../functions/_collection.js');
   let binds;
   const DB={prepare(sql){return {bind(...a){if(sql.includes('FROM offers o'))binds=a;return this;},
-    async all(){return sql.includes('DISTINCT')?{results:[{value:'casa'}]}:{results:[{id:'shopee_1_2',title:'Panela',price:90,discount:10,source:'Shopee',image_url:'https://x/i.jpg',published_at:1,history_days:7,history_min:90,history_avg:100}]};}};}};
+    async all(){return sql.includes('DISTINCT')?{results:[{value:'casa'}]}:{results:[{id:'shopee_1_2',title:'Panela',price:90,discount:10,source:'Shopee',image_url:'https://x/i.jpg',published_at:Math.floor(Date.now()/1000)-3600,history_days:7,history_min:90,history_avg:100}]};}};}};
   const pagina=await (await collectionPage({DB},'category','casa')).text();
   assert.match(pagina,/href="\/categorias\/casa" aria-current="page"/);
   assert.match(pagina,/🟢 Preço baixo/);

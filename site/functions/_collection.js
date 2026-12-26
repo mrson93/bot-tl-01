@@ -1,6 +1,6 @@
 import {COLUNAS_STATS,JOIN_STATS,statsProntos} from './_offer_stats.js';
 import {SITE,footer,head,header,html,label,notFound,offerCard,offerPath,
-  responseHtml,shorten,slugify} from './_site.js';
+  responseHtml,shorten,slugify,sqlPrecoVivo} from './_site.js';
 import {indexableCollection,indexableStore} from './_indexing.js';
 import {categoryIntro} from './_category_intros.js';
 import {withPriceLevel} from './api/offers.js';
@@ -60,7 +60,7 @@ export async function collectionPage(env,kind,requestedSlug,pagina=1) {
     ${COLUNAS_STATS} FROM offers o
     LEFT JOIN (SELECT offer_id,COUNT(*) quantity FROM clicks WHERE clicked_at>=? GROUP BY offer_id) c ON c.offer_id=o.id
     ${JOIN_STATS}
-    WHERE o.${config.column}=? AND o.availability!='unavailable' ORDER BY COALESCE(o.last_checked_at,o.published_at) DESC LIMIT ${POR_PAGINA+1} OFFSET ${(pagina-1)*POR_PAGINA}`
+    WHERE o.${config.column}=? AND o.availability!='unavailable' AND ${sqlPrecoVivo('o.')} ORDER BY COALESCE(o.last_checked_at,o.published_at) DESC LIMIT ${POR_PAGINA+1} OFFSET ${(pagina-1)*POR_PAGINA}`
   ).bind(clickSince,selected.value).all();
   // Um a mais que a página: diz se existe a próxima.
   const temProxima=(offers.results||[]).length>POR_PAGINA;
@@ -79,7 +79,7 @@ export async function collectionPage(env,kind,requestedSlug,pagina=1) {
       itemListElement:rows.map((offer,index)=>({'@type':'ListItem',position:index+1,
         url:`${SITE}${offerPath(offer)}`}))}}).replace(/</g,'\\u003c');
   const body=rows.length?`<div class="offer-grid collection-grid">${rows.map(offerCard).join('')}</div>`:
-    '<div class="empty"><h2>Nenhum produto disponível</h2><p>Volte em breve para conferir novos achados.</p></div>';
+    '<div class="empty"><h2>Nenhum produto com preço recente</h2><p>Só listamos ofertas com o preço lido nos últimos 30 dias. Volte em breve para conferir novos achados.</p></div>';
   return responseHtml(`<!doctype html><html lang="pt-BR"><head>${head({title:`${shorten(heading,50)} | Tá Barato`,description,canonical,structured,indexable})}</head><body>${header(kind==='category'?'':'offers',kind==='category'?slugify(selected.value):'')}
     <main class="collection-page"><a class="offer-back" href="/">← Todo o catálogo</a><div class="collection-heading"><p class="eyebrow">CATÁLOGO ATUALIZADO</p><h1>${html(heading)}</h1><p>${html(description)}</p><strong>${rows.length} ${rows.length===1?'produto':'produtos'}${pagina>1?` · página ${pagina}`:''}</strong></div>${kind==='category'&&pagina===1?categoryIntro(slugify(selected.value)):''}${body}${paginas}</main>${footer()}</body></html>`,200,undefined,indexable);
 }

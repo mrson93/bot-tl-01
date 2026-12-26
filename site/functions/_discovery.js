@@ -1,4 +1,4 @@
-import {SITE,footer,head,header,html,offerCard,offerPath,responseHtml,shorten} from './_site.js';
+import {SITE,footer,head,header,html,offerCard,offerPath,responseHtml,shorten,sqlPrecoVivo} from './_site.js';
 import {descontoAnunciado,priceLevel} from './api/offers.js';
 import {cachedJson} from './_cache_json.js';
 import {JOIN_STATS,statsProntos} from './_offer_stats.js';
@@ -26,7 +26,7 @@ const PAGES={
 // ficou meses sem leitura mudou de preço em algum dia que não vimos.
 const ANTERIOR_ATE_S=7*86400;
 
-function baseQuery() {
+function baseQuery(now) {
   return `SELECT ${OFFER_COLUMNS},COALESCE(s.dias,0) observations,s.minimo min_price,s.media avg_price,
     COALESCE(c.clicks_7d,0) clicks_7d,
     (SELECT previous.price FROM offer_prices previous WHERE previous.offer_id=o.id
@@ -36,7 +36,7 @@ function baseQuery() {
     FROM offers o
     ${JOIN_STATS}
     LEFT JOIN (SELECT offer_id,COUNT(*) clicks_7d FROM clicks WHERE clicked_at>=? GROUP BY offer_id) c ON c.offer_id=o.id
-    WHERE o.availability!='unavailable'`;
+    WHERE o.availability!='unavailable' AND ${sqlPrecoVivo('o.',now)}`;
 }
 
 function decorate(row,kind) {
@@ -62,7 +62,7 @@ export async function discoveryRows(env,kind,limit=100,now=Math.floor(Date.now()
 async function queryDiscovery(env,kind,limit,now) {
   const since7d=now-7*86400;
   await statsProntos(env);
-  let sql=`SELECT * FROM (${baseQuery()}) ranked`,bindings=[since7d];
+  let sql=`SELECT * FROM (${baseQuery(Math.floor(now))}) ranked`,bindings=[since7d];
   if(kind==='drops') {sql+=' WHERE previous_price IS NOT NULL AND previous_price>price AND price_changed_at>=? ORDER BY ((previous_price-price)/previous_price) DESC,price_changed_at DESC';bindings.push(since7d);}
   if(kind==='lows') sql+=' WHERE observations>=2 AND price<=min_price+0.005 ORDER BY observations DESC,discount DESC';
   if(kind==='popular') sql+=' WHERE clicks_7d>0 ORDER BY clicks_7d DESC,discount DESC';
@@ -99,7 +99,7 @@ export async function priceRangePage(env,slug) {
   // Mesma consulta pesada das listas (histórico de 30 dias): 30 min no cache.
   const rows=await cachedJson(`faixa:${slug}`,DISCOVERY_CACHE_SECONDS,async()=>{
     await statsProntos(env);
-    const result=await env.DB.prepare(`SELECT * FROM (${baseQuery()}) ranked WHERE ${range.where} ORDER BY discount DESC,COALESCE(last_checked_at,published_at) DESC LIMIT 100`)
+    const result=await env.DB.prepare(`SELECT * FROM (${baseQuery(Math.floor(now))}) ranked WHERE ${range.where} ORDER BY discount DESC,COALESCE(last_checked_at,published_at) DESC LIMIT 100`)
       .bind(now-7*86400,...range.values).all();
     return result.results||[];
   });
