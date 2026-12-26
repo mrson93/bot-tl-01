@@ -49,7 +49,7 @@ class CriativosAnuncioTest(unittest.TestCase):
                      _oferta(3, titulo="Smart TV 50 4K")]
         self.assertEqual(["o3", "o2"], [o["id"] for o in ca.escolher(repetidas, 5)])
         curto = ca.nome_curto("SMARTPHONE SAMSUNG GALAXY A17 8GB 256GB 50MP 6.7 PRETO", 4, 32)
-        self.assertEqual("Smartphone samsung galaxy A17", curto)
+        self.assertEqual("Smartphone Samsung Galaxy A17", curto)
         self.assertEqual("Patinete Elétrico", ca.nome_curto("Patinete Elétrico, 8,5 Polegadas"))
         self.assertEqual("Apple iPhone 16 256 GB", ca.nome_curto("Apple iPhone 16 (256 GB) – Preto"))
         self.assertEqual("Celular Samsung Galaxy S26 Ultra 5G",

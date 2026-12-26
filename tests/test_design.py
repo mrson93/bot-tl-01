@@ -210,9 +210,19 @@ class DescontoTest(unittest.TestCase):
 
 
 class TituloTest(unittest.TestCase):
-    def test_caixa_alta_vira_frase_mas_siglas_e_medidas_ficam(self):
-        self.assertEqual("Kit 3 peças organizador USB LED 4K não tecido",
-                         design.titulo_legivel("KIT 3 PEÇAS ORGANIZADOR USB LED 4K NÃO TECIDO"))
+    def test_caixa_alta_ganha_iniciais_mas_siglas_e_medidas_ficam(self):
+        for bruto, esperado in {
+            "KIT 3 PEÇAS ORGANIZADOR USB LED 4K NÃO TECIDO":
+                "Kit 3 Peças Organizador USB LED 4K Não Tecido",
+            "FRAN BY FRANCINY EHLKE Base Mate Real Filter C-02":
+                "Fran by Franciny Ehlke Base Mate Real Filter C-02",
+            "MICRO-ONDAS ELECTROLUX 31L EM AÇO INOX 220V":
+                "Micro-Ondas Electrolux 31L em Aço Inox 220V",
+            "RELÓGIO À PROVA D'ÁGUA": "Relógio à Prova D'Água",
+            "DE LINHO A BERMUDA": "De Linho a Bermuda",
+        }.items():
+            with self.subTest(bruto):
+                self.assertEqual(esperado, design.titulo_legivel(bruto))
 
     def test_titulo_normal_fica_como_veio(self):
         titulo = "Air Fryer Philco 4L Preta PFR15PG"

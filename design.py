@@ -215,12 +215,13 @@ def texto_centro(draw, y, linhas, fonte_, cor=TINTA, centro=LARGURA // 2):
 _MINUSCULAS = {
     "a", "as", "o", "os", "de", "da", "das", "do", "dos", "e", "em", "com",
     "para", "pra", "por", "sem", "na", "nas", "no", "nos", "ou", "um", "uma",
-    "kit", "jogo", "conjunto", "novo", "nova",
+    "à", "às", "ao", "aos", "via", "by",
 }
 _SIGLAS = {
     "USB", "LED", "LCD", "HD", "FHD", "UHD", "TV", "PC", "SSD", "HDMI", "RGB", "GPS",
-    "UV", "DVD", "XL", "XXL", "GG", "ABS", "INOX", "MDF", "PVC", "LG", "JBL", "AOC",
+    "UV", "DVD", "XL", "XXL", "GG", "ABS", "MDF", "PVC", "LG", "JBL", "AOC",
     "HP", "WIFI", "NFC", "SPF", "FPS", "SP", "RJ", "BR", "EUA",
+    "QLED", "OLED", "HDR", "EDT", "EDP", "WAP",
 }
 
 
@@ -242,7 +243,11 @@ def so_glifos(texto, peso="semi"):
 
 
 def titulo_legivel(texto):
-    """Tira o grito dos títulos em CAIXA ALTA, preservando siglas e medidas."""
+    """Tira o grito dos títulos em CAIXA ALTA, preservando siglas, medidas e marcas.
+
+    Inicial maiúscula em cada palavra, como as lojas escrevem: não há como saber
+    quais são marcas, e "franciny ehlke" em minúsculas parece erro.
+    """
     texto = so_glifos(texto) or "Oferta"
     texto = re.sub(r"(?:\.{3,}|…)+$", "", texto).rstrip() or "Oferta"
     letras = [c for c in texto if c.isalpha()]
@@ -251,9 +256,12 @@ def titulo_legivel(texto):
     palavras = []
     for palavra in texto.split():
         base = re.sub(r"[^\wÀ-ÿ]", "", palavra)
-        sigla = (any(c.isdigit() for c in base) or base.upper() in _SIGLAS
-                 or (len(base) <= 2 and base.lower() not in _MINUSCULAS))
-        palavras.append(palavra if sigla else palavra.lower())
+        if base.lower() in _MINUSCULAS:
+            palavra = palavra.lower()
+        elif (base.isupper() and len(base) > 2 and base not in _SIGLAS
+              and not any(c.isdigit() for c in base)):
+            palavra = re.sub(r"[^\W\d_]+", lambda m: m.group().capitalize(), palavra)
+        palavras.append(palavra)
     frase = " ".join(palavras)
     return frase[:1].upper() + frase[1:]
 
