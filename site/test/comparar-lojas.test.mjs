@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {comparacao,palavrasChave,procurarEmOutrasLojas,semelhanca,sugestaoMaisBarata} from '../functions/_compare_stores.js';
+import {PRECO_RECENTE,comparacao,linhasDaComparacao,outrasLojasNoCatalogo,palavrasChave,procurarEmOutrasLojas,semelhanca,sugestaoMaisBarata} from '../functions/_compare_stores.js';
 import {cartao,deliverPriceAlerts} from '../functions/_price_alerts.js';
 
 function fakeDb(regras={}) {
@@ -59,6 +59,36 @@ test('procura nas outras lojas, ignora a mesma loja e preço absurdo, e usa a Sh
   // Sem a Shopee: o catálogo (Amazon) é a sugestão, pelo /go do site.
   const soCatalogo=await procurarEmOutrasLojas({DB:db},PRODUTO,3999);
   assert.deepEqual(soCatalogo,{loja:'amazon',nome:CATALOGO[0].title,preco:3500,link:'https://canaltabarato.com.br/go/amazon_B0S25'});
+});
+
+test('comparação só usa preço lido nos últimos 2 dias',async()=>{
+  const oferta={id:'amazon_B0S25',title:S25,price:3999,source:'Amazon',category:'celulares',last_seen_at:AGORA-3600};
+  const candidato=(id,source,price,last_seen_at,extra={})=>({id,title:S25,price,source,last_seen_at,...extra});
+  let consulta;
+  const banco=linhas=>({prepare:sql=>({bind(...args){consulta=[sql,args];return this;},async all(){return {results:linhas};}})});
+  // O mais barato está com preço velho (anúncio que já pode ter acabado): fica fora.
+  // A lista fica guardada por horas, então a data é conferida de novo na hora de mostrar.
+  const outras=await outrasLojasNoCatalogo({DB:banco([
+    candidato('mercadolivre_MLB1','Mercado Livre',3000,AGORA-PRECO_RECENTE-1),
+    candidato('shopee_1_2','Shopee',3500,AGORA-PRECO_RECENTE),
+    candidato('aliexpress_7','AliExpress',3100,null,{published_at:AGORA-9*86400}),
+  ])},oferta,AGORA);
+  assert.deepEqual(outras.map(o=>[o.loja,o.preco]),[['shopee',3500]]);
+  assert.match(consulta[0],/COALESCE\(last_seen_at,published_at\)>=\?/);
+  assert.deepEqual(consulta[1],['celulares',AGORA-PRECO_RECENTE]);
+  assert.deepEqual(linhasDaComparacao(oferta,outras,AGORA).map(l=>[l.lojaNome,!!l.esta,!!l.melhor]),
+    [['Shopee',false,true],['Amazon',true,false]]);
+  // Preço desta oferta velho: mostra a outra loja, sem dizer quem é o mais barato.
+  const velha=linhasDaComparacao({...oferta,last_seen_at:AGORA-5*86400},outras,AGORA);
+  assert.deepEqual(velha.map(l=>[l.lojaNome,!!l.esta,!!l.melhor]),[['Shopee',false,false]]);
+  assert.deepEqual(linhasDaComparacao(oferta,[],AGORA),[]);
+  // O bot de alertas pede ao banco o mesmo limite.
+  const db=fakeDb({'FROM offers':[]});
+  await procurarEmOutrasLojas({DB:db},PRODUTO,3999,fetch,AGORA);
+  const [sql,args]=db.executados.find(([q])=>q.includes('FROM offers'));
+  assert.match(sql,/COALESCE\(last_seen_at,published_at\)>=\?/);
+  assert.equal(args[1],AGORA-PRECO_RECENTE);
+  assert.equal(args.length,(sql.match(/\?/g)||[]).length);
 });
 
 test('guarda por 12 h, inclusive "nada encontrado", e respeita buscar=false',async()=>{

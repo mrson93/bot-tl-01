@@ -8,6 +8,12 @@ import {condicaoTitulo} from './_busca_texto.js';
 // o nome parecido não garante o mesmo modelo. Resultado guardado por 12 h em
 // monitor_produtos.comparacao (JSON) para não buscar a cada toque.
 export const VALIDADE_COMPARACAO=12*3600;
+// Só entra na comparação preço lido na loja há no máximo 2 dias: preço velho
+// mostrava como "mais barato" anúncio que já tinha acabado (26/12/2026). Vale a
+// última leitura que deu certo (last_seen_at), a mesma do "Preço conferido".
+export const PRECO_RECENTE=2*86400;
+const VISTO_EM='COALESCE(last_seen_at,published_at)';
+const precoRecente=(offer,now)=>Number(offer?.last_seen_at||offer?.published_at||0)>=now-PRECO_RECENTE;
 const SEMELHANCA_MINIMA=0.75;
 const LOJA={mercadolivre:'Mercado Livre',shopee:'Shopee',aliexpress:'AliExpress',amazon:'Amazon'};
 const NA_LOJA={mercadolivre:'no Mercado Livre',shopee:'na Shopee',aliexpress:'no AliExpress',amazon:'na Amazon'};
@@ -43,7 +49,7 @@ export function semelhanca(nomeOrigem,nomeCandidato) {
   return iguais>=3?iguais/origem.length:0;
 }
 
-async function candidatosDoCatalogo(env,produto,palavras) {
+async function candidatosDoCatalogo(env,produto,palavras,now) {
   // As 3 palavras mais longas filtram bem sem perder o produto.
   const termos=[...palavras].sort((a,b)=>b.length-a.length).slice(0,3).map(p=>`%${p.replace(/[\\%_]/g,'\\$&')}%`);
   if(termos.length<2) return [];
@@ -52,19 +58,19 @@ async function candidatosDoCatalogo(env,produto,palavras) {
   const categoria=produto.categoria&&produto.categoria!=='outros'?produto.categoria:null;
   const {results=[]}=await env.DB.prepare(
     `SELECT id,title,price,source FROM offers WHERE ${categoria?'category=? AND ':''}availability!='unavailable' AND price>0 AND id<>?
-       AND ${termos.map(()=>condicaoTitulo('title')).join(' AND ')}
+       AND ${VISTO_EM}>=? AND ${termos.map(()=>condicaoTitulo('title')).join(' AND ')}
      ORDER BY price ASC LIMIT 20`,
-  ).bind(...(categoria?[categoria]:[]),`${produto.loja}_${produto.id_produto}`,...termos).all();
+  ).bind(...(categoria?[categoria]:[]),`${produto.loja}_${produto.id_produto}`,now-PRECO_RECENTE,...termos).all();
   return results.map(r=>({loja:FONTE[r.source],nome:String(r.title||''),preco:Number(r.price),
     link:`${SITE}/go/${encodeURIComponent(r.id)}`})).filter(c=>c.loja&&c.loja!==produto.loja);
 }
 
 // Melhor opção mais barata em outra loja, ou null. Não guarda nada.
-export async function procurarEmOutrasLojas(env,produto,precoAtual,fetcher=fetch) {
+export async function procurarEmOutrasLojas(env,produto,precoAtual,fetcher=fetch,now=Math.floor(Date.now()/1000)) {
   const palavras=palavrasChave(produto?.nome);
   if(palavras.length<2||!(precoAtual>0)) return null;
   const [catalogo,shopee]=await Promise.all([
-    candidatosDoCatalogo(env,produto,palavras).catch(()=>[]),
+    candidatosDoCatalogo(env,produto,palavras,now).catch(()=>[]),
     produto.loja==='shopee'?[]:buscarShopee(env,palavras.slice(0,5).join(' '),fetcher,false)
       .then(itens=>itens.filter(i=>i.link).map(i=>({loja:'shopee',nome:i.nome,preco:i.preco,link:i.link}))),
   ]);
@@ -86,7 +92,7 @@ export async function comparacao(env,produto,precoAtual,now=Math.floor(Date.now(
   }
   if(!buscar) return null;
   let achado=null;
-  try{ achado=await procurarEmOutrasLojas(env,produto,precoAtual,fetcher); }
+  try{ achado=await procurarEmOutrasLojas(env,produto,precoAtual,fetcher,now); }
   catch(error){
     console.error(JSON.stringify({event:'comparar_lojas',result:'failed',reason:String(error?.message||error).slice(0,60)}));
     return null;
@@ -114,28 +120,30 @@ export const nomeDaLoja=loja=>LOJA[loja]||loja;
 // página de produto fazia a sua busca, e como quase toda visita é de um produto
 // diferente o cache não segurava: 2.350 buscas num dia estouraram a cota de
 // leituras do D1 (23/12/2026). Agora todas as páginas dividem a mesma leitura.
-async function ofertasDaCategoria(env,categoria) {
-  return cachedJson(`catalogo-categoria-2:${categoria||'todas'}`,6*3600,async()=>{
-    const consulta=env.DB.prepare(`SELECT id,title,price,source FROM offers WHERE ${categoria?'category=? AND ':''}availability!='unavailable' AND price>0`);
+async function ofertasDaCategoria(env,categoria,now) {
+  return cachedJson(`catalogo-categoria-3:${categoria||'todas'}`,6*3600,async()=>{
+    const consulta=env.DB.prepare(`SELECT id,title,price,source,${VISTO_EM} AS last_seen_at FROM offers
+      WHERE ${categoria?'category=? AND ':''}availability!='unavailable' AND price>0 AND ${VISTO_EM}>=?`);
     // O nome já normalizado vai junto: "Lancôme" tem que casar com "lancome".
-    return ((await (categoria?consulta.bind(categoria):consulta).all()).results||[]).map(r=>({...r,busca:normalizar(r.title)}));
+    return ((await consulta.bind(...(categoria?[categoria]:[]),now-PRECO_RECENTE).all()).results||[]).map(r=>({...r,busca:normalizar(r.title)}));
   });
 }
 
 // Página da oferta: o mesmo produto em outras lojas do catálogo do site (sem
 // chamar API externa a cada visita). O mais barato de cada loja, até 4 lojas.
-export async function outrasLojasNoCatalogo(env,offer) {
+export async function outrasLojasNoCatalogo(env,offer,now=Math.floor(Date.now()/1000)) {
   const loja=FONTE[offer?.source], preco=Number(offer?.price);
   const palavras=palavrasChave(offer?.title);
   if(!loja||!(preco>0)||palavras.length<3) return [];
   const categoria=offer.category&&offer.category!=='outros'?offer.category:null;
-  const ofertas=await ofertasDaCategoria(env,categoria).catch(()=>[]);
+  const ofertas=await ofertasDaCategoria(env,categoria,now).catch(()=>[]);
   // Preço, modelo (tudo que tem número) e ao menos uma palavra longa em comum
   // descartam quase tudo antes da comparação completa, que é mais pesada.
   const modelo=palavras.filter(p=>temNumero(p)&&!p.includes('.'));
   const termos=[...palavras].sort((a,b)=>b.length-a.length).slice(0,3);
   const candidatos=ofertas.filter(r=>{
     if(!FONTE[r.source]||FONTE[r.source]===loja) return false;
+    if(!precoRecente(r,now)) return false;   // a lista fica até 6 h guardada
     if(!(r.price>=preco*0.5&&r.price<=preco*1.5)) return false;
     return modelo.every(p=>r.busca.includes(p))&&termos.some(t=>r.busca.includes(t));
   }).map(r=>({loja:FONTE[r.source],nome:String(r.title),preco:Number(r.price),link:`${SITE}/go/${encodeURIComponent(r.id)}`}));
@@ -146,4 +154,13 @@ export async function outrasLojasNoCatalogo(env,offer) {
     if(!atual||c.preco<atual.preco) porLoja.set(c.loja,{...c,lojaNome:LOJA[c.loja]});
   }
   return [...porLoja.values()].sort((a,b)=>a.preco-b.preco).slice(0,4);
+}
+
+// Linhas do quadro "Mesmo produto em outras lojas". Com o preço desta oferta
+// antigo, ela não entra nem dá para dizer quem é o mais barato.
+export function linhasDaComparacao(offer,outras,now=Math.floor(Date.now()/1000)) {
+  if(!outras.length) return [];
+  if(!precoRecente(offer,now)) return outras;
+  return [{lojaNome:offer.source,preco:Number(offer.price),esta:true},...outras]
+    .sort((a,b)=>a.preco-b.preco).map((linha,i)=>i?linha:{...linha,melhor:true});
 }

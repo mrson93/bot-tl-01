@@ -30,7 +30,7 @@ test('termo comprido respeita o limite de 50 bytes do D1',()=>{
 
 test('comparação entre lojas junta "Lancôme" com "Lancome"',async()=>{
   const DB={prepare:()=>({bind(){return this;},async all(){return {results:[
-    {id:'mercadolivre_MLB1',title:'Perfume Lancôme Idôle Feminino',price:600,source:'Mercado Livre'}]};}})};
+    {id:'mercadolivre_MLB1',title:'Perfume Lancôme Idôle Feminino',price:600,source:'Mercado Livre',last_seen_at:Math.floor(Date.now()/1000)}]};}})};
   const lojas=await outrasLojasNoCatalogo({DB},{source:'Amazon',price:670,title:'Idole Lancome Perfume Feminino',category:'beleza-teste'});
   assert.deepEqual(lojas.map(l=>[l.loja,l.preco]),[['mercadolivre',600]]);
 });

@@ -37,9 +37,9 @@ test('cota do D1: páginas de produtos diferentes da mesma categoria dividem uma
   Object.defineProperty(globalThis,'caches',{value:{default:cache},configurable:true,writable:true});
   try{
     const env={DB:{prepare(){return {bind(){return this;},async all(){consultas++;return {results:[
-      {id:'mercadolivre_MLB1',title:'Fone JBL Tune 520BT Bluetooth Preto',price:179,source:'Mercado Livre'},
+      {id:'mercadolivre_MLB1',title:'Fone JBL Tune 520BT Bluetooth Preto',price:179,source:'Mercado Livre',last_seen_at:Math.floor(Date.now()/1000)},
       {id:'shopee_9_9',title:'Fone JBL Tune 520BT Bluetooth',price:150,source:'Shopee'},
-      {id:'amazon_B000000002',title:'Teclado Logitech K380 Bluetooth Cinza',price:210,source:'Amazon'}]};}};}}};
+      {id:'amazon_B000000002',title:'Teclado Logitech K380 Bluetooth Cinza',price:210,source:'Amazon',last_seen_at:Math.floor(Date.now()/1000)}]};}};}}};
     const fone=await outrasLojasNoCatalogo(env,{id:'shopee_1_2',source:'Shopee',price:190,category:'eletronicos',title:'Fone Bluetooth JBL Tune 520BT'});
     assert.deepEqual(fone.map(x=>[x.loja,x.preco]),[['mercadolivre',179]]);   // a própria loja fica fora
     const teclado=await outrasLojasNoCatalogo(env,{id:'shopee_3_4',source:'Shopee',price:200,category:'eletronicos',title:'Teclado Logitech K380 Bluetooth'});

@@ -348,7 +348,7 @@ test('mesmo produto em outras lojas: só nome e modelo iguais, o mais barato de 
     {id:'mercadolivre_MLB2',title:'Fone JBL Tune 520BT Bluetooth Azul',price:199,source:'Mercado Livre'},
     {id:'amazon_B000000001',title:'Fone JBL Tune 720BT Bluetooth',price:189,source:'Amazon'},   // outro modelo
     {id:'shopee_1_2',title:'Fone JBL Tune 520BT Bluetooth',price:30,source:'Shopee'},           // preço fora da faixa
-  ]};}};}};
+  ].map(o=>({...o,last_seen_at:Math.floor(Date.now()/1000)}))};}};}};
   const r=await outrasLojasNoCatalogo({DB},{id:'amazon_B0C0000000',title:'Fone de Ouvido JBL Tune 520BT Bluetooth',price:199,source:'Amazon'});
   assert.deepEqual(r.map(x=>[x.lojaNome,x.preco]),[['Mercado Livre',179]]);
   assert.match(r[0].link,/\/go\/mercadolivre_MLB1$/);
