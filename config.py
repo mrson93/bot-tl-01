@@ -181,7 +181,7 @@ AMAZON_PRIME_HORAS = _horas("AMAZON_PRIME_HORAS", "12,13,20,21")
 # link dele (programa "Recompensa do Cartão Amazon"). Dias livres das outras
 # campanhas; o cupom AFILIADO35 vale para quem pedir o cartão após 19/11/2026.
 CARTAO_AMAZON_URL = _get("CARTAO_AMAZON_URL") or (
-    f"https://www.amazon.com.br/associadoscartaoamazon?tag={AMAZON_ASSOCIATE_TAG}"
+    f"https://www.amazon.com.br/associadoscartaoamazon?tag={_get('AMAZON_ASSOCIATE_TAG')}"
     if _get("AMAZON_ASSOCIATE_TAG") else "")
 CARTAO_AMAZON_ATIVO = _bool("CARTAO_AMAZON_ATIVO", True)
 CARTAO_AMAZON_DIAS = _dias("CARTAO_AMAZON_DIAS", "3,6")
@@ -530,7 +530,6 @@ MONITOR_QUEDAS_MINIMO = max(1, min(10, _int("MONITOR_QUEDAS_MINIMO", 3)))
 SITE_API_URL = _get("SITE_API_URL")
 SITE_API_TOKEN = _get("SITE_API_TOKEN")
 SITE_TRACKING_ID = _get("SITE_TRACKING_ID") or "site"
-BLOG_RASCUNHO_AUTOMATICO = _bool("BLOG_RASCUNHO_AUTOMATICO", False)
 # Guia de compra diário do blog (uma pauta de busca por dia, em rodízio).
 BLOG_GUIAS_AUTOMATICOS = _bool("BLOG_GUIAS_AUTOMATICOS", True)
 BLOG_GUIAS_STATUS = "draft" if _get("BLOG_GUIAS_STATUS").strip().lower() == "draft" else "published"

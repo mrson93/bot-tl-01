@@ -1,5 +1,7 @@
-requests>=2.34.2
-python-dotenv>=1.2.4
-cryptography>=50.0.2
-Pillow>=13.0.0
-imageio-ffmpeg>=0.6.0
+# Versões fixas, as mesmas em produção em 26/12/2026: uma versão nova não entra
+# sozinha no meio do dia. O Dependabot abre um pedido toda semana e o CI testa.
+requests==2.34.2
+python-dotenv==1.2.5
+cryptography==51.0.1
+Pillow==13.0.0
+imageio-ffmpeg==0.8.2

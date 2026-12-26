@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
@@ -566,6 +569,14 @@ class MainTest(unittest.TestCase):
         self.assertEqual(link, telegram.call_args.args[0])
         self.assertEqual(link, bluesky.call_args.args[0])
         marcar.assert_any_call("2026-11-19", "cartao_amazon_noite", "Bluesky")
+
+    def test_config_abre_sem_o_link_do_cartao_e_monta_com_a_tag(self):
+        # Com a variável vazia, o config usava a tag antes de criá-la e o bot nem abria.
+        ambiente = {**os.environ, "CARTAO_AMAZON_URL": "", "AMAZON_ASSOCIATE_TAG": "teste-20"}
+        saida = subprocess.run([sys.executable, "-c", "import config; print(config.CARTAO_AMAZON_URL)"],
+                               env=ambiente, capture_output=True, text=True, timeout=30)
+        self.assertEqual("https://www.amazon.com.br/associadoscartaoamazon?tag=teste-20",
+                         saida.stdout.strip(), saida.stderr)
 
     def test_textos_do_cartao_amazon_cabem_e_trazem_o_cupom(self):
         link = "https://canaltabarato.com.br/loja/cartao-amazon"

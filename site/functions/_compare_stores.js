@@ -114,8 +114,6 @@ export function sugestaoMaisBarata(achado,precoAtual) {
   };
 }
 
-export const nomeDaLoja=loja=>LOJA[loja]||loja;
-
 // Ofertas de uma categoria inteira, guardadas por 6 h no cache. Antes cada
 // página de produto fazia a sua busca, e como quase toda visita é de um produto
 // diferente o cache não segurava: 2.350 buscas num dia estouraram a cota de

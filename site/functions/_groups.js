@@ -132,4 +132,3 @@ export function precisaDeAdmin(dados) {
 }
 export const proibidoNoGrupo=dados=>/^(cv|rs:[01]|k:)/.test(String(dados||''));
 
-export const nomeDoGrupo=chat=>html(String(chat?.title||'grupo').slice(0,60));

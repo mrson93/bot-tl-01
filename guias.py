@@ -481,7 +481,7 @@ def montar_guia(pauta, produtos, links, agora=None) -> dict:
               f"Nesta atualização, o melhor equilíbrio entre avaliação, vendas e preço foi "
               f"{_titulo_curto(d['melhor'])}. A escolha certa depende do seu uso: compare "
               f"os critérios acima na tabela.", "",
-              f"### Os preços deste guia são definitivos?", "",
+              "### Os preços deste guia são definitivos?", "",
               f"Não. Os valores foram consultados em {data} e podem mudar a qualquer momento. "
               "Confira o preço final, o frete e os cupons na página da loja.", "",
               "## Como montamos este guia", "",

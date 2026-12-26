@@ -34,7 +34,6 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('MIN_MINUTOS_FORA_PICO: "0"', workflow)
         self.assertIn('MAX_MINUTOS_FORA_PICO: "0"', workflow)
         self.assertIn("AMAZON_LIST_URL: ${{ vars.AMAZON_LIST_URL }}", workflow)
-        self.assertIn("BLOG_RASCUNHO_AUTOMATICO: 'false'", workflow)
 
     def test_valor_sem_aspas_nao_tem_comentario_no_meio_da_expressao(self):
         # Em YAML, " #" num valor sem aspas vira comentário: a expressão

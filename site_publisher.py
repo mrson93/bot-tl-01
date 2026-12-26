@@ -554,22 +554,6 @@ def publicar_assinatura(nome, link_afiliado, hosts):
         raise RuntimeError(f"Site recusou o {nome} ({resposta.status_code})")
 
 
-def gerar_rascunho_blog():
-    """Pede ao site um comparativo diário, sempre salvo como rascunho."""
-    if not esta_configurado() or not config.BLOG_RASCUNHO_AUTOMATICO:
-        return {"created": False, "reason": "disabled"}
-    resposta = requests.post(
-        _api_path("/api/blog-drafts"),
-        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
-        timeout=20, allow_redirects=False,
-    )
-    if not 200 <= resposta.status_code < 300:
-        raise RuntimeError(
-            f"Site recusou a geração do rascunho ({resposta.status_code})"
-        )
-    return resposta.json() or {}
-
-
 # Nome do canal no bot -> código do canal no site (?c=), que escolhe a tag da
 # Amazon / etiqueta do Mercado Livre / sub_id da Shopee daquele canal.
 CODIGOS_CANAL = {

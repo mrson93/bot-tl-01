@@ -138,7 +138,6 @@ Novas variáveis:
 | `REPOST_CLICADAS_ATIVO` | `true` | Reposta uma vez, no dia seguinte, a oferta que teve cliques reais e não subiu de preço |
 | `REPOST_CLICADAS_MIN_CLIQUES` | `3` | Cliques (do Brasil, sem robôs) em 48 h para a oferta voltar |
 | `REPOST_CLICADAS_POR_DIA` | `3` | Máximo de repostagens por esse motivo no dia |
-| `BLOG_RASCUNHO_AUTOMATICO` | `true` | Cria no máximo um comparativo diário no painel, sempre como rascunho |
 
 Para descobrir o `TELEGRAM_ADMIN_ID`, envie uma mensagem privada ao bot e consulte `https://api.telegram.org/botSEU_TOKEN/getUpdates`. Copie somente o número de `chat.id` para um GitHub Secret; não compartilhe a URL preenchida.
 
@@ -154,13 +153,11 @@ pelo painel privado. O limite inicial recomendado é quatro ofertas por dia.
 
 ### Blog automático
 
-Quando o site está ativo, o bot procura no catálogo três ofertas recentes do
-mesmo tipo de produto e cria uma matéria comparativa no painel. O texto usa
-somente preço, desconto, avaliação e vendas informados pelas lojas, inclui os
-cards e a tabela de produtos e nunca afirma que houve teste físico. A matéria
-permanece como **rascunho** até um administrador revisar e mudar o status para
-publicado. O botão **Gerar comparativo** permite executar a mesma seleção pelo
-painel; no máximo um rascunho automático é criado por dia de Brasília.
+Uma vez por dia, a partir das 9h (`BLOG_GUIAS_HORA`), o bot escreve um guia de
+compra com produtos do catálogo (`guias.py`), em rodízio de pautas. O texto usa
+só dados informados pelas lojas e nunca afirma que houve teste físico.
+`BLOG_GUIAS_STATUS=draft` deixa o guia como rascunho no painel;
+`BLOG_GUIAS_AUTOMATICOS=false` desliga.
 
 ### Relatório privado
 

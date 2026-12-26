@@ -58,6 +58,8 @@ jobs:
     timeout-minutes: 15
     env:
       TZ: America/Sao_Paulo
+      # Log linha a linha: sem isto a saída sai em blocos e os horários enganam.
+      PYTHONUNBUFFERED: "1"
       BOT_MODE: ${{ vars.BOT_MODE || 'economico' }}
       BOT_STATE_KEY: ${{ secrets.BOT_STATE_KEY }}
       BOT_STATE_REF: "bot-state"
@@ -136,7 +138,6 @@ jobs:
       SHORTLINK_API_URL: ${{ vars.SHORTLINK_API_URL || 'https://go.canaltabarato.com.br' }}
       SHORTLINK_BASE_URL: ${{ vars.SHORTLINK_BASE_URL || 'https://go.canaltabarato.com.br' }}
       SITE_REFRESH_PER_RUN: ${{ vars.SITE_REFRESH_PER_RUN || '6' }}
-      BLOG_RASCUNHO_AUTOMATICO: 'false'
       BLOG_GUIAS_AUTOMATICOS: ${{ vars.BLOG_GUIAS_AUTOMATICOS || 'true' }}
       BLOG_GUIAS_STATUS: ${{ vars.BLOG_GUIAS_STATUS || 'published' }}
       CUPOM_ALERTA_SEPARADO: ${{ vars.CUPOM_ALERTA_SEPARADO || 'true' }}
