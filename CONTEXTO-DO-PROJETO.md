@@ -2,7 +2,11 @@
 
 > Documento de continuidade para humanos e assistentes de IA.
 >
-> Última revisão: **22/09/2026**, fuso `America/Sao_Paulo`.
+> Última revisão completa: **22/09/2026**, fuso `America/Sao_Paulo`. O mapa dos
+> arquivos (seção 21) foi revisto em 26/12/2026. Números, ritmos e campanhas das
+> outras seções podem ter mudado: na dúvida, vale o código e `config.py`.
+>
+> Planos já executados ficam em [`docs/arquivo/`](docs/arquivo/LEIA-ME.md).
 >
 > Este arquivo não contém valores de tokens, senhas, chaves privadas ou IDs
 > administrativos. Nunca inclua esses valores aqui.
@@ -794,6 +798,23 @@ os testes de `tests/test_story_layout.py`.
 | `observabilidade.py` | Eventos técnicos sem conteúdo sensível. |
 | `seguranca.py` | Validação de URLs, hosts e redação de segredos. |
 | `estado_remoto.py` | Criptografia e snapshot do SQLite em branch técnica sem histórico crescente. |
+| `turnos.py` | Janelas e cotas de publicação por turno. |
+| `monitor_precos.py` | Monitor de preços com histórico: só posta oferta de verdade. |
+| `conferencia.py` | Preço e estoque conferidos ao vivo pela extensão antes do post. |
+| `mercadolivre_api.py` | Mais vendidos do Mercado Livre pela API oficial. |
+| `radar_cupons.py` | Radar de cupons: lê canais públicos do Telegram e avisa o admin. |
+| `botize.py` | Produtos da Amazon que o Botize já postou no canal. |
+| `catalogo_chamadas.py`, `texto_natural.py`, `texto_curto.py` | Primeira linha e texto dos posts. |
+| `design.py` | Regras visuais únicas das artes (ver `docs/DESIGN.md`). |
+| `carrossel.py`, `carrossel_card.py` | Carrossel diário do Instagram. |
+| `reels.py`, `video_reel.py` | Vídeo da oferta (Instagram e Facebook). |
+| `top5.py`, `story_pronto.py` | Top 5 e Story de cada oferta. |
+| `guias.py` | Guia de compra diário do blog. |
+| `post_fixado.py`, `boas_vindas.py`, `kit_perfil.py`, `criativos_anuncio.py` | Posts fixados, artes do perfil e anúncios. |
+| `bluesky_fila.py` | Horários do Bluesky: o que sai na hora e o que espera. |
+| `rede.py`, `idempotencia.py` | Repetição segura de chamadas e proteção contra post duplicado. |
+| `captacao.py`, `relatorio_pendentes_listas.py` | Rodízio de buscas e lista do que falta postar. |
+| `extensao/` | Extensão do navegador que lê Mercado Livre e Amazon. |
 | `site/` | Frontend, Functions, schema, migrations e testes do site. |
 | `redirector/` | Worker, D1 e testes dos links curtos. |
 | `telegram-control/` | Painel administrativo e scheduler. |
