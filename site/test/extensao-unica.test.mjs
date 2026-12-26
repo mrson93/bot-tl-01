@@ -34,11 +34,11 @@ test('extensão única: o manifesto aponta para arquivos que existem e cobre as 
 });
 
 test('extensão única: todo alarme tem rotina, e os botões da janela chamam rotinas que existem',()=>{
-  assert.deepEqual(Object.keys(ALARMES).sort(),['buscar-ofertas','enviar-campanha','enviar-cupons','enviar-lista','enviar-mais-vendidos','enviar-monitor']);
+  assert.deepEqual(Object.keys(ALARMES).sort(),['buscar-ofertas','conferir-precos','enviar-campanha','enviar-cupons','enviar-lista','enviar-mais-vendidos','enviar-monitor']);
   for(const nome of Object.keys(ALARMES))assert.equal(typeof ROTINAS[nome],'function',nome);
   const janela=ler('janela.js');
   const tipos=[...janela.matchAll(/^\s*\["([a-z-]+)",/gm)].map(m=>m[1]);
-  assert.equal(tipos.length,7);
+  assert.equal(tipos.length,8);
   for(const tipo of tipos)assert.ok(ROTINAS[tipo],tipo);
   assert.match(janela,/sendMessage\(\{ tipo: "conferir-token" \}\)/);
 });
@@ -56,13 +56,13 @@ test('extensão única: agenda o que falta, não mexe no que existe e para a cam
   const {alarmes}=chromeFalso();
   alarmes.set('enviar-lista',{original:true});
   await garantirAgendamento(CAMPANHA_ATE-1);
-  assert.equal(alarmes.size,6);
+  assert.equal(alarmes.size,7);
   assert.deepEqual(alarmes.get('enviar-lista'),{original:true});
-  assert.deepEqual(alarmes.get('enviar-mais-vendidos'),{delayInMinutes:1,periodInMinutes:60});
+  assert.deepEqual(alarmes.get('enviar-mais-vendidos'),{delayInMinutes:1,periodInMinutes:25});
   alarmes.clear();
   await garantirAgendamento(CAMPANHA_ATE);
   assert.equal(alarmes.has('enviar-campanha'),false);
-  assert.equal(alarmes.size,5);
+  assert.equal(alarmes.size,6);
 });
 
 test('extensão única: alarme com intervalo antigo é recriado (busca da Amazon de 60 para 20 min)',async()=>{

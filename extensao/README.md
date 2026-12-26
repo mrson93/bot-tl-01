@@ -8,12 +8,13 @@ janela só.
 
 | Rotina | Quando | Para onde vai |
 |---|---|---|
-| ML · mais vendidos (4 categorias em rodízio) + página Ofertas | de hora em hora | `/api/ml-list` |
+| ML · mais vendidos (4 categorias em rodízio) + página Ofertas | a cada 25 min | `/api/ml-list` |
 | ML · cupons públicos de campanha | a cada 30 min | `/api/ml-coupons` |
 | ML · cupons com hora marcada (até 31/12/2026) | a cada 15 min, ou a cada minuto perto do resgate | `/api/ml-campanha` |
 | ML · produtos de catálogo do monitor de preços | de hora em hora | `/api/ml-monitor` |
 | Amazon · lista de ideias "Ofertas" (cópia para o bot) | a cada 30 min | `/api/amazon-list` |
 | Amazon · busca automática: Ofertas do Dia e buscas (se ligada) | a cada 20 min | `/api/amazon-deals` |
+| Preço ao vivo das próximas ofertas (as duas lojas) | pergunta ao site a cada 5 min | `/api/conferencia` |
 | Amazon · checkbox "Adicionar às Ofertas" e filtros | nas páginas da Amazon | lista de ideias na Amazon |
 | Amazon · limpeza da lista (máx. 400 produtos) | a cada 3 dias, na 1ª página da Amazon aberta | lista de ideias na Amazon |
 
@@ -65,6 +66,12 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
   "Amazon · encher reserva" lê as 12 páginas em sequência (uns 3 min). O site
   guarda as ofertas por 12 h e o bot as usa por até 24 h com o Mac fechado. Se
   parar antes do fim, um novo clique continua da página seguinte.
+- **Buscas que variam (2.5.0).** Continuam 11 por dia: as 5 que mais trouxeram
+  produto novo e 6 em rodízio, de uma lista de 40 palavras (`amazon/escolha.js`).
+- **Preço ao vivo (2.5.0).** O bot diz quais ofertas devem sair em seguida (até
+  8) e a extensão lê a página delas para confirmar preço e estoque
+  (`conferencia.js`). Leitura duvidosa não é enviada. Se a Amazon ou o Mercado
+  Livre pedir verificação, a leitura para por 2 h.
 - **Guia esquecida (2.3.2).** Se a leitura for interrompida (Mac dormindo,
   extensão recarregada), a guia que sobrou é fechada na rotina seguinte,
   depois de 10 min. Guias suas nunca são fechadas, nem (2.3.3) uma guia que

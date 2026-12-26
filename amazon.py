@@ -656,6 +656,9 @@ def _oferta_automatica(item: dict) -> dict:
     # "Mais de X compras no mês passado", lido da página de busca.
     if isinstance(item.get("sales_month"), int) and item["sales_month"] > 0:
         oferta["comprasMes"] = item["sales_month"]
+    # Quando a extensão viu este preço (conferencia.py decide se está velho).
+    if isinstance(item.get("seen_at"), (int, float)):
+        oferta["_lidaEm"] = item["seen_at"]
     if item.get("black_friday") is True:
         oferta["blackFriday"] = True
     if item.get("prime") is True:

@@ -3,9 +3,10 @@
 // agenda, despacha e recupera o que ficou atrasado.
 import * as ml from "./mercadolivre/rotinas.js";
 import * as amazon from "./amazon/rotinas.js";
+import * as conferencia from "./conferencia.js";
 import { conferirToken, fecharEsquecidas } from "./comum.js";
 
-export const LOJAS = [ml, amazon];
+export const LOJAS = [ml, amazon, conferencia];
 export const ALARMES = Object.assign({}, ...LOJAS.map((loja) => loja.ALARMES));
 export const ROTINAS = Object.assign({}, ...LOJAS.map((loja) => loja.ROTINAS));
 

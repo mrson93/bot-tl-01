@@ -27,6 +27,7 @@ import re
 import requests
 
 import catalogo_chamadas
+import conferencia
 import config
 import desempenho
 import experimentos
@@ -944,6 +945,12 @@ def _revalidar_antes_de_publicar(fonte, oferta):
             "publicacao_ignorada", oferta_id=oferta_id,
             fonte=fonte.NOME, motivo="oferta_nao_vigente",
         )
+        return None
+    atual, motivo = conferencia.aplicar(atual)
+    if motivo:
+        print(f"   ⚠️  Oferta não publicada: conferência na loja ({motivo.replace('_', ' ')}).")
+        observabilidade.evento("publicacao_ignorada", oferta_id=oferta_id,
+                                fonte=fonte.NOME, motivo=motivo)
         return None
 
     internos = {chave: valor for chave, valor in oferta.items()
@@ -2452,6 +2459,7 @@ def _publicar_fila(fila, limite):
     """Publica a fila global, alternando a plataforma após uma sequência longa."""
     postadas = 0
     complementos = 0
+    esperas = 0
     pendentes = list(fila)
     selecionadas = []
     lojas_hoje = store.posts_por_loja_hoje()
@@ -2541,6 +2549,9 @@ def _publicar_fila(fila, limite):
         # Completar Facebook/X/Stories de uma oferta anterior não deve tirar
         # a vez de uma oferta nova no Telegram e no Bluesky.
         complemento = _so_completa_canais_secundarios(oferta)
+        if not complemento and conferencia.deve_esperar(oferta, esperas):
+            esperas += 1
+            continue
         if complemento:
             if complementos >= MAX_COMPLEMENTOS_POR_RODADA:
                 continue
@@ -2558,6 +2569,7 @@ def _publicar_fila(fila, limite):
             loja=oferta.get("shopName"), imagem=oferta.get("imageUrl"),
             origem=oferta.get("origem")
         )
+        oferta["_saiu"] = True
         postadas += 1
         if oferta.get("_motivo") == "repescagem_boa":
             hoje = datetime.now(FUSO_BRASILIA).date().isoformat()
@@ -2589,6 +2601,8 @@ def _publicar_fila(fila, limite):
 
         if postadas < limite:
             time.sleep(config.DELAY_BETWEEN_POSTS_SECONDS)
+    if esperas:
+        print(f"   🔎 {esperas} oferta(s) da Amazon com preço antigo aguardam a conferência ao vivo.")
     return postadas
 
 
@@ -2646,6 +2660,7 @@ def rodar_uma_vez() -> int:
         print(f"   ⚠️  Verificação de cupons encerrados falhou: {seguranca.redigir_segredos(erro)}")
     fila = _priorizar_campeao_no_pico(_ordenar_candidatos(candidatos))
     total = _publicar_fila(fila, limite)
+    conferencia.pedir(fila, _oferta_diversa_da_rodada)
     vip = publicar_assinaturas_se_preciso(alertas_cupom=alertas_cupom)
     # Depois das ofertas: o guia do dia nunca atrasa a publicação nas redes.
     guias.gerar_guia_do_dia()

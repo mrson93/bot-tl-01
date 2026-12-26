@@ -63,10 +63,42 @@ export function escolherOfertas(itens, { descontoMin = 30, vendasMin = 0, max = 
 // a reserva (até 12 h no site) ter sempre produtos variados.
 const BUSCAS = ["perfume", "air fryer", "tenis", "racao", "creatina", "organizador",
   "maquiagem", "panela", "mochila", "whey", "protetor solar"];
-export const PAGINAS_OFERTAS = [
-  "https://www.amazon.com.br/deals",
-  ...BUSCAS.map((palavra) => `https://www.amazon.com.br/s?k=${encodeURIComponent(palavra)}`),
-];
+// Palavras que entram em rodízio, dia a dia (desde a 2.5.0: com 11 fixas, quase
+// metade das ofertas lidas já tinha saído no canal). Sem acento e sem número.
+const OUTRAS_BUSCAS = ["fralda", "cafe", "fone bluetooth", "ventilador", "cafeteira", "parafusadeira",
+  "brinquedo", "livro", "jogo de cama", "shampoo", "garrafa termica", "aspirador de po", "liquidificador",
+  "relogio", "caixa de som", "camiseta", "toalha de banho", "hidratante corporal", "carregador",
+  "ferramentas", "sabao liquido", "escova secadora", "smartwatch", "chaleira eletrica", "mala de viagem",
+  "desodorante", "potes hermeticos", "lampada led", "jogo de tabuleiro"];
+export const PALAVRAS = [...BUSCAS, ...OUTRAS_BUSCAS];
+const paginaDaPalavra = (palavra) => `https://www.amazon.com.br/s?k=${encodeURIComponent(palavra)}`;
+export const paginasCom = (palavras) => ["https://www.amazon.com.br/deals", ...palavras.map(paginaDaPalavra)];
+export const PAGINAS_OFERTAS = paginasCom(BUSCAS);
+
+// Sempre 11 buscas por dia, para a volta continuar em 4 h e o preço não
+// envelhecer: as 5 que mais trouxeram produto novo na última vez e as 6 que
+// estão há mais tempo sem ser lidas. No primeiro dia, sem medida, as de antes.
+export const MELHORES_POR_DIA = 5;
+export function palavrasDoDia(rendimento = {}) {
+  const medidas = PALAVRAS.filter((p) => rendimento[p]);
+  if (!medidas.length) return [...BUSCAS];
+  const melhores = medidas.filter((p) => rendimento[p].novas > 0)
+    .sort((a, b) => rendimento[b].novas - rendimento[a].novas).slice(0, MELHORES_POR_DIA);
+  const outras = PALAVRAS.filter((p) => !melhores.includes(p))
+    .sort((a, b) => String(rendimento[a]?.dia || "").localeCompare(String(rendimento[b]?.dia || "")));
+  return [...melhores, ...outras].slice(0, BUSCAS.length);
+}
+
+// Produto novo = não enviado nos últimos 7 dias (o prazo do bot para repetir).
+const VISTO_MS = 7 * 86400 * 1000;
+export function contarNovas(asins, vistos = {}, agora = Date.now()) {
+  const guardar = Object.fromEntries(Object.entries(vistos).filter(([, em]) => agora - em < VISTO_MS));
+  let novas = 0;
+  for (const asin of asins) {
+    if (!guardar[asin]) { novas += 1; guardar[asin] = agora; }
+  }
+  return { novas, vistos: guardar };
+}
 // Busca traz de tudo, até vendedor sem histórico: só entra o que a própria
 // Amazon diz ter 50+ compras no mês (o mesmo mínimo do bot nas outras lojas).
 export const VENDAS_MIN_BUSCA = 50;
@@ -80,8 +112,8 @@ export function nomeDaPagina(url) {
   return `busca-${(new URL(url).searchParams.get("k") || "").toLowerCase().replace(/[^a-z]+/g, "-")}`;
 }
 
-export function paginaDaVez(rodizio) {
-  return PAGINAS_OFERTAS[(Number(rodizio) || 0) % PAGINAS_OFERTAS.length];
+export function paginaDaVez(rodizio, paginas = PAGINAS_OFERTAS) {
+  return paginas[(Number(rodizio) || 0) % paginas.length];
 }
 
 // Busca automática: uma página a cada 20 min (as 12 em 4 h), a partir de

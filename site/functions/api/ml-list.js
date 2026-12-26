@@ -49,6 +49,9 @@ export function cleanItem(raw){
 // (a API não deixa mais o site reler o catálogo): mesmo preço, preço "de",
 // rótulo do Pix, histórico do dia e "preço conferido" agora.
 const LOTE_IDS=90;
+// Mesmo preço, conferido há menos de 3 h: não regrava. A extensão passou a ler
+// cada produto de 75 em 75 min, e o banco tem limite de gravações por dia.
+const RECONFERIR_SEGUNDOS=170*60;
 export async function refreshPublished(env,items,now){
   const porId=new Map();
   for(const item of items){
@@ -58,8 +61,12 @@ export async function refreshPublished(env,items,now){
   const existentes=[];
   for(let i=0;i<ids.length;i+=LOTE_IDS){
     const lote=ids.slice(i,i+LOTE_IDS);
-    const {results=[]}=await env.DB.prepare(`SELECT id FROM offers WHERE id IN (${lote.map(()=>'?').join(',')})`).bind(...lote).all();
-    existentes.push(...results.map(row=>row.id));
+    const {results=[]}=await env.DB.prepare(`SELECT id,price,original_price,last_checked_at,availability FROM offers WHERE id IN (${lote.map(()=>'?').join(',')})`).bind(...lote).all();
+    existentes.push(...results.filter(row=>{
+      const item=porId.get(row.id);
+      const original=item.original_price&&item.original_price>item.price?item.original_price:null;
+      return row.price!==item.price||(row.original_price??null)!==original||row.availability!=='active'||now-(Number(row.last_checked_at)||0)>=RECONFERIR_SEGUNDOS;
+    }).map(row=>row.id));
   }
   const statements=[];
   for(const id of existentes){
@@ -111,8 +118,8 @@ export async function onRequestPost({request,env}){
   const categories=(Array.isArray(body?.categories)?body.categories:[]).map(String).filter(c=>CATEGORY.test(c)).slice(0,20);
   const now=Math.floor(Date.now()/1000);
   await ensureTable(env);
-  // A extensão lê 4 categorias por hora: junta com os envios das últimas 3 h
-  // (o rodízio completo) para o bot enxergar todas. Produto lido de novo fica
+  // A extensão lê 4 categorias a cada 25 min: junta com os envios das últimas 3 h
+  // (mais que o rodízio completo) para o bot enxergar todas. Produto lido de novo fica
   // com o preço novo; o que não aparece há 3 h sai.
   const anterior=await env.DB.prepare('SELECT items,categories FROM ml_list WHERE id=1').first();
   const juntos=juntarItens(items,anterior?JSON.parse(anterior.items||'[]'):[],now);

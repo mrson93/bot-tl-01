@@ -1,6 +1,6 @@
 // Mercado Livre: lê as páginas neste navegador (logado, sem a verificação
 // anti-robô que o ML mostra ao servidor do bot) e guarda cópias no site.
-// - mais vendidos + página Ofertas, de hora em hora;
+// - mais vendidos + página Ofertas, a cada 25 min;
 // - cupons públicos, a cada 30 min;
 // - cupons com hora marcada da campanha (até CAMPANHA_ATE);
 // - produtos de catálogo do monitor de preços, de hora em hora.
@@ -17,7 +17,8 @@ export { reportarStatus } from "../comum.js";
 
 const ML = "https://www.mercadolivre.com.br/";
 const BASE = `${ML}mais-vendidos/`;
-// Página "Ofertas" (desconto de verdade): a 1ª página e mais uma, em rodízio.
+// Página "Ofertas" (desconto de verdade): a 1ª página e mais uma, em rodízio
+// próprio (com o das categorias, que anda de 4 em 4, caía sempre na página 2).
 const OFERTAS = `${ML}ofertas`;
 const PAGINAS_OFERTAS = 5;
 export function paginasDeOfertas(rodizio) {
@@ -34,7 +35,9 @@ const LIMITE_LEITURA_MS = 60000;
 
 // Alarmes desta loja: nome → minutos (e atraso do primeiro).
 export const ALARMES = {
-  "enviar-mais-vendidos": { periodo: 60, atraso: 1 },
+  // 4 das 12 categorias por vez: todas em 75 min, dentro dos 90 min que o bot
+  // aceita (de hora em hora, metade dos produtos vencia antes da releitura).
+  "enviar-mais-vendidos": { periodo: 25, atraso: 1 },
   "enviar-cupons": { periodo: 30, atraso: 2 },
   "enviar-monitor": { periodo: 60, atraso: 5 },
   "enviar-campanha": { periodo: 1, atraso: 1, ate: CAMPANHA_ATE },
@@ -115,7 +118,7 @@ export async function baixarNaAba(aba, endereco) {
   }
 }
 
-async function baixarConferido(aba, endereco) {
+export async function baixarConferido(aba, endereco) {
   const pagina = await baixarNaAba(aba, endereco);
   if (pediuVerificacao(pagina.html, pagina.url)) {
     throw new Error("O Mercado Livre pediu verificação. Abra mercadolivre.com.br e entre na conta.");
@@ -138,12 +141,25 @@ export function categoriasDaRodada(lista, inicio, quantidade = POR_RODADA) {
   return Array.from({ length: Math.min(quantidade, lista.length) }, (_, i) => lista[(inicio + i) % lista.length]);
 }
 
+// O ML pediu verificação: espera 2 h antes de ler sozinho de novo (o botão lê
+// na hora, depois que você fizer a verificação).
+export const PAUSA_VERIFICACAO_MS = 2 * 3600 * 1000;
+export async function mlEmPausa(agora = Date.now()) {
+  const { mlPausaAte = 0 } = await chrome.storage.local.get("mlPausaAte");
+  return agora < mlPausaAte;
+}
+export async function pausarMl(erro, agora = Date.now()) {
+  if (/pediu verifica/i.test(String(erro?.message || erro))) {
+    await chrome.storage.local.set({ mlPausaAte: agora + PAUSA_VERIFICACAO_MS });
+  }
+}
+
 const erroDe = (erro) => ({ ok: false, erro: String(erro?.message || erro) });
 
 // --- Mais vendidos + Ofertas ---------------------------------------------
 // Em 25/11/2026 a extensão ficou 7 h sem enviar (alarme perdido): uma página
 // do ML aberta, ou a extensão acordando, dispara o envio atrasado.
-export const ATRASO_MINUTOS = 70;
+export const ATRASO_MINUTOS = 35;
 export function deveEnviarAtrasado(ultimoSucessoEm, agora, enviandoDesde) {
   return atrasado(ultimoSucessoEm, agora, enviandoDesde, ATRASO_MINUTOS);
 }
@@ -153,12 +169,13 @@ export async function enviarSeAtrasado() {
   if (deveEnviarAtrasado(ultimoSucessoEm, Date.now(), enviandoDesde)) await enviarMaisVendidos();
 }
 
-export function enviarMaisVendidos() {
+export async function enviarMaisVendidos(botao = false) {
+  if (!botao && await mlEmPausa()) return null;
   return comTrava("enviandoDesde", lerMaisVendidos);
 }
 
 async function lerMaisVendidos() {
-  const { rodizio = 0 } = await chrome.storage.local.get("rodizio");
+  const { rodizio = 0, rodizioOfertasMl = 0 } = await chrome.storage.local.get(["rodizio", "rodizioOfertasMl"]);
   const { categorias } = await chrome.storage.sync.get("categorias");
   const lista = Array.isArray(categorias) && categorias.length ? categorias : CATEGORIAS_PADRAO;
   const escolhidas = categoriasDaRodada(lista, rodizio);
@@ -172,7 +189,7 @@ async function lerMaisVendidos() {
         lidos.push(...await lerCategoria(aba, categoria));
       }
       // Ofertas do dia: se falhar, segue com os mais vendidos.
-      for (const endereco of paginasDeOfertas(rodizio)) {
+      for (const endereco of paginasDeOfertas(rodizioOfertasMl)) {
         await esperar(PAUSA_MS);
         try { lidos.push(...await lerCategoria(aba, "ofertas", endereco)); } catch { /* fora do ar */ }
       }
@@ -180,9 +197,12 @@ async function lerMaisVendidos() {
     });
     if (!produtos.length) throw new Error("As páginas de mais vendidos vieram sem produtos.");
     await enviarAoSite("/api/ml-list", { categories: escolhidas, items: produtos }, token);
-    await chrome.storage.local.set({ rodizio: (rodizio + escolhidas.length) % lista.length });
+    await chrome.storage.local.set({
+      rodizio: (rodizio + escolhidas.length) % lista.length, rodizioOfertasMl: rodizioOfertasMl + 1, mlPausaAte: 0,
+    });
     resultado = { ok: true, produtos: produtos.length, categorias: escolhidas };
   } catch (erro) {
+    await pausarMl(erro);
     resultado = erroDe(erro);
   }
   return registrar("ultimoEnvio", "lista", resultado, resultado.ok ? { ultimoSucessoEm: Date.now() } : {});
@@ -274,7 +294,7 @@ export function enviarMonitor() {
 }
 
 export const ROTINAS = {
-  "enviar-mais-vendidos": () => enviarMaisVendidos(),
+  "enviar-mais-vendidos": (botao) => enviarMaisVendidos(botao),
   "enviar-cupons": () => enviarCupons(),
   "enviar-monitor": () => enviarMonitor(),
   "enviar-campanha": (botao) => enviarCampanha(botao),

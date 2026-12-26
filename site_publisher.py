@@ -140,6 +140,30 @@ def ler_ofertas_amazon():
     return capturada, [d for d in dados.get("deals") or [] if isinstance(d, dict)]
 
 
+def pedir_conferencia(ids) -> None:
+    """Diz à extensão quais produtos conferir ao vivo (próximas ofertas prováveis)."""
+    resposta = requests.post(
+        _api_path("/api/conferencia"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        json={"pedidos": list(ids)}, timeout=15, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou o pedido de conferência ({resposta.status_code})")
+
+
+def ler_conferencia() -> dict:
+    """{oferta_id: {preco, disponivel, lido_em}} lidos ao vivo na última hora."""
+    resposta = requests.get(
+        _api_path("/api/conferencia"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        timeout=15, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou a conferência ({resposta.status_code})")
+    leituras = (resposta.json() or {}).get("leituras")
+    return {k: v for k, v in leituras.items() if isinstance(v, dict)} if isinstance(leituras, dict) else {}
+
+
 @_com_copia_de_seguranca("mercadolivre")
 def ler_lista_mercadolivre():
     """Cópia dos mais vendidos do Mercado Livre enviada pela extensão: (epoch, itens)."""

@@ -130,9 +130,9 @@ test('site: a cópia confere o preço das ofertas do Mercado Livre já publicada
 
 import {ATRASO_MINUTOS,deveEnviarAtrasado} from '../../extensao/mercadolivre/rotinas.js';
 
-test('extensão: envio atrasado só depois de 70 min sem sucesso e sem outro envio em andamento',()=>{
+test('extensão: envio atrasado só depois de 35 min sem sucesso e sem outro envio em andamento',()=>{
   const agora=Date.UTC(2026,10,25,21,0), min=60*1000;
-  assert.equal(ATRASO_MINUTOS,70);
+  assert.equal(ATRASO_MINUTOS,35);
   assert.equal(deveEnviarAtrasado(agora-30*min,agora,0),false);
   assert.equal(deveEnviarAtrasado(agora-7*60*min,agora,0),true);
   assert.equal(deveEnviarAtrasado(undefined,agora,0),true);

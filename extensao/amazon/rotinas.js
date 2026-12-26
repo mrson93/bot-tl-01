@@ -2,7 +2,10 @@
 // Dia, lidas deste navegador (IP de casa, que a Amazon não recusa como faz
 // com o GitHub). O checkbox "Adicionar às Ofertas" e a limpeza da lista
 // rodam nas próprias páginas da Amazon (listagem.js e limpeza.js).
-import { PADRAO_BUSCA, PAGINAS_OFERTAS, VENDAS_MIN_BUSCA, ehBusca, escolherOfertas, migrarOpcoesBusca, nomeDaPagina, paginaDaVez } from "./escolha.js";
+import {
+  PADRAO_BUSCA, PAGINAS_OFERTAS, VENDAS_MIN_BUSCA, contarNovas, ehBusca, escolherOfertas, migrarOpcoesBusca,
+  nomeDaPagina, paginaDaVez, paginasCom, palavrasDoDia,
+} from "./escolha.js";
 import {
   abrirGuia, comLimite, comTrava, deveEnviarAtrasado, enviarAoSite, esperar, esperarCarregar,
   fecharGuia, registrar, tokenDoSite,
@@ -132,6 +135,30 @@ async function opcoesDaBusca() {
   return { buscaAuto: false, ...PADRAO_BUSCA, ...salvas, ...migradas };
 }
 
+// As buscas de hoje ficam guardadas: a escolha muda uma vez por dia.
+const diaDeHoje = (agora) => new Date(agora - 3 * 3600 * 1000).toISOString().slice(0, 10);
+export async function buscasDeHoje(agora = Date.now()) {
+  const { buscasDoDia, rendimentoBuscas = {} } = await chrome.storage.local.get(["buscasDoDia", "rendimentoBuscas"]);
+  const dia = diaDeHoje(agora);
+  if (buscasDoDia?.dia === dia) return buscasDoDia.palavras;
+  const palavras = palavrasDoDia(rendimentoBuscas);
+  await chrome.storage.local.set({ buscasDoDia: { dia, palavras } });
+  return palavras;
+}
+
+// Quantos produtos novos a palavra trouxe no dia (a soma das voltas).
+export async function anotarRendimento(url, asins, agora = Date.now()) {
+  const { asinsVistos = {}, rendimentoBuscas = {} } = await chrome.storage.local.get(["asinsVistos", "rendimentoBuscas"]);
+  const { novas, vistos } = contarNovas(asins, asinsVistos, agora);
+  const dados = { asinsVistos: vistos };
+  if (ehBusca(url)) {
+    const palavra = new URL(url).searchParams.get("k"), dia = diaDeHoje(agora), antes = rendimentoBuscas[palavra];
+    dados.rendimentoBuscas = { ...rendimentoBuscas, [palavra]: { dia, novas: novas + (antes?.dia === dia ? antes.novas : 0) } };
+  }
+  await chrome.storage.local.set(dados);
+  return novas;
+}
+
 // Lê a próxima página do rodízio em uma guia de segundo plano e envia ao site.
 async function lerProximaPagina(opcoes) {
   let aba;
@@ -140,7 +167,7 @@ async function lerProximaPagina(opcoes) {
     const token = await tokenDoSite();
     const { rodizioOfertas = 0 } = await chrome.storage.local.get("rodizioOfertas");
     await chrome.storage.local.set({ rodizioOfertas: rodizioOfertas + 1 });
-    const url = paginaDaVez(rodizioOfertas);
+    const url = paginaDaVez(rodizioOfertas, paginasCom(await buscasDeHoje()));
     pagina = nomeDaPagina(url);
     aba = await abrirGuia(url);
     await esperarCarregar(aba.id, 45000, "A página de ofertas não carregou.");
@@ -158,7 +185,8 @@ async function lerProximaPagina(opcoes) {
     await enviarAoSite("/api/amazon-deals", {
       deals: ofertas.map((o) => ({ ...o, pagina })), leitura: { pagina, lidas: lidas.length },
     }, token);
-    return { ok: true, pagina, lidas: lidas.length, enviadas: ofertas.length };
+    const novas = await anotarRendimento(url, ofertas.map((o) => o.asin));
+    return { ok: true, pagina, lidas: lidas.length, enviadas: ofertas.length, novas };
   } catch (erro) {
     // O nome da página vai junto ("(página: moda)") para saber se é sempre a mesma.
     const motivo = String(erro?.message || erro);
