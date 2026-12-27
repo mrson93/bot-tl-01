@@ -68,6 +68,43 @@ THREADS = (
         "fecho": "Você usa qual?\n\nDúvida sobre dose? Fale com um nutricionista.",
         "produtos": "creatina",
     },
+    {
+        "id": "air_fryer",
+        "data": "2027-01-06",
+        "aprovada": False,
+        "capa": "Air fryer: 4 ou 6 litros?",
+        "capa_linhas": ("Air fryer:", "4 ou 6 litros?"),
+        "subtitulo": "Qual tamanho serve para a sua casa",
+        "posts": (
+            "Air fryer de 4 ou de 6 litros?\n\n"
+            "A maior custa mais. A menor pode te fazer cozinhar duas vezes.\n\n"
+            "Como escolher sem errar no tamanho 🧵",
+            "4 litros: costuma dar conta de até 3 pessoas no dia a dia e ocupa menos espaço na bancada.\n\n"
+            "6 litros: melhor para 4 pessoas ou mais, para quem faz marmita e para assar um frango inteiro.",
+            "O número da caixa nem sempre é o que cabe no cesto.\n\n"
+            "A Consumer Reports, que testa produtos nos Estados Unidos, mediu uma vendida com 5,7 litros. "
+            "No cesto cabiam 4,1.\n\n"
+            "Ficou entre dois tamanhos? Vá no maior.",
+            "Cesto lotado atrapalha: o ar quente não circula e a comida não doura por igual.\n\n"
+            "Deixe espaço entre os pedaços. Se não couber, faça em duas vezes.",
+            "E na conta de luz?\n\n"
+            "4 litros, 1.500 W, duas vezes de 20 min: até 1 kWh\n"
+            "6 litros, 1.700 W, uma vez de 20 min: até 0,57 kWh\n\n"
+            "Para família grande, a pequena pode gastar mais.",
+        ),
+        "facebook": (
+            "Air fryer de 4 ou de 6 litros? 👇\n\n"
+            "• 4 litros: costuma dar conta de até 3 pessoas no dia a dia e ocupa menos espaço na bancada.\n"
+            "• 6 litros: melhor para 4 pessoas ou mais, para quem faz marmita e para assar um frango inteiro.\n\n"
+            "📏 O número da caixa nem sempre é o que cabe no cesto: a Consumer Reports, que testa produtos nos "
+            "Estados Unidos, mediu uma vendida com 5,7 litros e no cesto cabiam 4,1.\n\n"
+            "💡 Cozinhar duas vezes na pequena pode gastar mais luz que uma vez na grande.\n\n"
+            "🔌 Antes de comprar, confira se é 110 V ou 220 V."
+        ),
+        "abre_produtos": "Menor preço por tamanho das que conferimos hoje:",
+        "fecho": "Quantas pessoas comem aí na sua casa?",
+        "produtos": "air_fryer",
+    },
 )
 
 # Só pote de pó puro: com sabor, mistura ou kit, a conta por dose engana.
@@ -90,8 +127,48 @@ def dose_creatina(oferta):
     return preco / (pesos.pop() / DOSE_CREATINA)
 
 
-# Cada assunto diz como medir o produto (menor é melhor) e como mostrar a medida.
-PRODUTOS = {"creatina": (dose_creatina, lambda valor: f"{reels._preco(valor)} por dose")}
+# Peça, acessório, forno e cesto duplo não respondem "4 ou 6 litros?".
+_AIR_FRYER_FORA = re.compile(
+    r"\b(kit|combo|compat[ií]ve(?:l|is)|pe[cç]as?|refil|papel|formas?|forro|tapete|capa|acess[oó]rios?|bot[aã]o|"
+    r"suporte|oven|forno|dupl[ao] (?:cesto|gaveta|zona)|(?:cesto|gaveta)s? dupl[ao]|dual|(?:2|duas|dois) (?:cestos|gavetas))\b",
+    re.IGNORECASE)
+AIR_FRYER_PRECO_MINIMO = 120   # abaixo disso é peça ou anúncio errado
+
+
+def litros_air_fryer(oferta):
+    """Litros do título, ou None se não for air fryer de cesto com um tamanho só."""
+    titulo = str(oferta.get("productName") or "")
+    if (not re.search(r"\bair ?fr[iy]er|\bfritadeira", titulo, re.IGNORECASE) or _AIR_FRYER_FORA.search(titulo)
+            or float(oferta.get("price") or 0) < AIR_FRYER_PRECO_MINIMO):
+        return None
+    litros = [float(n.replace(",", ".")) for n in
+              re.findall(r"(\d{1,2}(?:[.,]\d+)?)\s*(?:l|lts?|litros?)\b", titulo, re.IGNORECASE)]
+    # "4,2L ... 4 litros" é o mesmo aparelho; "4L ou 6L" não dá para saber.
+    return litros[0] if litros and max(litros) - min(litros) < 1 else None
+
+
+def tamanho_air_fryer(oferta):
+    """"4" ou "6": a faixa que o texto da thread compara; None fora das duas."""
+    litros = litros_air_fryer(oferta) or 0
+    return "4" if 3.8 <= litros <= 4.6 else "6" if 5.8 <= litros <= 6.6 else None
+
+
+def _rotulo_air_fryer(preco, oferta):
+    voltagens = set(re.findall(r"\b(110|127|220)\s*v", str(oferta.get("productName")), re.IGNORECASE))
+    volts = f", {voltagens.pop()} V" if len(voltagens) == 1 else ""
+    litros = f"{litros_air_fryer(oferta):g}".replace(".", ",")
+    return f"{reels._preco(preco)} ({litros} L{volts})"
+
+
+# Cada assunto diz como medir o produto (menor é melhor), como mostrar a medida,
+# os grupos (o melhor de cada um; None = os melhores entre todos) e quantos dias
+# de ofertas olhar. O preço é sempre conferido na loja na hora.
+PRODUTOS = {
+    "creatina": {"medir": dose_creatina, "mostrar": lambda valor, _: f"{reels._preco(valor)} por dose",
+                 "grupo": None, "dias": 7},
+    "air_fryer": {"medir": lambda o: float(o["price"]) if tamanho_air_fryer(o) else None,
+                  "mostrar": _rotulo_air_fryer, "grupo": tamanho_air_fryer, "dias": 14},
+}
 
 
 def da_vez(agora):
@@ -114,11 +191,15 @@ def vagas_no_x(agora) -> int:
 
 def escolher_produtos(thread, agora, conferir, quantidade=2):
     """[(oferta, fonte, rótulo)] das ofertas da semana, com o preço de agora na loja."""
-    medir, mostrar = PRODUTOS[thread["produtos"]]
+    regra = PRODUTOS[thread["produtos"]]
+    medir, grupo = regra["medir"], regra["grupo"]
     fim = agora.timestamp()
-    candidatas = [(medir(o), o) for o in store.candidatas_reel(fim - 7 * 86400, fim, 0, limite=2000)]
+    candidatas = [(medir(o), o) for o in store.candidatas_reel(fim - regra["dias"] * 86400, fim, 0, limite=4000)]
     candidatas = sorted(((v, o) for v, o in candidatas if v), key=lambda par: par[0])
-    conferidas, lojas = [], set()
+    if grupo:  # as mais baratas de cada tamanho, para um deles não ocupar todas as consultas
+        candidatas = [par for g in sorted({grupo(o) for _, o in candidatas})
+                      for par in [c for c in candidatas if grupo(c[1]) == g][:5]]
+    conferidas, usados = [], set()
     for _, oferta in candidatas[:10]:
         par = conferir(oferta)
         valor = medir(par[0]) if par else None
@@ -126,11 +207,11 @@ def escolher_produtos(thread, agora, conferir, quantidade=2):
             conferidas.append((valor, *par))
     escolhidas = []
     for valor, oferta, fonte in sorted(conferidas, key=lambda c: c[0]):
-        loja = (fonte.NOME, str(oferta.get("shopName") or oferta["oferta_id"]).lower())
-        if loja not in lojas and len(escolhidas) < quantidade:
-            lojas.add(loja)
-            escolhidas.append((oferta, fonte, mostrar(valor)))
-    return escolhidas
+        marca = grupo(oferta) if grupo else (fonte.NOME, str(oferta.get("shopName") or oferta["oferta_id"]).lower())
+        if marca not in usados and len(escolhidas) < quantidade:
+            usados.add(marca)
+            escolhidas.append((oferta, fonte, regra["mostrar"](valor, oferta)))
+    return sorted(escolhidas, key=lambda e: grupo(e[0])) if grupo else escolhidas
 
 
 def ultimo_post(thread, itens, limite, medir=len, exibir=lambda link: link):
@@ -155,6 +236,7 @@ def capa(thread, foto=None):
     y = 60 if foto is not None else 300
     linhas, letra = design.ajustar_junto(thread["capa"], carrossel_card.UTIL, (104, 96, 88, 80, 72, 64),
                                          "inter_forte", -0.045)
+    linhas = thread.get("capa_linhas") or linhas
     y += letra.size
     for linha in linhas:
         design.centro_junto(draw, y, linha, letra, aperto=-0.045)

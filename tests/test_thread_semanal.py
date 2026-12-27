@@ -43,17 +43,57 @@ class DoseTest(unittest.TestCase):
             self.assertIsNone(self.dose(titulo), titulo)
 
 
+class AirFryerTest(unittest.TestCase):
+    def tamanho(self, titulo, preco=300.0):
+        return ts.tamanho_air_fryer({"productName": titulo, "price": preco})
+
+    def test_titulos_reais_do_canal(self):
+        for titulo, esperado in (
+                ("Britânia Fritadeira Air Fryer BFR37 Revestimento Dura Mais 4,2L 1500W 127V 4 litros", "4"),
+                ("Fritadeira Black Perform 4,5L Oster - 220V", "4"),
+                ("Philips Walita Fritadeira Airfryer Série 2000 6,2L, Painel Touch, 110V", "6"),
+                ("Fritadeira Elétrica 6.5L 1700W Tensão 127V Sem Óleo Cesto Removível", "6"),
+                ("Fritadeira Air Fryer Britânia 5,5L 1500W Gold BFR51 220V", None),
+                ("Air Fryer Fritadeira Elétrica sem Óleo 7,0L 1700w Electrolux Grade removível dupla camada", None),
+                ("Fritadeira Air Fryer Oven 11 Litros 1800w 8 Funções Philco PAF11B", None),
+                ("Air Fryer Dual 6L Duas Gavetas", None), ("Air Fryer 4L ou 6L Mondial", None),
+                ("Forma de Silicone para Air Fryer 4L", None), ("Panela de pressão 4,5L", None),
+                ("Fritadeira Air Fryer Philco Paf12a Preto", None)):
+            self.assertEqual(esperado, self.tamanho(titulo), titulo)
+        self.assertIsNone(self.tamanho("Air Fryer Mondial 4L", 30.0))
+
+    def test_uma_de_cada_tamanho_com_a_menor_primeiro(self):
+        fonte = SimpleNamespace(NOME="Shopee")
+        vitrine = [oferta(i, f"Air Fryer Mondial 4L 110V modelo {i}", 200.0 + i) for i in range(1, 9)]
+        vitrine += [oferta(20, "Air Fryer Philips 6,2L 220V", 199.0), oferta(21, "Air Fryer Philco 6L", 1350.0)]
+        thread = next(t for t in ts.THREADS if t["id"] == "air_fryer")
+        with patch.object(ts.store, "candidatas_reel", return_value=vitrine) as busca:
+            escolhidas = ts.escolher_produtos(thread, datetime(2027, 1, 6, 20, tzinfo=BRT), lambda o: (o, fonte))
+            inicio, fim = busca.call_args.args[:2]
+            so_grande = ts.escolher_produtos(thread, datetime(2027, 1, 6, 20, tzinfo=BRT),
+                                             lambda o: (o, fonte) if o["oferta_id"] == "shopee_21_21" else None)
+        self.assertEqual(14 * 86400, fim - inicio)
+        self.assertEqual(["R$ 201,00 (4 L, 110 V)", "R$ 199,00 (6,2 L, 220 V)"], [r for _, _, r in escolhidas])
+        self.assertEqual(["R$ 1.350,00 (6 L)"], [r for _, _, r in so_grande])
+
+    def test_conta_de_luz_do_texto(self):
+        post = next(p for p in next(t for t in ts.THREADS if t["id"] == "air_fryer")["posts"] if "kWh" in p)
+        self.assertIn("até 1 kWh", post)
+        self.assertEqual((1.0, 0.57), (1.5 * 40 / 60, round(1.7 * 20 / 60, 2)))
+
+
 class TextoTest(unittest.TestCase):
     def test_todos_os_posts_cabem_nas_duas_redes(self):
+        rotulos = {"creatina": "R$ 11,40 por dose", "air_fryer": "R$ 1.139,90 (6,2 L, 220 V)"}
         for thread in ts.THREADS:
-            itens = [(oferta(i, "Creatina Monohidratada Micronizada Pura Importada Laboratório Grande 300g", 1139.9),
-                      "R$ 11,40 por dose", LINK + str(i)) for i in (1, 2)]
-            for texto in (*thread["posts"], ts.ultimo_post(thread, itens, 280, buffer_x._comprimento_x)):
-                self.assertLessEqual(buffer_x._comprimento_x(texto), 280, texto)
-                self.assertLessEqual(len(texto), 300, texto)
-            ultimo = ts.ultimo_post(thread, itens, 280, buffer_x._comprimento_x)
-            self.assertEqual(2, ultimo.count("👉 https://"))
-            self.assertTrue(ultimo.endswith("#ad"))
+            itens = [(oferta(i, "Produto Com Nome Bem Comprido da Marca Importada Laboratório Grande 300g", 1139.9),
+                      rotulos[thread["produtos"]], LINK + str(i)) for i in (1, 2)]
+            for limite, medir in ((280, buffer_x._comprimento_x), (300, len)):
+                ultimo = ts.ultimo_post(thread, itens, limite, medir)
+                for texto in (*thread["posts"], ultimo):
+                    self.assertLessEqual(medir(texto), limite, texto)
+                self.assertEqual(2, ultimo.count("👉 https://"))
+                self.assertTrue(ultimo.endswith("#ad"))
             self.assertNotIn("#ad", "".join(thread["posts"]))
 
     def test_sem_produto_nao_ha_link_nem_ad(self):
