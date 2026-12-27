@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mesmoProduto,mesmoProdutoEmOutrasLojas} from '../functions/_compare_stores.js';
+import {mesmoProduto,mesmoProdutoEmOutrasLojas,outrasLojasNoCatalogo} from '../functions/_compare_stores.js';
 import {onRequestPost} from '../functions/api/comparar.js';
 
 test('mesmo produto: pares reais de 27/12/2026',()=>{
@@ -50,4 +50,13 @@ test('rota: só com o token do bot e pedido válido',async()=>{
   const certa=await pedir({id:'mercadolivre_MLB1',title:VSP,price:219.9,source:'Mercado Livre'});
   assert.equal(certa.status,200);
   assert.equal((await certa.json()).outras[0].id,'amazon_B0VSP40000');
+});
+
+test('quadro da página da oferta só mostra o mesmo produto',async()=>{
+  const DB=banco([
+    {id:'mercadolivre_MLB9',title:'Air Fryer Oven Britânia 11L 8 Funções 1800W Painel Digital BAF11A',price:329,source:'Mercado Livre',last_seen_at:AGORA},
+    {id:'shopee_9_1',title:'Air Fryer Oven Philco 11L 8 Funções Visor 1800W PAF11B',price:329.9,source:'Shopee',last_seen_at:AGORA}]);
+  const outras=await outrasLojasNoCatalogo({DB},{id:'amazon_B0PAF11B00',title:'Air Fryer Oven Philco 11L 8 Funções Visor 1800W PAF11B 127V',price:361.18,source:'Amazon',category:'cozinha'},AGORA);
+  assert.deepEqual(outras.map(o=>[o.loja,o.lojaNome,o.preco,o.link]),[['shopee','Shopee',329.9,'https://canaltabarato.com.br/go/shopee_9_1']]);
+  assert.deepEqual(await outrasLojasNoCatalogo({DB:{prepare(){throw new Error('sem cota');}}},{title:VSP,price:200,source:'Amazon'},AGORA),[]);
 });

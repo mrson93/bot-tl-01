@@ -15,7 +15,6 @@ export const PRECO_RECENTE=2*86400;
 const VISTO_EM='COALESCE(last_seen_at,published_at)';
 const precoRecente=(offer,now)=>Number(offer?.last_seen_at||offer?.published_at||0)>=now-PRECO_RECENTE;
 const SEMELHANCA_MINIMA=0.75;
-const LOJA={mercadolivre:'Mercado Livre',shopee:'Shopee',aliexpress:'AliExpress',amazon:'Amazon'};
 const NA_LOJA={mercadolivre:'no Mercado Livre',shopee:'na Shopee',aliexpress:'no AliExpress',amazon:'na Amazon'};
 const FONTE={'Mercado Livre':'mercadolivre',Shopee:'shopee',AliExpress:'aliexpress',Amazon:'amazon'};
 const VAZIAS=new Set(('de da do das dos com sem para por e em a o as os um uma kit original novo nova lancamento oferta promocao '
@@ -199,12 +198,12 @@ async function ofertasDaCategoria(env,categoria,now) {
 // Para o bot, antes do post: o mesmo produto (regra rígida) nas outras lojas, a
 // mais barata de cada uma. Olha todas as categorias porque a mesma peça cai em
 // categorias diferentes conforme o título. A lista fica 6 h no cache.
-export async function mesmoProdutoEmOutrasLojas(env,offer,now=Math.floor(Date.now()/1000)) {
+export async function mesmoProdutoEmOutrasLojas(env,offer,now=Math.floor(Date.now()/1000),categoria=null) {
   const loja=FONTE[offer?.source],preco=Number(offer?.price);
   const marcas=[...marcasDe(normalizar(offer?.title))];
   if(!loja||!(preco>0)||!marcas.length) return [];
   const porLoja=new Map();
-  for(const r of await ofertasDaCategoria(env,null,now)){
+  for(const r of await ofertasDaCategoria(env,categoria,now)){
     // Fora da faixa de metade ao dobro costuma ser peça, acessório ou outro tamanho.
     if(!FONTE[r.source]||FONTE[r.source]===loja||!precoRecente(r,now)||!(r.price>=preco*0.5&&r.price<=preco*2)) continue;
     if(!marcas.some(m=>r.busca.includes(m==='loreal'?'oreal':m))||!mesmoProduto(offer.title,r.title)) continue;
@@ -215,31 +214,13 @@ export async function mesmoProdutoEmOutrasLojas(env,offer,now=Math.floor(Date.no
   return [...porLoja.values()].sort((a,b)=>a.preco-b.preco);
 }
 
-// Página da oferta: o mesmo produto em outras lojas do catálogo do site (sem
-// chamar API externa a cada visita). O mais barato de cada loja, até 4 lojas.
+// Página da oferta: quadro "Mesmo produto em outras lojas", sem chamar API
+// externa a cada visita. Usa a regra rígida desde 27/12/2026: pelo nome parecido,
+// só 18 de 80 quadros tinham o mesmo produto. Lê só a categoria, pela cota do D1.
 export async function outrasLojasNoCatalogo(env,offer,now=Math.floor(Date.now()/1000)) {
-  const loja=FONTE[offer?.source], preco=Number(offer?.price);
-  const palavras=palavrasChave(offer?.title);
-  if(!loja||!(preco>0)||palavras.length<3) return [];
-  const categoria=offer.category&&offer.category!=='outros'?offer.category:null;
-  const ofertas=await ofertasDaCategoria(env,categoria,now).catch(()=>[]);
-  // Preço, modelo (tudo que tem número) e ao menos uma palavra longa em comum
-  // descartam quase tudo antes da comparação completa, que é mais pesada.
-  const modelo=palavras.filter(p=>temNumero(p)&&!p.includes('.'));
-  const termos=[...palavras].sort((a,b)=>b.length-a.length).slice(0,3);
-  const candidatos=ofertas.filter(r=>{
-    if(!FONTE[r.source]||FONTE[r.source]===loja) return false;
-    if(!precoRecente(r,now)) return false;   // a lista fica até 6 h guardada
-    if(!(r.price>=preco*0.5&&r.price<=preco*1.5)) return false;
-    return modelo.every(p=>r.busca.includes(p))&&termos.some(t=>r.busca.includes(t));
-  }).map(r=>({loja:FONTE[r.source],nome:String(r.title),preco:Number(r.price),link:`${SITE}/go/${encodeURIComponent(r.id)}`}));
-  const porLoja=new Map();
-  for(const c of candidatos){
-    if(semelhanca(offer.title,c.nome)<SEMELHANCA_MINIMA) continue;
-    const atual=porLoja.get(c.loja);
-    if(!atual||c.preco<atual.preco) porLoja.set(c.loja,{...c,lojaNome:LOJA[c.loja]});
-  }
-  return [...porLoja.values()].sort((a,b)=>a.preco-b.preco).slice(0,4);
+  const categoria=offer?.category&&offer.category!=='outros'?offer.category:null;
+  const outras=await mesmoProdutoEmOutrasLojas(env,offer,now,categoria).catch(()=>[]);
+  return outras.slice(0,4).map(o=>({loja:FONTE[o.loja],lojaNome:o.loja,nome:o.nome,preco:o.preco,link:`${SITE}/go/${encodeURIComponent(o.id)}`}));
 }
 
 // Linhas do quadro "Mesmo produto em outras lojas". Com o preço desta oferta
