@@ -71,7 +71,7 @@ THREADS = (
     {
         "id": "air_fryer",
         "data": "2027-01-06",
-        "aprovada": False,
+        "aprovada": True,  # pelo dono, em 26/12/2026
         "capa": "Air fryer: 4 ou 6 litros?",
         "capa_linhas": ("Air fryer:", "4 ou 6 litros?"),
         "subtitulo": "Qual tamanho serve para a sua casa",
