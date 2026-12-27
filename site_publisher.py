@@ -181,6 +181,28 @@ def salvar_saude(dados: dict) -> None:
         raise RuntimeError(f"Site recusou a saúde do bot ({resposta.status_code})")
 
 
+def ler_conteudo() -> list:
+    """Pedidos do dono na página de Conteúdo: prévia ou publicação de um produto."""
+    resposta = requests.get(
+        _api_path("/api/conteudo"), headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        timeout=15, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou os pedidos de conteúdo ({resposta.status_code})")
+    return [p for p in (resposta.json() or {}).get("pedidos") or [] if isinstance(p, dict)]
+
+
+def enviar_conteudo(corpo: dict) -> dict:
+    """Responde um pedido da página de Conteúdo ou manda as threads para aprovação."""
+    resposta = requests.post(
+        _api_path("/api/conteudo"), headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        json=corpo, timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou a resposta do conteúdo ({resposta.status_code})")
+    return resposta.json() or {}
+
+
 def pedir_conferencia(ids) -> None:
     """Diz à extensão quais produtos conferir ao vivo (próximas ofertas prováveis)."""
     resposta = requests.post(

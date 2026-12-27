@@ -1,10 +1,11 @@
 """Thread semanal: um assunto que ensina algo, com produtos só no último post.
 
-O texto entra em THREADS com "aprovada": False. Só vira True depois que o dono
-do canal aprova; sem isso nada sai. No dia marcado, às 20h, o bot publica no
+O texto entra em THREADS com "aprovada": False e aparece em /admin/conteudo, onde
+o dono aprova ou cancela; sem aprovação nada sai. No dia marcado, às 20h, o bot publica no
 Bluesky (thread) e no Facebook (post único com imagem). A do X vai pronta no
 privado do dono, que posta pelo site: um post por mensagem, com as imagens.
 """
+import hashlib
 import json
 import re
 from datetime import date, timedelta
@@ -23,6 +24,7 @@ import observabilidade
 import reels
 import seguranca
 import shortlinks
+import site_publisher
 import store
 import telegram_poster as fmt
 import video_reel
@@ -32,6 +34,7 @@ ATRASO_MAXIMO = 2      # dias em que ainda tenta, se a rede ou o site falhar
 TENTATIVAS = 3         # por rede; depois disso desiste e registra a falha
 X, BLUESKY, FACEBOOK = "X Thread", "Bluesky Thread", "Facebook Thread"
 DOSE_CREATINA = 3      # gramas
+_CHAVE_DECISOES = "thread_decisoes"
 
 THREADS = (
     {
@@ -171,22 +174,54 @@ PRODUTOS = {
 }
 
 
+def versao(thread) -> str:
+    """Muda quando muda qualquer texto ou a data: aprovação de um texto não vale para outro."""
+    partes = [thread["data"], thread["capa"], thread["subtitulo"], *thread["posts"], thread["facebook"],
+              thread["abre_produtos"], thread["fecho"]]
+    return hashlib.sha256("\x1f".join(partes).encode("utf-8")).hexdigest()[:16]
+
+
+def aprovada(thread) -> bool:
+    """A decisão do dono no painel, para este texto, vale mais que a marca do código."""
+    decisao = json.loads(store._estado(_CHAVE_DECISOES) or "{}").get(thread["id"]) or {}
+    if decisao.get("versao") == versao(thread):
+        return decisao.get("decisao") == "aprovada"
+    return thread["aprovada"]
+
+
+def sincronizar() -> None:
+    """Mostra as threads no painel e traz o que o dono decidiu lá."""
+    if not site_publisher.esta_configurado():
+        return
+    decisoes = site_publisher.enviar_conteudo({"acao": "threads", "threads": [{
+        "id": t["id"], "data": t["data"], "titulo": t["capa"], "subtitulo": t["subtitulo"],
+        "posts": [*t["posts"], f"{t['abre_produtos']}\n\n(produtos e links, escolhidos na hora)\n\n{fmt.com_ad(t['fecho'])}"],
+        "facebook": t["facebook"], "versao": versao(t), "aprovada": t["aprovada"],
+        "saiu": [r for r in (X, BLUESKY, FACEBOOK) if store.campanha_enviada(t["data"], f"thread_{t['id']}", r)],
+    } for t in THREADS]})["decisoes"]
+    antes = {t["id"]: aprovada(t) for t in THREADS}
+    store._definir_estado(_CHAVE_DECISOES, json.dumps(decisoes))
+    for t in THREADS:
+        if aprovada(t) != antes[t["id"]]:
+            monitor.enviar_mensagem_privada(
+                f"🧵 Thread \"{t['capa']}\" ({t['data'][8:]}/{t['data'][5:7]}) "
+                f"{'aprovada' if aprovada(t) else 'cancelada'} pelo painel do site.\n\n"
+                "Se não foi você, saia do painel e troque a senha do Google.")
+
+
+def _no_prazo(thread, agora, dias=ATRASO_MAXIMO) -> bool:
+    dia = date.fromisoformat(thread["data"])
+    return dia <= agora.date() <= dia + timedelta(days=dias)
+
+
 def da_vez(agora):
     """A thread aprovada do dia (ou atrasada até ATRASO_MAXIMO dias), ou None."""
-    for thread in THREADS:
-        dia = date.fromisoformat(thread["data"])
-        if thread["aprovada"] and dia <= agora.date() <= dia + timedelta(days=ATRASO_MAXIMO):
-            return thread
-    return None
+    return next((t for t in THREADS if _no_prazo(t, agora) and aprovada(t)), None)
 
 
 def vagas_no_x(agora) -> int:
     """Posts que o dono vai publicar à mão no X: o bot deixa espaço no limite de 24 h."""
-    for thread in THREADS:
-        dia = date.fromisoformat(thread["data"])
-        if thread["aprovada"] and dia <= agora.date() <= dia + timedelta(days=1):
-            return len(thread["posts"]) + 1
-    return 0
+    return next((len(t["posts"]) + 1 for t in THREADS if _no_prazo(t, agora, 1) and aprovada(t)), 0)
 
 
 def escolher_produtos(thread, agora, conferir, quantidade=2):
@@ -320,7 +355,14 @@ def _pode_ter_saido(rede, erro) -> bool:
 
 def publicar_se_preciso(agora, conferir, etiquetas) -> bool:
     """Publica a thread do dia nas redes que ainda faltam. Uma falha não segura as outras."""
-    thread = da_vez(agora) if agora.hour in HORAS else None
+    if agora.hour not in HORAS or not any(_no_prazo(t, agora) for t in THREADS):
+        return False
+    try:
+        sincronizar()                # aprovação ou cancelamento de última hora
+    except Exception as erro:
+        print(f"   ⚠️  Thread adiada, sem confirmar a aprovação: {seguranca.redigir_segredos(erro)}")
+        return False
+    thread = da_vez(agora)
     if thread is None:
         return False
     campanha = f"thread_{thread['id']}"

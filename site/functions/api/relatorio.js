@@ -5,14 +5,14 @@ import {authorized,json,readJsonLimited} from '../_lib.js';
 // Quem lê é /api/admin/relatorio, atrás do login.
 const MAX_REQUEST_BYTES=400000,MAX_DIAS=40,MAX_DADOS=16000,MAX_TEXTO=12000;
 
-// Só passam números, textos curtos, listas e objetos rasos.
-export function limpar(valor,nivel=0) {
+// Só passam números, textos até `letras`, listas e objetos rasos.
+export function limpar(valor,nivel=0,letras=200) {
   if(valor===null||typeof valor==='boolean') return valor;
   if(typeof valor==='number') return Number.isFinite(valor)?valor:null;
-  if(typeof valor==='string') return valor.slice(0,200);
+  if(typeof valor==='string') return valor.slice(0,letras);
   if(nivel>5||typeof valor!=='object') return null;
-  if(Array.isArray(valor)) return valor.slice(0,40).map(item=>limpar(item,nivel+1));
-  return Object.fromEntries(Object.entries(valor).slice(0,60).map(([chave,item])=>[chave.slice(0,60),limpar(item,nivel+1)]));
+  if(Array.isArray(valor)) return valor.slice(0,40).map(item=>limpar(item,nivel+1,letras));
+  return Object.fromEntries(Object.entries(valor).slice(0,60).map(([chave,item])=>[chave.slice(0,60),limpar(item,nivel+1,letras)]));
 }
 
 function dataValida(valor) {

@@ -69,6 +69,7 @@ import monitor_precos
 import radar_cupons
 import post_fixado
 import idempotencia
+import conteudo
 
 # Lojas de onde vem as ofertas.
 FONTES = [shopee, aliexpress, amazon, mercadolivre]
@@ -903,6 +904,8 @@ def executar_campanha(nome):
         "boas_vindas_ajuste": lambda: boas_vindas.ajustar(),
         "mercadolivre_mais_vendido": publicar_mais_vendido_mercadolivre,
         "monitor_precos": lambda: monitor_precos.executar(),
+        "conteudo": lambda: conteudo.executar(motivo_rejeicao_filtro, etiquetas, situacao_dos_canais,
+                                              publicar_pedido_do_painel),
         "direct_teste": lambda: instagram_stories.diagnosticar_direct(),
         "monitor_teste": lambda: monitor_precos.executar_teste(),
     }
@@ -981,6 +984,8 @@ def enviar_bom_dia_se_preciso(agora=None) -> bool:
 
 def _revalidar_antes_de_publicar(fonte, oferta):
     """Atualiza ofertas de fontes que exigem confirmação no último instante."""
+    if oferta.get("_manual"):        # conteudo.py acabou de conferir
+        return oferta
     if getattr(fonte, "VALIDA_ANTES_PUBLICAR", False) is not True:
         return oferta
     oferta_id = str(oferta.get("oferta_id") or "")
@@ -1067,8 +1072,8 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                  {"repetir_apos_dias": config.REPESCAGEM_BOA_DIAS}
                  if oferta.get("_motivo") == "repescagem_boa" else
                  {"repetir_apos_dias": 0}
-                 if oferta.get("_motivo") == "mais_clicada" else {})
-    repostar = oferta.get("_motivo") in {"queda_preco", "repescagem", "repescagem_boa", "mais_clicada"}
+                 if oferta.get("_motivo") in {"mais_clicada", "manual"} else {})
+    repostar = oferta.get("_motivo") in {"queda_preco", "repescagem", "repescagem_boa", "mais_clicada", "manual"}
     ativos = [c for c in canais_ativos() if somente in (None, c.NOME)]
     for canal in CANAIS:
         if somente is None and canal not in ativos and canal.esta_configurada():
@@ -1170,6 +1175,7 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                 _liberar_reserva(oid, "Site", fonte.NOME, e)
     elif site_publisher.esta_configurado():
         resultados["Site"] = "✅ já entregue"
+    oferta["_resultados"] = resultados
     # Só junto com o post do Telegram: assim o mesmo Story nunca chega duas vezes.
     if resultados.get(telegram_poster.NOME) == "✅ publicado":
         _mandar_story_pronto(fonte, oferta)
@@ -1212,6 +1218,9 @@ def _mandar_story_pronto(fonte, oferta) -> bool:
 def _espera_no_bluesky(canal, oferta) -> bool:
     """Bluesky fora da faixa forte: só as melhores saem na hora."""
     if canal.NOME != bluesky_fila.CANAL or not config.BLUESKY_HORARIOS_ATIVO:
+        return False
+    if oferta.get("_manual"):        # o dono pediu para sair agora
+        bluesky_fila.retirar(oferta["oferta_id"])
         return False
     # Voltou só para completar outra rede: segue esperando (ou já perdeu a vez).
     if (oferta.get("_motivo") == "canal_pendente"
@@ -2577,6 +2586,41 @@ def _so_completa_canais_secundarios(oferta):
     return not store.ha_canal_pendente(oferta["oferta_id"], principais, preco)
 
 
+def _marcar_postada(fonte, oferta):
+    store.marcar_postada(
+        oferta["oferta_id"], oferta.get("price"), oferta.get("priceDiscountRate"), fonte.NOME,
+        titulo=oferta.get("productName"), categoria=oferta.get("categoria"),
+        experimento=oferta.get("experimento"), variante=oferta.get("variante"),
+        loja=oferta.get("shopName"), imagem=oferta.get("imageUrl"),
+        origem=oferta.get("origem")
+    )
+
+
+def situacao_dos_canais(oid) -> dict:
+    """{canal: o que acontece se o produto for publicado agora}, para a prévia do painel."""
+    ativos, situacao = canais_ativos(), {}
+    for canal in CANAIS:
+        if not canal.esta_configurada():
+            continue
+        situacao[canal.NOME] = (
+            "Só recebe o Top 5" if canal is facebook and config.FACEBOOK_SO_TOP5
+            else "No limite de posts agora: não sai" if canal not in ativos
+            else "Já saiu hoje" if not store.canal_pendente(oid, canal.NOME, repetir_apos_dias=0)
+            else "Vai sair")
+    if site_publisher.esta_configurado():
+        situacao["Site"] = ("Vai sair" if store.canal_pendente(oid, "Site", repetir_apos_dias=0)
+                            else "Já saiu hoje")
+    return situacao
+
+
+def publicar_pedido_do_painel(fonte, oferta) -> dict:
+    """Publica o produto que o dono escolheu no painel; devolve {canal: situação}."""
+    oferta.update(_manual=True, _motivo="manual", _buffer=True)
+    if publicar(fonte, oferta):
+        _marcar_postada(fonte, oferta)
+    return oferta.get("_resultados") or {}
+
+
 def _publicar_fila(fila, limite):
     """Publica a fila global, alternando a plataforma após uma sequência longa."""
     postadas = 0
@@ -2697,13 +2741,7 @@ def _publicar_fila(fila, limite):
             print(f"   ↪️  Canais pendentes completados ({fonte.NOME}); "
                   "a vaga da rodada segue livre para uma oferta nova.")
             continue
-        store.marcar_postada(
-            oid, oferta.get("price"), oferta.get("priceDiscountRate"), fonte.NOME,
-            titulo=oferta.get("productName"), categoria=oferta.get("categoria"),
-            experimento=oferta.get("experimento"), variante=oferta.get("variante"),
-            loja=oferta.get("shopName"), imagem=oferta.get("imageUrl"),
-            origem=oferta.get("origem")
-        )
+        _marcar_postada(fonte, oferta)
         oferta["_saiu"] = True
         postadas += 1
         if oferta.get("_motivo") == "repescagem_boa":
@@ -2867,11 +2905,15 @@ def enviar_relatorio_seguro(forcar=False) -> bool:
 
 
 def atualizar_painel_seguro() -> None:
-    """Fim da rodada: relatório de ontem (uma vez por dia) e saúde do bot no painel."""
+    """Fim da rodada: relatório de ontem (uma vez por dia), threads e saúde do bot no painel."""
     try:
         relatorio.atualizar_painel_se_devido()
     except Exception as e:
         print(f"⚠️ Relatório do painel falhou: {seguranca.redigir_segredos(e)}")
+    try:
+        thread_semanal.sincronizar()
+    except Exception as e:
+        print(f"⚠️ Threads do painel falharam: {seguranca.redigir_segredos(e)}")
     try:
         saude.publicar([f.NOME for f in fontes_ativas()],
                        [c.NOME for c in CANAIS if c.esta_configurada()] + [site_publisher.NOME])

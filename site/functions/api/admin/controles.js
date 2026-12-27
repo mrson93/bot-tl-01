@@ -1,13 +1,11 @@
-import {requireAdmin} from '../../_admin.js';
-import {json,readJsonLimited} from '../../_lib.js';
+import {login,pedidoDoAdmin,requireAdmin} from '../../_admin.js';
+import {json} from '../../_lib.js';
 
 // Ajustes do bot pelo painel. Aqui só se lê o retrato dos ajustes e se grava o
 // pedido; quem confere os valores e aplica é o Worker telegram-control.
 //  GET          → {agora, estado, atualizado_em, pedido, login}
 //  POST {itens:{CHAVE:"valor"}, antes:{CHAVE:"valor visto"}} → {id}
-const LOGIN_MAX_S=3600,MAX_ITENS=30,MAX_BYTES=8000,GUARDAR_S=90*86400;
-
-const login=(identity,agora)=>({vale_ate:identity.desde+LOGIN_MAX_S,recente:agora-identity.desde<LOGIN_MAX_S});
+const MAX_ITENS=30,GUARDAR_S=90*86400;
 
 async function lerEstado(db) {
   const linha=await db.prepare('SELECT dados,atualizado_em FROM controle_estado WHERE id=1').first();
@@ -32,16 +30,9 @@ function pares(objeto,permitidas) {
 }
 
 export async function onRequestPost({request,env}) {
-  const auth=await requireAdmin(request,env);if(auth.response) return auth.response;
-  // Outra página aberta no mesmo navegador não pode mandar pedido no seu nome.
-  if(request.headers.get('Origin')!==new URL(request.url).origin) return json({error:'origem_invalida'},403);
-  if(!String(request.headers.get('Content-Type')||'').toLowerCase().startsWith('application/json')) return json({error:'invalid_json'},415);
-  const agora=Math.floor(Date.now()/1000);
+  const auth=await pedidoDoAdmin(request,env);if(auth.response) return auth.response;
+  const agora=Math.floor(Date.now()/1000),{body}=auth;
   if(!login(auth.identity,agora).recente) return json({error:'login_antigo'},403);
-  let body;try{body=await readJsonLimited(request,MAX_BYTES);}catch(error){
-    const grande=error?.message==='too_large';
-    return json({error:grande?'too_large':'invalid_json'},grande?413:400);
-  }
   try {
     const {estado}=await lerEstado(env.DB);if(!estado) return json({error:'controles_indisponiveis'},503);
     const permitidas=new Set(['BOT_MODE',...estado.ajustes.map(a=>a.chave)]),itens=pares(body?.itens,permitidas),antes=pares(body?.antes,permitidas);

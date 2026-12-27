@@ -1,4 +1,4 @@
-import {json} from './_lib.js';
+import {json,readJsonLimited} from './_lib.js';
 
 function decodeBase64Url(value) {
   const normalized=String(value).replace(/-/g,'+').replace(/_/g,'/');
@@ -51,6 +51,20 @@ export async function adminIdentity(request,env) {
   } catch {
     return null;
   }
+}
+
+// Mudar algo pelo painel (ajuste, publicação, aprovação) pede login recente.
+const LOGIN_MAX_S=3600;
+export const login=(identity,agora)=>({vale_ate:identity.desde+LOGIN_MAX_S,recente:agora-identity.desde<LOGIN_MAX_S});
+
+// Corpo de um pedido do dono, ou a resposta de recusa. Outra página aberta no
+// mesmo navegador não pode mandar pedido no nome dele (Origin e JSON).
+export async function pedidoDoAdmin(request,env,maxBytes=8000) {
+  const auth=await requireAdmin(request,env);if(auth.response) return auth;
+  if(request.headers.get('Origin')!==new URL(request.url).origin) return {response:json({error:'origem_invalida'},403)};
+  if(!String(request.headers.get('Content-Type')||'').toLowerCase().startsWith('application/json')) return {response:json({error:'invalid_json'},415)};
+  try {return {...auth,body:await readJsonLimited(request,maxBytes)};}
+  catch(error) {const grande=error?.message==='too_large';return {response:json({error:grande?'too_large':'invalid_json'},grande?413:400)};}
 }
 
 export async function requireAdmin(request,env) {

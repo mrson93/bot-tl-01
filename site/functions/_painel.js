@@ -1,7 +1,7 @@
 // Partes comuns das páginas do painel administrativo.
-export const PAINEL_CSS='/admin-painel.css?v=20261227-3';
+export const PAINEL_CSS='/admin-painel.css?v=20261227-5';
 
-const PAGINAS=[['relatorio','/admin','Relatório'],['saude','/admin/saude','Saúde'],['controles','/admin/controles','Controles'],['blog','/admin/blog','Blog']];
+const PAGINAS=[['relatorio','/admin','Relatório'],['saude','/admin/saude','Saúde'],['conteudo','/admin/conteudo','Conteúdo'],['controles','/admin/controles','Controles'],['blog','/admin/blog','Blog']];
 
 export function navegacao(atual) {
   return `<nav class="painel-nav" aria-label="Painel">${PAGINAS.map(([id,href,nome])=>

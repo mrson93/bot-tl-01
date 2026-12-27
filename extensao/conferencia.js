@@ -1,7 +1,8 @@
 // Conferência ao vivo: o bot diz ao site quais ofertas devem sair em seguida e
 // a extensão abre só esses produtos, para confirmar preço e estoque pouco antes
 // do post. Leitura duvidosa não é enviada: o bot segue com a cópia que já tem.
-// Aqui também fica a releitura lenta das ofertas antigas do site (relerAntigas).
+// Aqui também ficam a releitura lenta das ofertas antigas do site (relerAntigas) e
+// a leitura do produto que o dono pediu no painel (lerProdutoDoPainel).
 import { baixar } from "./amazon/rotinas.js";
 import { precoBR } from "./amazon/escolha.js";
 import { baixarConferido, comAbaDoMl, mlEmPausa, pausarMl } from "./mercadolivre/rotinas.js";
@@ -11,6 +12,7 @@ import { SITE, comTrava, enviarAoSite, esperar, tokenDoSite } from "./comum.js";
 export const ALARMES = {
   "conferir-precos": { periodo: 5, atraso: 2 },
   "reler-antigas": { periodo: 30, atraso: 4 },
+  "produto-do-painel": { periodo: 1, atraso: 1 },
 };
 const PAUSA_PRODUTO_MS = 3000;
 // Releitura das antigas: sem pressa entre uma página e outra. Se a loja pedir
@@ -74,9 +76,37 @@ export function lerProdutoMl(texto) {
   return valorOk(preco) ? { preco, disponivel: true } : null;
 }
 
+const ENTIDADES = { amp: "&", quot: '"', lt: "<", gt: ">", nbsp: " ", "#39": "'", "#x27": "'" };
+const limpo = (texto, limite = 300) => String(texto || "").replace(/&(amp|quot|lt|gt|nbsp|#39|#x27);/g, (_, e) => ENTIDADES[e])
+  .replace(/\s+/g, " ").trim().slice(0, limite) || null;
+
+// Nome, foto e preço "De" da página já aberta, para o post pedido no painel.
+export function detalhesAmazon(texto) {
+  const html = String(texto || "");
+  const bloco = trecho(html, 'id="corePriceDisplay_desktop_feature_div"', 9000);
+  return {
+    nome: limpo(html.match(/id="productTitle"[^>]*>([^<]{3,600})</)?.[1]),
+    imagem: html.match(/"large":"(https:\/\/m\.media-amazon\.com\/images\/I\/[^"]+)"/)?.[1]
+      || html.match(/data-old-hires="(https:\/\/m\.media-amazon\.com\/images\/I\/[^"]+)"/)?.[1] || null,
+    original: precoBR(limpo(trecho(bloco, "basisPrice", 1500).match(/a-offscreen">\s*(R\$[^<]+)/)?.[1])),
+  };
+}
+
+export function detalhesMl(texto) {
+  const html = String(texto || "");
+  const antes = html.match(/ui-pdp-price__original-value[^>]*aria-label="Antes: ([\d.]+) reais(?: com (\d{1,2}) centavos)?/);
+  const destaque = trecho(html, "ui-pdp-price__second-line", 3000).split("ui-pdp-price__subtitles")[0];
+  return {
+    nome: limpo(html.match(/ui-pdp-title"[^>]*>([^<]{3,600})</)?.[1]),
+    imagem: html.match(/property="og:image" content="(https:\/\/[a-z0-9.]*mlstatic\.com\/[^"]+)"/)?.[1] || null,
+    original: antes ? Number(antes[1].replace(/\./g, "")) + Number(antes[2] || 0) / 100 : null,
+    pix: /no Pix/i.test(destaque.replace(/<[^>]*>/g, " ")),
+  };
+}
+
 // As duas devolvem { leituras, tentados, verificacao }: `tentados` são as páginas
 // que abriram (com preço claro ou não) e `verificacao`, se a loja pediu uma.
-async function conferirAmazon(ids, ler, pausa) {
+async function conferirAmazon(ids, ler, pausa, detalhes = () => ({})) {
   const leituras = [], tentados = [];
   let verificacao = false;
   const { conferenciaAmazonAte = 0 } = await chrome.storage.local.get("conferenciaAmazonAte");
@@ -94,7 +124,7 @@ async function conferirAmazon(ids, ler, pausa) {
       }
       const lido = lerProdutoAmazon(html, asin);
       tentados.push(id);
-      if (lido) leituras.push({ id, ...lido });
+      if (lido) leituras.push({ id, ...lido, ...detalhes(html) });
       falhas = 0;
     } catch (erro) {
       if (/respondeu 404/.test(String(erro?.message))) { tentados.push(id); leituras.push({ id, ...INDISPONIVEL }); continue; }
@@ -104,7 +134,7 @@ async function conferirAmazon(ids, ler, pausa) {
   return { leituras, tentados, verificacao };
 }
 
-async function conferirMl(ids, pausa) {
+async function conferirMl(ids, pausa, detalhes = () => ({})) {
   const leituras = [], tentados = [];
   let verificacao = false;
   if (!ids.length || await mlEmPausa()) return { leituras, tentados, verificacao };
@@ -114,7 +144,7 @@ async function conferirMl(ids, pausa) {
       const pagina = await baixarConferido(aba, paginaDoProduto(id.slice("mercadolivre_".length)));
       const lido = pagina.status === 404 ? INDISPONIVEL : pagina.status < 400 ? lerProdutoMl(pagina.html) : null;
       if (pagina.status === 404 || pagina.status < 400) tentados.push(id);
-      if (lido) leituras.push({ id, ...lido });
+      if (lido) leituras.push({ id, ...lido, ...detalhes(pagina.html) });
     }
   }).catch(async (erro) => {   // o que já foi lido continua valendo
     verificacao = /pediu verifica/i.test(String(erro?.message || erro));
@@ -144,6 +174,33 @@ export function conferirPrecos({ ler = baixar, pausa = PAUSA_PRODUTO_MS, fetchIm
     }
     await chrome.storage.local.set({ ultimaConferencia: { ...resultado, em: Date.now() } });
     return resultado;
+  });
+}
+
+// O dono colou no painel (/admin/conteudo) o link de um produto da Amazon ou do
+// Mercado Livre: abre a página e devolve preço, nome e foto para a prévia.
+export function lerProdutoDoPainel({ ler = baixar, fetchImpl = fetch, lerMl = conferirMl } = {}) {
+  return comTrava("painelDesde", async () => {
+    try {
+      const token = await tokenDoSite();
+      const resposta = await fetchImpl(`${SITE}/api/conteudo`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!resposta.ok) throw new Error(`O site respondeu ${resposta.status}`);
+      const pedidos = ((await resposta.json()).produtos || []).filter((id) => PEDIDO.test(id));
+      if (!pedidos.length) return { ok: true, lidos: 0, pedidos: 0 };
+      const da = (loja) => pedidos.filter((id) => id.startsWith(`${loja}_`));
+      const leituras = [
+        ...(await conferirAmazon(da("amazon"), ler, PAUSA_PRODUTO_MS, detalhesAmazon)).leituras,
+        ...(await lerMl(da("mercadolivre"), PAUSA_PRODUTO_MS, detalhesMl)).leituras,
+      ];
+      const falhas = pedidos.filter((id) => !leituras.some((lida) => lida.id === id));
+      await enviarAoSite("/api/conteudo", { leituras, falhas }, token, fetchImpl);
+      const resultado = { ok: !falhas.length, lidos: leituras.length, pedidos: pedidos.length,
+        ...(falhas.length ? { erro: "A página do produto pedido no painel não pôde ser lida." } : {}) };
+      await chrome.storage.local.set({ ultimoProdutoDoPainel: { ...resultado, em: Date.now() } });
+      return resultado;
+    } catch (erro) {
+      return { ok: false, erro: String(erro?.message || erro) };
+    }
   });
 }
 
@@ -179,4 +236,8 @@ export function relerAntigas({ ler = baixar, pausa = PAUSA_ANTIGAS_MS, fetchImpl
   });
 }
 
-export const ROTINAS = { "conferir-precos": () => conferirPrecos(), "reler-antigas": () => relerAntigas() };
+export const ROTINAS = {
+  "conferir-precos": () => conferirPrecos(),
+  "reler-antigas": () => relerAntigas(),
+  "produto-do-painel": () => lerProdutoDoPainel(),
+};

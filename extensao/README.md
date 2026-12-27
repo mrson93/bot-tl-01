@@ -78,6 +78,10 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
   mais de 24 h sem leitura; os mais clicados primeiro. O site corrige o preço e,
   depois de três leituras seguidas como esgotado, tira a oferta. Se a loja pedir
   verificação, só esta fila para por 24 h (as outras leituras, por 2 h).
+- **Produto pedido no painel (2.7.0).** A cada minuto, pergunta ao site se o dono
+  colou um link da Amazon ou do Mercado Livre em `/admin/conteudo`. Se colou, abre
+  a página uma vez e devolve nome, foto e preço para a prévia. Sem pedido, não
+  abre página nenhuma. Shopee e AliExpress não passam por aqui (vão pela API).
 - **Guia esquecida (2.3.2).** Se a leitura for interrompida (Mac dormindo,
   extensão recarregada), a guia que sobrou é fechada na rotina seguinte,
   depois de 10 min. Guias suas nunca são fechadas, nem (2.3.3) uma guia que

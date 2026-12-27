@@ -18,6 +18,7 @@ import { comandoConvites, registrarMembro } from "./canal.js";
 import { PREFIXO as PREFIXO_VOTO, registrarVoto } from "./votos.js";
 import { checarUsoD1 } from "./uso-d1.js";
 import { runControles } from "./controles.js";
+import { runConteudo } from "./conteudo.js";
 import { MINUTO_SAUDE, coletaAtrasada, handleMonitorCommand, intervaloDoMonitor, isMonitorCommand, monitorDue, textoColetaAtrasada } from "./monitor.js";
 
 const MODES = Object.freeze({
@@ -381,7 +382,8 @@ async function dispatchBot(env, fetchImpl) {
   if (!response.ok) throw new Error(`github_dispatch_${response.status}`);
 }
 
-const MONITOR_RUNS = new Set(["monitor_precos", "monitor_teste"]);
+// Rodadas internas: não aparecem como campanha no painel do Telegram.
+const MONITOR_RUNS = new Set(["monitor_precos", "monitor_teste", "conteudo"]);
 
 async function dispatchMonitor(env, runId, fetchImpl) {
   if (!MONITOR_RUNS.has(runId)) throw new Error("invalid_monitor_run");
@@ -1370,6 +1372,10 @@ export async function runScheduledTasks(controller, env, fetchImpl = fetch) {
     }),
     runPanelControls(controller, env, fetchImpl).catch((error) => {
       console.error(JSON.stringify({ event: "panel_controls_failed", reason: String(error?.message || error).slice(0, 80) }));
+    }),
+    runConteudo(env, Math.floor(Number(controller?.scheduledTime || Date.now()) / 1000),
+      () => dispatchMonitor(env, "conteudo", fetchImpl)).catch((error) => {
+      console.error(JSON.stringify({ event: "panel_content_failed", reason: String(error?.message || error).slice(0, 80) }));
     }),
     runRadarCupons(controller, env, fetchImpl).catch((error) => {
       console.error(JSON.stringify({ event: "radar_cupons_failed", reason: String(error?.message || error).slice(0, 80) }));

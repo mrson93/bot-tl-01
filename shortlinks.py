@@ -41,6 +41,21 @@ def criar(destino, oferta_id, canal, fonte):
     return curto
 
 
+def do_canal(fonte, oferta, tracking_id, canal, etiquetas=()):
+    """Link de afiliado da oferta com a medição daquele canal.
+
+    Mercado Livre: o programa exige o endereço oficial, sem encurtador.
+    """
+    link = fonte.gerar_link(oferta.get("productUrl"), tracking_id or None, list(etiquetas))
+    if fonte.NOME == "Mercado Livre" or not esta_configurado():
+        return link
+    try:
+        return criar(link, oferta["oferta_id"], canal, fonte.NOME)
+    except Exception as erro:
+        print(f"   ⚠️  {canal} com link oficial: {seguranca.redigir_segredos(erro)}")
+        return link
+
+
 def resumo_cliques(inicio, fim, por_hora=True):
     """Cliques agregados do período. `por_hora=False` pula a conta por hora do
     post, que lê todos os links do banco: só o relatório diário precisa dela."""

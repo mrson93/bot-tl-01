@@ -48,7 +48,8 @@ function itemAliexpress(texto) {
   return achado ? { loja: "aliexpress", id_produto: achado[1], tipo: null } : null;
 }
 
-export function parseProductLink(valor) {
+// `catalogo`: prefere o /p/MLB da página ao anúncio do vendedor (wid).
+export function parseProductLink(valor, { catalogo: soCatalogo = false } = {}) {
   const url = lerUrl(valor);
   if (!url) return null;
   if (hostDe(url, HOSTS_ALIEXPRESS)) {
@@ -78,7 +79,7 @@ export function parseProductLink(valor) {
   if (hostDe(url, HOSTS_ML)) {
     const params = new URLSearchParams(`${url.search.slice(1)}&${url.hash.slice(1)}`);
     const wid = params.get("wid") || "";
-    if (/^MLB\d+$/i.test(wid)) return { loja: "mercadolivre", id_produto: wid.toUpperCase(), tipo: "anuncio" };
+    if (/^MLB\d+$/i.test(wid) && !(soCatalogo && /\/p\/MLB\d+/i.test(url.pathname))) return { loja: "mercadolivre", id_produto: wid.toUpperCase(), tipo: "anuncio" };
     const catalogo = url.pathname.match(/\/p\/(MLB\d+)/i);
     if (catalogo) return { loja: "mercadolivre", id_produto: catalogo[1].toUpperCase(), tipo: "catalogo", nome: nomeDoEndereco(url.pathname.split(/\/p\//i)[0]) };
     const anuncio = url.pathname.match(/\/MLB-?(\d+)(?:-([^/]+))?/i);
@@ -104,10 +105,10 @@ async function produtoDoPerfil(url, fetchImpl) {
 }
 
 // Links curtos (meli.la, amzn.to): segue os redirecionamentos só entre as lojas.
-export async function resolveProductLink(valor, fetchImpl = fetch) {
+export async function resolveProductLink(valor, fetchImpl = fetch, opcoes = {}) {
   let url = lerUrl(valor);
   for (let salto = 0; url && salto < 5; salto += 1) {
-    const produto = parseProductLink(url.toString());
+    const produto = parseProductLink(url.toString(), opcoes);
     if (produto) return produto;
     // Link "compartilhar" do programa de afiliados: abre o perfil de afiliado
     // e o produto vai codificado no parâmetro ref, sem o MLB no endereço.
