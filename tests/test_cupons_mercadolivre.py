@@ -52,9 +52,40 @@ class CuponsMercadoLivreTest(unittest.TestCase):
                    "expires_at": int(agora) + 86400,
                    "products_url": "https://lista.mercadolivre.com.br/_Container_13305789?coupon_campaign_id=13305789"}]
         with patch.object(mercadolivre.site_publisher, "ler_cupons_mercadolivre", return_value=(agora, cupons)):
+            # Palpite pelo número da campanha (pode abrir vazio): não vira link.
+            self.assertIsNone(mercadolivre.buscar_cupons()[0]["produtos"])
+            cupons[0]["products_checked"] = True
             cupom = mercadolivre.buscar_cupons()[0]
         self.assertEqual("https://lista.mercadolivre.com.br/_Container_13305789?coupon_campaign_id=13305789"
                          "&matt_word=canaltabarato&matt_tool=71195511", cupom["produtos"])
+
+    def test_cupom_de_digitar_leva_o_codigo(self):
+        agora = time.time()
+        cupons = [{"id": "14189993", "title": "35% OFF", "min_text": "Sem compra mínima.", "code": "MELIVIP35",
+                   "cap_text": "Limite de R$ 500", "min_value": 0, "cap_value": 500, "expires_at": int(agora) + 86400,
+                   "products_url": "https://lista.mercadolivre.com.br/_Container_aff-list-75?coupon_campaign_id=14189993"}]
+        with patch.object(mercadolivre.site_publisher, "ler_cupons_mercadolivre", return_value=(agora, cupons)):
+            cupom = mercadolivre.buscar_cupons()[0]
+        self.assertEqual(("MELIVIP35", "code", "Sem compra mínima · Limite de R$ 500"),
+                         (cupom["codigo"], cupom["tipo"], cupom["condicao"]))
+        self.assertIn("_Container_aff-list-75", cupom["produtos"])
+
+    def test_resumo_so_leva_cupom_que_ainda_esta_na_pagina(self):
+        def salvo(numero, titulo, **extra):
+            return {"id": f"mercadolivre_cupom_{numero}", "fonte": "Mercado Livre", "codigo": "", "titulo": titulo,
+                    "tipo": "voucher", "condicao": "", "destino": "https://www.mercadolivre.com.br/cupons", **extra}
+        radar = {"id": "radar_mercadolivre_MELIVIP35", "fonte": "Mercado Livre", "codigo": "MELIVIP35",
+                 "titulo": "MELIVIP35", "condicao": "", "destino": "https://canaltabarato.com.br/cupom/x"}
+        guardados = [salvo("15058464", "10% OFF IBRAMED"), salvo("14189993", "35% OFF"), radar]
+        pagina = [salvo("14189993", "35% OFF", codigo="MELIVIP35", tipo="code", produtos="https://lista.mercadolivre.com.br/_Container_a")]
+        with patch.object(main.store, "cupons_ativos", return_value=guardados), \
+             patch.object(main.mercadolivre, "buscar_cupons", return_value=pagina):
+            valendo = main.cupons_valendo(time.time(), 5)
+        self.assertEqual([("mercadolivre_cupom_14189993", "MELIVIP35")], [(c["id"], c["codigo"]) for c in valendo])
+        self.assertTrue(valendo[0]["produtos"].endswith("_Container_a"))
+        with patch.object(main.store, "cupons_ativos", return_value=guardados), \
+             patch.object(main.mercadolivre, "buscar_cupons", side_effect=RuntimeError("fora do ar")):
+            self.assertEqual([radar["id"]], [c["id"] for c in main.cupons_valendo(time.time(), 5)])
 
     def test_copia_de_cupons_velha_e_ignorada(self):
         with patch.object(mercadolivre.site_publisher, "ler_cupons_mercadolivre",
@@ -444,6 +475,7 @@ class ResumoComLinkPorCupomTest(unittest.TestCase):
         cupons = [
             {"id": "mercadolivre_cupom_14034559", "fonte": "Mercado Livre", "codigo": "", "titulo": "20% OFF em Limpeza",
              "condicao": "Compra mínima R$ 50 · Limite de R$ 25 · ative na página de cupons do Mercado Livre",
+             "produtos": "https://lista.mercadolivre.com.br/_Container_aff-list-75?coupon_campaign_id=14034559",
              "destino": "https://www.mercadolivre.com.br/cupons"},
             {"id": "radar_shopee_BLACK20", "fonte": "Shopee", "codigo": "BLACK20", "titulo": "BLACK20",
              "condicao": "R$ 20 OFF", "destino": "https://canaltabarato.com.br/cupom/radar_shopee_BLACK20"},
@@ -453,8 +485,11 @@ class ResumoComLinkPorCupomTest(unittest.TestCase):
              patch.object(main.mercadolivre_api.config, "MERCADOLIVRE_ETIQUETAS_CANAIS", {"telegram": "tbtelegram"}), \
              patch.object(main.telegram_poster, "TRACKING_ID", "telegram"):
             links = {c["id"]: main.link_do_cupom_no_resumo(c) for c in cupons}
+            sem_lista = main.link_do_cupom_no_resumo({**cupons[0], "produtos": None})
+        self.assertTrue(sem_lista.startswith("https://www.mercadolivre.com.br/cupons?"))
+        self.assertIn("matt_word=tbtelegram", sem_lista)
         ml = links["mercadolivre_cupom_14034559"]
-        self.assertTrue(ml.startswith("https://lista.mercadolivre.com.br/_Container_14034559?coupon_campaign_id=14034559"))
+        self.assertTrue(ml.startswith("https://lista.mercadolivre.com.br/_Container_aff-list-75?coupon_campaign_id=14034559"))
         self.assertIn("matt_tool=71195511", ml)
         self.assertIn("matt_word=tbtelegram", ml)
         self.assertEqual("https://canaltabarato.com.br/cupom/radar_shopee_BLACK20?c=telegram", links["radar_shopee_BLACK20"])
@@ -463,7 +498,9 @@ class ResumoComLinkPorCupomTest(unittest.TestCase):
              patch.object(telegram_poster.config, "TELEGRAM_CANAL_CUPONS", "@CanalTaBaratoCupons"):
             telegram_poster.postar_resumo_cupons(cupons, links, "https://canaltabarato.com.br/cupons?c=telegram")
         corpo = post.call_args.kwargs["json"]
-        self.assertIn('<a href="https://lista.mercadolivre.com.br/_Container_14034559', corpo["text"])
+        self.assertIn('<a href="https://lista.mercadolivre.com.br/_Container_aff-list-75', corpo["text"])
+        self.assertTrue(corpo["text"].endswith("🔑 Toque no código para copiar.\n"
+                                               "✅ Os outros não têm código: é só ativar na página da loja."))
         self.assertIn("><b>20% OFF</b></a> · Limpeza\nCompra mínima R$ 50 · desconto até R$ 25\n\n", corpo["text"])
         self.assertIn("<b>MERCADO LIVRE</b>\n\n", corpo["text"])   # duas lojas: cada uma com o seu título
         self.assertNotIn("ative na página", corpo["text"])
@@ -485,7 +522,11 @@ class ResumoComLinkPorCupomTest(unittest.TestCase):
                          self._bloco("35% OFF", "Sem compra mínima · Limite de R$ 500"))
         self.assertEqual("🏷 <b>15% OFF</b> · várias categorias", self._bloco("15% OFF Multicategoria", "")[0])
         self.assertEqual("🏷 <b>R$ 40 OFF</b> · Primeira compra", self._bloco("R$ 40 OFF PRIMEIRA COMPRA", "")[0])
-        self.assertEqual("🏷 <b>10% OFF</b> · IBRAMED", self._bloco("10% OFF IBRAMED", "")[0])
+        # Uma palavra só em maiúsculas parecia um código para copiar.
+        self.assertEqual("🏷 <b>10% OFF</b> · Ibramed", self._bloco("10% OFF IBRAMED", "")[0])
+        self.assertEqual("🏷 <b>10% OFF</b> · LG", self._bloco("10% OFF em LG", "")[0])
+        self.assertEqual(["🏷 <b>30% OFF</b>", "🔑 Código: <code>GARANTIDO</code>"],
+                         self._bloco("30% OFF com GARANTIDO", "", codigo="GARANTIDO"))
         self.assertEqual(["🏷 <b>Frete grátis &amp; mais</b>"], self._bloco("Frete grátis & mais", ""))
 
     def test_avisa_so_quando_acaba_hoje_ou_amanha(self):

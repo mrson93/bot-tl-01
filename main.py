@@ -1566,21 +1566,43 @@ def radar_cupons_seguro():
         print(f"⚠️ Radar de cupons falhou: {seguranca.redigir_segredos(erro)}")
 
 
+def cupons_valendo(agora, limite=200) -> list:
+    """Cupons do resumo. Os do Mercado Livre só entram se ainda estão na página
+    de cupons (última cópia da extensão), com o código e a lista de produtos."""
+    try:
+        na_pagina = {c["id"]: c for c in mercadolivre.buscar_cupons()}
+    except Exception as erro:
+        print(f"   ⚠️  Página de cupons do Mercado Livre indisponível: {seguranca.redigir_segredos(erro)}")
+        na_pagina = {}
+    resultado, vistos = [], set()
+    for cupom in store.cupons_ativos(200, agora):
+        cid, fonte = str(cupom["id"]), str(cupom.get("fonte") or "")
+        if cid.startswith("mercadolivre_cupom_"):
+            atual = na_pagina.get(cid)
+            if not atual:
+                continue
+            cupom = {**cupom, **{c: atual.get(c) for c in ("codigo", "titulo", "tipo", "condicao", "produtos")}}
+        codigo = str(cupom.get("codigo") or "").upper()
+        # O mesmo código pode vir da página da loja e do radar.
+        if codigo and (fonte, codigo) in vistos:
+            continue
+        vistos.add((fonte, codigo))
+        resultado.append(cupom)
+    return resultado[:limite]
+
+
 def link_do_cupom_no_resumo(cupom):
     """Link de cada linha do resumo, sempre com o nosso afiliado (ou None).
 
-    Mercado Livre: a lista de produtos onde o cupom vale (campanha), com a
-    etiqueta do Telegram; radar: a página do cupom no site; o resto: a página
-    de resgate da loja.
+    Mercado Livre: a lista de produtos onde o cupom vale, quando a página de
+    cupons informou o link; senão, a própria página de cupons. Radar: a página
+    do cupom no site; o resto: a página de resgate da loja.
     """
     cid = str(cupom.get("id") or "")
     try:
-        campanha = re.fullmatch(r"mercadolivre_cupom_(\d{4,15})", cid)
-        if campanha:
-            numero = campanha.group(1)
+        if cid.startswith("mercadolivre_cupom_"):
             return mercadolivre_api.link_afiliado(
-                f"https://lista.mercadolivre.com.br/_Container_{numero}?coupon_campaign_id={numero}",
-                telegram_poster.TRACKING_ID)
+                cupom.get("produtos") or mercadolivre.PAGINA_CUPONS, telegram_poster.TRACKING_ID)
         if cid.startswith("radar_"):
             destino = str(cupom.get("destino") or "")
             return f"{destino}?c=telegram" if destino.startswith("https://") and "?" not in destino else destino or None
@@ -1599,7 +1621,7 @@ def enviar_resumo_cupons_se_preciso(agora=None) -> bool:
     chave = agora.strftime("%Y-%m-%d-%H")
     if store.resumo_cupons_enviado(chave):
         return False
-    cupons = store.cupons_ativos(config.CUPOM_RESUMO_MAX_ITENS, agora.timestamp())
+    cupons = cupons_valendo(agora.timestamp(), config.CUPOM_RESUMO_MAX_ITENS)
     if not cupons:
         return False
     links = {}
@@ -1632,7 +1654,7 @@ def enviar_resumo_cupons_redes(agora=None) -> int:
     """X, Facebook e Bluesky: um post com os cupons novos desde o último resumo."""
     agora = agora or datetime.now(FUSO_BRASILIA)
     chave = agora.strftime("%Y-%m-%d-%H")
-    feitos = 0
+    feitos, valendo = 0, None
     for canal in canais_ativos():
         if canal.NOME not in redes_do_resumo() or not hasattr(canal, "postar_resumo_cupons"):
             continue
@@ -1643,7 +1665,9 @@ def enviar_resumo_cupons_redes(agora=None) -> int:
         estado = f"resumo_cupons_redes:{canal.NOME}:{chave}"
         if store._estado(estado) == "1":
             continue
-        novos = [c for c in store.cupons_ativos(200, agora.timestamp())
+        if valendo is None:
+            valendo = cupons_valendo(agora.timestamp())
+        novos = [c for c in valendo
                  if store.cupom_pendente(c["id"], canal.NOME)]
         if not novos:
             continue

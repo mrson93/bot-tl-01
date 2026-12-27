@@ -291,11 +291,20 @@ def _valor_cupom(cupom):
     return (minimo == 0, float(cupom.get("cap_value") or 0), -float(minimo or 0))
 
 
+def _lista_confirmada(cupom) -> bool:
+    """O link da lista de produtos veio da página, e não do palpite pelo número
+    da campanha (que em 27/12/2026 abria vazio nos 5 cupons do resumo)."""
+    url = str(cupom.get("products_url") or "")
+    return bool(url) and (cupom.get("products_checked") is True
+                          or f"/_Container_{cupom.get('id')}?" not in url + "?")
+
+
 def buscar_cupons() -> list:
     """Cupons públicos de campanha da página de cupons (cópia da extensão).
 
-    O cupom do Mercado Livre se ativa na conta de quem compra, sem código: o
-    link leva à página de cupons com o código de afiliado.
+    A maioria se ativa na conta de quem compra, sem código: o link leva à
+    página de cupons com o código de afiliado. Alguns só valem digitando um
+    código (ex.: MELIVIP35), que a extensão manda em `code`.
     """
     if not mercadolivre_api.pode_publicar():
         return []
@@ -317,9 +326,11 @@ def buscar_cupons() -> list:
         if not titulo or (expira and expira <= agora):
             continue
         regras = [str(cupom.get(c) or "").strip().rstrip(".") for c in ("min_text", "cap_text")]
-        condicao = " · ".join([r for r in regras if r] + ["ative na página de cupons do Mercado Livre"])
+        codigo = str(cupom.get("code") or "").strip()
+        condicao = " · ".join([r for r in regras if r]
+                              + ([] if codigo else ["ative na página de cupons do Mercado Livre"]))
         produtos = None
-        if cupom.get("products_url"):
+        if _lista_confirmada(cupom):
             try:
                 produtos = mercadolivre_api.link_afiliado(str(cupom["products_url"]))
             except ValueError:
@@ -327,7 +338,7 @@ def buscar_cupons() -> list:
         resultado.append({
             "produtos": produtos,
             "id": f"mercadolivre_cupom_{cupom.get('id')}",
-            "fonte": NOME, "codigo": "", "titulo": titulo, "tipo": "voucher",
+            "fonte": NOME, "codigo": codigo, "titulo": titulo, "tipo": "code" if codigo else "voucher",
             "condicao": condicao[:220], "destino": destino,
             "ativo_em": int(cupom.get("starts_at") or 0) or None, "expira_em": expira,
             "_fonte_obj": __import__(__name__),

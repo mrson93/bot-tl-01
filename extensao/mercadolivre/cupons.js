@@ -29,14 +29,26 @@ function epoch(iso) {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
+// Código que o cliente digita. Só nos cupons de digitar (INPUT_CODE): nos
+// outros, `code` é um token pessoal da conta e não pode sair daqui.
+export function codigoDeDigitar(bruto) {
+  const codigo = String(bruto?.code || "").trim().toUpperCase();
+  return bruto?.activation_type === "INPUT_CODE" && /^[A-Z0-9]{4,20}$/.test(codigo) ? codigo : "";
+}
+
 // Lista de produtos onde o cupom vale: o "Conferir" do cupom já ativado, ou
-// o padrão da campanha (lista.mercadolivre.com.br/_Container_<campanha>).
-export function linkDosProdutos(campanha, conferir) {
+// o padrão da campanha (lista.mercadolivre.com.br/_Container_<campanha>). O
+// padrão às vezes abre vazio: `products_checked` diz se o link veio da página.
+function listaDaPagina(conferir) {
   try {
     const url = new URL(String(conferir || ""));
     if (url.protocol === "https:" && url.hostname === "lista.mercadolivre.com.br") return url.href;
-  } catch { /* sem link: usa o padrão */ }
-  return `https://lista.mercadolivre.com.br/_Container_${campanha}?coupon_campaign_id=${campanha}`;
+  } catch { /* sem link */ }
+  return "";
+}
+
+export function linkDosProdutos(campanha, conferir) {
+  return listaDaPagina(conferir) || `https://lista.mercadolivre.com.br/_Container_${campanha}?coupon_campaign_id=${campanha}`;
 }
 
 export function lerCupom(bruto, grupo, conferir) {
@@ -60,6 +72,8 @@ export function lerCupom(bruto, grupo, conferir) {
     expires_at: epoch(info.expiration_date),
     group: String(grupo || "").slice(0, 30),
     products_url: linkDosProdutos(campanha, conferir),
+    products_checked: Boolean(listaDaPagina(conferir)),
+    code: codigoDeDigitar(bruto),
   };
 }
 

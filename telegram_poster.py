@@ -1069,13 +1069,15 @@ def _bloco_resumo_cupom(cupom: dict, link: str = None, agora=None) -> str:
     regras = linhas_do_cupom({**cupom, "expira_em": None})
     if not titulo or titulo == codigo:
         titulo = next((r[2:] for r in regras if r.startswith("💸 ")), "") or "Cupom disponível"
-    # "15% OFF em Limpeza" e "10% OFF IBRAMED" viram "15% OFF · Limpeza".
+    # "15% OFF em Limpeza" vira "15% OFF · Limpeza".
     partes = re.fullmatch(r"((?:R\$ ?[\d.,]+|\d+ ?%) OFF)\s*(?:em\s+)?(.*)", titulo, re.IGNORECASE)
     desconto, onde = partes.groups() if partes else (titulo, "")
     if onde.lower() == "multicategoria":
         onde = "várias categorias"
-    elif onde.isupper() and " " in onde:
-        onde = onde.capitalize()
+    elif codigo and re.sub(r"^com\s+", "", onde, flags=re.IGNORECASE).upper() == codigo.upper():
+        onde = ""   # "30% OFF com GARANTIDO": o código já tem a linha dele
+    elif onde.isupper() and (" " in onde or len(onde) > 4):
+        onde = onde.capitalize()   # "IBRAMED" sozinho parecia um código para copiar
     destaque = f"<b>{html.escape(desconto)}</b>"
     if link:
         alvo = html.escape(seguranca.validar_url_https_publica(link, "Link do cupom"), quote=True)
@@ -1113,7 +1115,14 @@ def texto_resumo_cupons(cupons: list, links: dict, agora=None) -> str:
         if len(lojas) > 1:
             blocos.append(f"<b>{html.escape(loja.upper())}</b>")
         blocos += [_bloco_resumo_cupom(c, links.get(c["id"]), agora) for c in cupons if str(c["fonte"]) == loja]
-    return "\n\n".join([*blocos, "👆 Toque no desconto para abrir."])
+    com_codigo = [c for c in cupons if str(c.get("codigo") or "").strip()]
+    rodape = ["👆 Toque no desconto para abrir."]
+    if com_codigo:
+        rodape.append("🔑 Toque no código para copiar.")
+    if len(com_codigo) < len(cupons):
+        rodape.append("✅ " + ("Os outros não têm" if com_codigo else "Não precisa de")
+                      + " código: é só ativar na página da loja.")
+    return "\n\n".join([*blocos, "\n".join(rodape)])
 
 
 def postar_resumo_cupons(cupons: list, links: dict, link_todos: str = None) -> None:

@@ -405,7 +405,8 @@ def salvar_cupom(cupom: dict, agora=None):
         con.execute(
             "INSERT INTO cupons_ativos(id,fonte,codigo,titulo,tipo,condicao,destino,ativo_em,expira_em,visto_em) "
             "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
-            "titulo=excluded.titulo,tipo=excluded.tipo,condicao=excluded.condicao,destino=excluded.destino,ativo_em=excluded.ativo_em,"
+            "codigo=excluded.codigo,titulo=excluded.titulo,tipo=excluded.tipo,condicao=excluded.condicao,"
+            "destino=excluded.destino,ativo_em=excluded.ativo_em,"
             "expira_em=excluded.expira_em,visto_em=excluded.visto_em",
             (str(cupom["id"]), str(cupom["fonte"]), str(cupom.get("codigo") or ""),
              str(cupom.get("titulo") or cupom.get("codigo") or "Voucher"),

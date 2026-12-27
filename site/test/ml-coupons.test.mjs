@@ -25,7 +25,7 @@ test('extensão: lê só os cupons públicos de campanha, sem repetir',()=>{
   assert.deepEqual(cupons.map(c=>c.id),['14034559','444444']);
   assert.deepEqual(cupons[0],{id:'14034559',title:'20% OFF em LIQUIDA',min_text:'Sem compra mínima.',cap_text:'Limite de R$ 1.000',
     min_value:0,cap_value:1000,starts_at:Date.parse('2026-11-05T14:15Z')/1000,expires_at:Date.parse('2026-12-01T02:59Z')/1000,group:'ce_vertical',
-    products_url:'https://lista.mercadolivre.com.br/_Container_14034559?coupon_campaign_id=14034559'});
+    products_url:'https://lista.mercadolivre.com.br/_Container_14034559?coupon_campaign_id=14034559',products_checked:false,code:''});
   assert.equal(cupons[1].min_value,1100.01);
   assert.equal(JSON.stringify(cupons).includes('TOKENSECRETO'),false);   // o token pessoal não sai
   assert.equal(valorEmReais('Limite de R$ 10.000'),10000);
@@ -95,6 +95,20 @@ test('site: encerrados ficam recolhidos no fim e fora da contagem; R$ 79,9 vira 
   assert.doesNotMatch(await abrir([cupom('a',agora+3600)]),/coupons-ended/);
   assert.match(await abrir([cupom('b',agora-60)]),/Nenhum cupom ativo agora[\s\S]*1 cupom encerrado/);
   assert.equal(centavos('R$ 15,55 e R$ 7,5'),'R$ 15,55 e R$ 7,50');
+});
+
+test('extensão: só o código de digitar sai; o token pessoal dos outros cupons, nunca',()=>{
+  const dados=(c,exibidos=[])=>`<script>_n.ctx.r=${JSON.stringify({appProps:{pageProps:{landingData:{groupings:[{key:'price',rawCoupons:c,coupons:exibidos}]}}}})};</script>`;
+  const um=extra=>cupom('14189993','35% OFF','Em produtos selecionados','Sem compra mínima.','Limite de R$ 500',undefined,extra);
+  const lista='https://lista.mercadolivre.com.br/_Container_aff-list-75?coupon_campaign_id=14189993';
+  const [vip]=lerCupons(dados([um({code:'MELIVIP35',activation_type:'INPUT_CODE'})],[{campaignId:'14189993',action:{type:'link',value:lista}}]));
+  assert.deepEqual([vip.code,vip.products_url,vip.products_checked],['MELIVIP35',lista,true]);
+  for(const extra of [{code:'MELIVIP35',activation_type:'EU_QUERO'},{code:'a'.repeat(88),activation_type:'INPUT_CODE'},{code:'MELIVIP35'}]){
+    assert.equal(lerCupons(dados([um(extra)]))[0].code,'');
+  }
+  assert.equal(lerCupons(dados([um({})],[{campaignId:'14189993',action:{type:'link',value:'nada'}}]))[0].products_checked,false);
+  assert.deepEqual([cleanCoupon({...bom,code:'MELIVIP35',products_checked:true},1_900_000_000)].map(c=>[c.code,c.products_checked]),[['MELIVIP35',true]]);
+  assert.deepEqual([cleanCoupon({...bom,code:'<b>x</b>',products_checked:'sim'},1_900_000_000)].map(c=>[c.code,c.products_checked]),[['',false]]);
 });
 
 import {linkDosProdutos} from '../../extensao/mercadolivre/cupons.js';
