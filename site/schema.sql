@@ -140,3 +140,20 @@ CREATE TABLE IF NOT EXISTS uso_d1 (
   lidas INTEGER NOT NULL,
   medido_em INTEGER NOT NULL
 );
+
+-- Controles do painel (migração 0040).
+CREATE TABLE IF NOT EXISTS controle_estado (
+  id INTEGER PRIMARY KEY CHECK (id=1),
+  dados TEXT NOT NULL,
+  atualizado_em INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS controle_pedidos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  itens TEXT NOT NULL,
+  antes TEXT NOT NULL,
+  estado TEXT NOT NULL DEFAULT 'pendente',
+  erro TEXT,
+  criado_em INTEGER NOT NULL,
+  respondido_em INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_controle_abertos ON controle_pedidos (id) WHERE estado IN ('pendente','aplicando');

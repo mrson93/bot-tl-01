@@ -47,7 +47,7 @@ export async function adminIdentity(request,env) {
     if(!verified||!email||!allowed.has(email)||!audiences.includes(expectedAudience)||
        Number(payload.exp)<=now||Number(payload.nbf||0)>now+60||
        String(payload.iss||'')!==`https://${team}`) return null;
-    return {email};
+    return {email,desde:Number(payload.iat)||0};
   } catch {
     return null;
   }

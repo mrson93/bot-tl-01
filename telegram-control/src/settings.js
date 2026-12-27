@@ -64,7 +64,7 @@ export const SETTINGS = Object.freeze({
     hint: "Mais páginas encontram mais produtos, mas aumentam o tempo da consulta.",
   },
   PICO_PRIORIZA_MAIS_VENDIDOS: {
-    category: "selecao", label: "Campeões Shopee no pico", type: "boolean", default: "true",
+    category: "selecao", label: "Campeões Shopee no pico", type: "boolean", default: "false",
     hint: "Reserva a primeira vaga do horário de pico para um campeão de vendas que passe em todos os filtros.",
   },
   PICO_JANELA_VENDAS_DIAS: {
@@ -89,11 +89,11 @@ export const SETTINGS = Object.freeze({
     hint: "Produtos sem avaliação continuam permitidos.",
   },
   MIN_SALES: {
-    category: "filtros", label: "Vendas mínimas", type: "integer", default: "50", min: 0, max: 1000000,
+    category: "filtros", label: "Vendas mínimas", type: "integer", default: "100", min: 0, max: 1000000,
     hint: "Lojas que não informam vendas, como a Amazon, não usam este filtro.",
   },
   MIN_PRICE: {
-    category: "filtros", label: "Preço mínimo (R$)", type: "float", default: "10", min: 0, max: 10000,
+    category: "filtros", label: "Preço mínimo (R$)", type: "float", default: "15", min: 0, max: 10000,
     hint: "Evita ofertas muito baratas que ocupam espaço e geram pouco retorno.",
   },
   MIN_GANHO: {
@@ -147,11 +147,11 @@ export const SETTINGS = Object.freeze({
     hint: "Permite repetir antes do prazo se o preço cair pelo menos este percentual.",
   },
   DIVERSIDADE_JANELA_POSTS: {
-    category: "variedade", label: "Janela de variedade", type: "integer", default: "3", min: 1, max: 20,
+    category: "variedade", label: "Janela de variedade", type: "integer", default: "6", min: 1, max: 20,
     hint: "Quantidade de publicações recentes usada para evitar produtos parecidos.",
   },
   SIMILARIDADE_MAXIMA: {
-    category: "variedade", label: "Similaridade máxima", type: "float", default: "0.68", min: 0.2, max: 0.95,
+    category: "variedade", label: "Similaridade máxima", type: "float", default: "0.55", min: 0.2, max: 0.95,
     hint: "Quanto menor, mais rígida é a proteção contra produtos semelhantes.",
   },
   DIAS_BLOQUEIO_PRODUTO_SEMELHANTE: {
@@ -267,7 +267,7 @@ export const SETTINGS = Object.freeze({
     hint: "Por quantos dias conversões antigas influenciam a seleção.",
   },
   AB_TEST_ATIVO: {
-    category: "selecao", label: "Teste A/B de chamada", type: "boolean", default: "true",
+    category: "selecao", label: "Teste A/B de chamada", type: "boolean", default: "false",
     hint: "Compara chamadas humanas com aberturas objetivas.",
   },
   TITULO_MAX_CARACTERES: {

@@ -17,6 +17,7 @@ import { apagarCupomDoRadar, runRadarCupons } from "./radar.js";
 import { comandoConvites, registrarMembro } from "./canal.js";
 import { PREFIXO as PREFIXO_VOTO, registrarVoto } from "./votos.js";
 import { checarUsoD1 } from "./uso-d1.js";
+import { runControles } from "./controles.js";
 import { MINUTO_SAUDE, coletaAtrasada, handleMonitorCommand, intervaloDoMonitor, isMonitorCommand, monitorDue, textoColetaAtrasada } from "./monitor.js";
 
 const MODES = Object.freeze({
@@ -309,7 +310,8 @@ async function setMode(env, mode, fetchImpl) {
   await setVariable(env, "BOT_MODE", mode, fetchImpl);
 }
 
-async function recordAudit(env, entry, fetchImpl) {
+// Uma mudança ou várias de uma vez (o painel do site manda em lote).
+async function recordAudit(env, entries, fetchImpl) {
   try {
     const variables = await getVariables(env, fetchImpl);
     let previous = [];
@@ -319,12 +321,14 @@ async function recordAudit(env, entry, fetchImpl) {
     } catch {
       previous = [];
     }
-    const history = [...previous, {
-      at: new Date().toISOString(),
+    const at = new Date().toISOString();
+    const history = [...previous, ...[entries].flat().map((entry) => ({
+      at,
       key: entry.key,
       before: String(entry.before),
       after: String(entry.after),
-    }].slice(-10);
+      ...(entry.via ? { via: entry.via } : {}),
+    }))].slice(-30);
     await setVariable(env, AUDIT_VARIABLE, JSON.stringify(history), fetchImpl);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "audit_error";
@@ -873,17 +877,19 @@ async function showPanel(env, chatId, fetchImpl) {
   return sendMessage(env, chatId, panelText(), fetchImpl, panelKeyboard(mode));
 }
 
+// O prazo antigo pode ter sido calculado no modo Econômico (120 min fora do
+// pico). Recalcular evita que o Normal/Rápido espere esse prazo antigo.
+async function rescheduleForMode(env, mode, fetchImpl) {
+  const variables = await getVariables(env, fetchImpl);
+  const hour = Number.parseInt(brasiliaTime(new Date()).hour, 10);
+  const minutes = automaticIntervalMinutes(mode, hoursVariable(variables).includes(hour));
+  await setVariable(env, NEXT_AUTOMATIC_DISPATCH_AT, Date.now() + minutes * 60000, fetchImpl);
+}
+
 async function chooseMode(env, chatId, mode, callbackId, fetchImpl) {
   const before = await getMode(env, fetchImpl);
   await setMode(env, mode, fetchImpl);
-  if (before !== mode && mode !== "pausado") {
-    // O prazo antigo pode ter sido calculado no modo Econômico (120 min fora
-    // do pico). Recalcular evita que o Normal/Rápido espere esse prazo antigo.
-    const variables = await getVariables(env, fetchImpl);
-    const hour = Number.parseInt(brasiliaTime(new Date()).hour, 10);
-    const minutes = automaticIntervalMinutes(mode, hoursVariable(variables).includes(hour));
-    await setVariable(env, NEXT_AUTOMATIC_DISPATCH_AT, Date.now() + minutes * 60000, fetchImpl);
-  }
+  if (before !== mode && mode !== "pausado") await rescheduleForMode(env, mode, fetchImpl);
   await recordAudit(env, { key: "BOT_MODE", before, after: mode }, fetchImpl);
   await answerCallback(env, callbackId, `Modo ${MODES[mode].label} ativado`, fetchImpl);
   await sendMessage(
@@ -1340,6 +1346,16 @@ export async function runDailyPrices(controller, env, fetchImpl = fetch) {
   return response.ok;
 }
 
+function runPanelControls(controller, env, fetchImpl) {
+  return runControles(env, Math.floor(Number(controller?.scheduledTime || Date.now()) / 1000), MODES, {
+    getVariables: () => getVariables(env, fetchImpl),
+    setVariable: (name, value) => setVariable(env, name, value, fetchImpl),
+    recordAudit: (entries) => recordAudit(env, entries, fetchImpl),
+    recalcularRitmo: (mode) => rescheduleForMode(env, mode, fetchImpl),
+    avisar: (text) => sendMessage(env, adminId(env), text, fetchImpl, null),
+  });
+}
+
 export async function runScheduledTasks(controller, env, fetchImpl = fetch) {
   // Espera todas: falha do GitHub não pode encerrar o radar e o monitor no meio.
   const resultados = await Promise.allSettled([
@@ -1351,6 +1367,9 @@ export async function runScheduledTasks(controller, env, fetchImpl = fetch) {
     }),
     runDailyPrices(controller, env, fetchImpl).catch(() => {
       console.error(JSON.stringify({ event: "daily_prices_failed" }));
+    }),
+    runPanelControls(controller, env, fetchImpl).catch((error) => {
+      console.error(JSON.stringify({ event: "panel_controls_failed", reason: String(error?.message || error).slice(0, 80) }));
     }),
     runRadarCupons(controller, env, fetchImpl).catch((error) => {
       console.error(JSON.stringify({ event: "radar_cupons_failed", reason: String(error?.message || error).slice(0, 80) }));
