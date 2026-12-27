@@ -2874,7 +2874,7 @@ def atualizar_painel_seguro() -> None:
         print(f"⚠️ Relatório do painel falhou: {seguranca.redigir_segredos(e)}")
     try:
         saude.publicar([f.NOME for f in fontes_ativas()],
-                       [c.NOME for c in CANAIS + [site_publisher] if c.esta_configurada()])
+                       [c.NOME for c in CANAIS if c.esta_configurada()] + [site_publisher.NOME])
     except Exception as e:
         print(f"⚠️ Saúde do painel falhou: {seguranca.redigir_segredos(e)}")
 

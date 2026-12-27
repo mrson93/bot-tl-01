@@ -86,6 +86,20 @@ class RetratoTests(ComBanco):
              patch.object(main.saude, "publicar", side_effect=RuntimeError("y")):
             main.atualizar_painel_seguro()
 
+    def test_fim_da_rodada_manda_o_retrato_de_verdade(self):
+        # Só a internet é simulada: um nome de função errado tem que aparecer aqui.
+        resposta = Mock(status_code=200)
+        with patch.object(main.relatorio, "atualizar_painel_se_devido"), \
+             patch.object(site_publisher, "esta_configurado", return_value=True), \
+             patch.object(site_publisher, "_api_path", side_effect="https://site.test{}".format), \
+             patch.object(site_publisher.requests, "post", return_value=resposta) as post, \
+             patch("builtins.print") as escrever:
+            main.atualizar_painel_seguro()
+        self.assertEqual([], [c.args for c in escrever.call_args_list if "falhou" in str(c)])
+        dados = post.call_args.kwargs["json"]["dados"]
+        self.assertIn("Site", [canal["nome"] for canal in dados["canais"]])
+        self.assertEqual({f.NOME for f in main.fontes_ativas()}, {loja["nome"] for loja in dados["lojas"]})
+
     def test_envio_usa_o_token_do_site(self):
         resposta = Mock(status_code=200)
         with patch.object(site_publisher.requests, "post", return_value=resposta) as post, \
