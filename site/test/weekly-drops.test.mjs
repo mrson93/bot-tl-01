@@ -120,7 +120,7 @@ test('maiores quedas: porcentagem, termômetro, links seguros e nada de quem mon
   assert.match(pagina,/Maiores quedas de hoje/);
   assert.match(pagina,/−25%/);
   assert.match(pagina,/Fone &lt;b&gt;/);
-  assert.match(pagina,/href="https:\/\/www.mercadolivre.com.br\/p\/MLB111\?matt_tool=1" rel="nofollow sponsored"/);
+  assert.match(pagina,/href="https:\/\/www.mercadolivre.com.br\/p\/MLB111\?matt_tool=1" target="_blank" rel="nofollow sponsored noopener"/);
   assert.doesNotMatch(pagina,/golpe\.example/);
   const vazia=await (await paginaQuedasDeHoje({DB:fakeDb()},agora)).text();
   assert.match(vazia,/Nenhuma queda forte hoje/);

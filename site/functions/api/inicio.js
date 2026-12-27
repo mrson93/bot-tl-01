@@ -1,6 +1,6 @@
 import {json} from '../_lib.js';
 import {discoveryRows} from '../_discovery.js';
-import {offerPath} from '../_site.js';
+import {offerPath,tituloCurto} from '../_site.js';
 
 // Dados dos blocos do topo da página inicial, numa chamada só (cache de 5 min):
 // "Caiu agora" (3 maiores quedas), oferta do dia (menor preço já visto com o
@@ -8,7 +8,7 @@ import {offerPath} from '../_site.js';
 const DIA=86400, FUSO=3*3600;
 const diaDe=epoch=>new Date((Number(epoch)-FUSO)*1000).toISOString().slice(0,10);
 
-const resumo=(o,extra={})=>({id:o.id,titulo:String(o.title||'').slice(0,120),preco:Number(o.price)||0,
+const resumo=(o,extra={})=>({id:o.id,titulo:tituloCurto(o,70),preco:Number(o.price)||0,
   loja:o.source||null,imagem:o.image_url||null,caminho:offerPath(o),...extra});
 
 export async function dadosInicio(env,now=Math.floor(Date.now()/1000)) {

@@ -55,7 +55,7 @@ function cartao(item) {
     +(item.preco_max?`<p class="meta">As opções vão até ${html(money(item.preco_max))}</p>`:'')
     +(item.cupom?`<div class="offer-flags"><span>Cupom ${html(item.cupom.codigo)}${item.cupom.condicao?` · ${html(item.cupom.condicao)}`:''}</span></div>`:'')
     +`<p class="card-store"><a class="store-link" href="${html(item.alerta)}" rel="nofollow">🔔 Criar alerta de preço</a></p>`
-    +`<a class="buy" href="${html(item.link)}" rel="nofollow sponsored">Ver na loja ↗</a></div></article>`;
+    +`<a class="buy" href="${html(item.link)}" target="_blank" rel="nofollow sponsored noopener">Ver na loja ↗</a></div></article>`;
 }
 
 export async function paginaQuedasDeHoje(env,now=Math.floor(Date.now()/1000)) {

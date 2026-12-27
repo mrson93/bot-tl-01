@@ -42,7 +42,7 @@ export function card(item){
     :'<span class="story-placeholder" aria-hidden="true">🛍️</span>';
   const antes=item.antes&&item.queda
     ?`<small class="achados-antes">${item.media_30d?'média de 30 dias':'antes'}: <s>${html(money(item.antes))}</s> · -${item.queda}%</small>`:'';
-  return `<article class="story-offer-card"><div class="story-offer-media"><span class="achados-numero" aria-hidden="true">${item.n}</span>${imagem}</div><div class="story-offer-body"><div class="card-kicker"><span class="source">${item.n}. ${html(item.loja||'Loja')}</span></div><h2>${html(item.titulo)}</h2><span class="price">${html(money(item.preco))}</span>${antes}<a class="buy" href="${html(item.link)}" rel="nofollow sponsored noopener">Ver na loja ↗</a></div></article>`;
+  return `<article class="story-offer-card"><div class="story-offer-media"><span class="achados-numero" aria-hidden="true">${item.n}</span>${imagem}</div><div class="story-offer-body"><div class="card-kicker"><span class="source">${item.n}. ${html(item.loja||'Loja')}</span></div><h2>${html(item.titulo)}</h2><span class="price">${html(money(item.preco))}</span>${antes}<a class="buy" href="${html(item.link)}" target="_blank" rel="nofollow sponsored noopener">Ver na loja ↗</a></div></article>`;
 }
 
 // Top 5 dos Stories: vale enquanto a sequência pode estar no ar (24 h) e um

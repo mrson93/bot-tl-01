@@ -1,5 +1,5 @@
 export const SITE='https://canaltabarato.com.br';
-export const STYLESHEET='/styles.css?v=20261226-4';
+export const STYLESHEET='/styles.css?v=20261227-1';
 const CLOUDFLARE_ANALYTICS=`<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"b38a565601354278a8c4050fbda67923"}'></script>`;
 const GOOGLE_ANALYTICS='<script src="/google-analytics.js?v=20260930-1" defer></script>';
 const GOOGLE_ADSENSE='<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5239970037930660" crossorigin="anonymous"></script>';
@@ -29,6 +29,33 @@ export function shorten(value,limit) {
   if(text.length<=limit) return text;
   const cut=text.slice(0,limit-1);
   return `${cut.slice(0,Math.max(cut.lastIndexOf(' '),limit-18)).trim()}…`;
+}
+
+// Título que chega cortado da loja (a Shopee para em 120 letras, a lista da
+// Amazon perto de 122 e o nosso limite é 180): tira o pedaço de palavra do fim
+// e a ligação que sobra ("… e indicador de"). Também conserta "InoxidáVel".
+const CORTE={Shopee:[120,120],Amazon:[121,123]};
+const SOBRA=/(?:\s+(?:de|da|do|das|dos|e|ou|a|o|com|para|por|em|no|na|sem)|[\s|,;:/(–—-]+)$/;
+export function tituloLimpo(offer) {
+  let texto=String(offer?.title||'').replace(/\s+/g,' ').trim()
+    .replace(/([áéíóúâêôãõàç])([A-ZÁÉÍÓÚÂÊÔÃÕÀÇ])(?=[a-záéíóúâêôãõàç]|\b)/g,(_,a,b)=>a+b.toLowerCase());
+  const [de,ate]=CORTE[offer?.source]||[0,0],n=texto.length;
+  if(n>=179||n>=de&&n<=ate) texto=texto.slice(0,Math.max(texto.lastIndexOf(' '),60));
+  while(SOBRA.test(texto)&&texto.length>20) texto=texto.replace(SOBRA,'');
+  return texto;
+}
+
+// Nome do cartão: cabe em duas linhas sem partir palavra. O completo fica na
+// página da oferta. Se a primeira parte (antes de " | ") já diz tudo, basta ela.
+export function tituloCurto(offer,limite=58) {
+  const texto=tituloLimpo(offer),parte=texto.split(/\s+[|–—]\s+/)[0].trim();
+  if(texto.length<=limite) return texto;
+  if(parte.length>=25&&parte.length<=limite) return parte;
+  let curto=parte.length>=25?parte:texto;
+  curto=curto.slice(0,limite);
+  curto=curto.slice(0,Math.max(curto.lastIndexOf(' '),20));
+  while(SOBRA.test(curto)&&curto.length>20) curto=curto.replace(SOBRA,'');
+  return `${curto}…`;
 }
 
 export function slugify(value) {
@@ -255,7 +282,7 @@ export function offerCard(offer) {
   const flags=[offer.payment_label,couponActive(offer)?`Cupom ${offer.coupon_code}`:''].filter(Boolean);
   const status=offer.availability==='unverified'?'<span class="check-pending">Revisando disponibilidade</span>':'';
   const insight=offer.insight_label?`<p class="analysis-chip">${html(offer.insight_label)}</p>`:'';
-  return `<article class="offer-card"><div class="offer-media">${discount?`<span class="discount">−${Math.round(discount)}%</span>`:''}${NIVEL_PRECO[offer.price_level]?`<span class="price-level level-${offer.price_level}" title="Comparado com os últimos 30 dias">${NIVEL_PRECO[offer.price_level]}</span>`:''}<a class="offer-detail-link" href="${offerPath(offer)}"><img src="${html(miniatura(offer.image_url))}" alt="${html(offer.title)}" loading="lazy"></a></div><div class="offer-body"><div class="card-kicker"><span class="source">${html(offer.source)}</span></div>${status}${insight}<h3><a class="title-link" href="${offerPath(offer)}">${html(offer.title)}</a></h3>${flags.length?`<div class="offer-flags">${flags.map(flag=>`<span>${html(flag)}</span>`).join('')}</div>`:''}<div class="card-price"><span class="price">${html(money(offer.price))}</span>${offer.original_price&&!inflado&&!antigo?`<span class="was">${html(money(offer.original_price))}</span>`:''}</div>${priceCheckHtml(offer)}<p class="meta">${rating}${sales}</p><p class="card-store">${store}</p><a class="buy" href="/go/${encodeURIComponent(offer.id)}" rel="nofollow sponsored">Ver oferta ↗</a></div></article>`;
+  return `<article class="offer-card"><div class="offer-media">${discount?`<span class="discount">−${Math.round(discount)}%</span>`:''}${NIVEL_PRECO[offer.price_level]?`<span class="price-level level-${offer.price_level}" title="Comparado com os últimos 30 dias">${NIVEL_PRECO[offer.price_level]}</span>`:''}<a class="offer-detail-link" href="${offerPath(offer)}"><img src="${html(miniatura(offer.image_url))}" alt="${html(offer.title)}" loading="lazy"></a></div><div class="offer-body"><div class="card-kicker"><span class="source">${html(offer.source)}</span></div>${status}${insight}<h3><a class="title-link" href="${offerPath(offer)}" title="${html(offer.title)}">${html(tituloCurto(offer))}</a></h3>${flags.length?`<div class="offer-flags">${flags.map(flag=>`<span>${html(flag)}</span>`).join('')}</div>`:''}<div class="card-price"><span class="price">${html(money(offer.price))}</span>${offer.original_price&&!inflado&&!antigo?`<span class="was">${html(money(offer.original_price))}</span>`:''}</div>${priceCheckHtml(offer)}<p class="meta">${rating}${sales}</p><p class="card-store">${store}</p><a class="buy" href="/go/${encodeURIComponent(offer.id)}" target="_blank" rel="nofollow sponsored noopener">Ver oferta ↗</a></div></article>`;
 }
 
 export function notFound(title='Página não encontrada') {

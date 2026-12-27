@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
 import {montarFila,onRequestGet,onRequestPost} from '../functions/api/fila-precos.js';
 import {PAUSA_FILA_MS,relerAntigas} from '../../extensao/conferencia.js';
 
@@ -27,21 +28,41 @@ function site(){
 }
 const am=n=>`amazon_B00000000${n}`,ml=n=>`mercadolivre_MLB100000${n}`;
 
-test('fila: só ofertas com clique e sem leitura há mais de 24 h, mais clicadas primeiro, 3 da Amazon e 2 do ML',async()=>{
+test('fila: clicadas primeiro, só o que está há mais de 24 h sem leitura e tem página',async()=>{
   const s=site();
   s.oferta(am(1),{cliques:1});s.oferta(am(2),{cliques:9});s.oferta(am(3),{cliques:5});s.oferta(am(4),{cliques:3});
   s.oferta(am(5),{cliques:50,dias:0.5});               // lida hoje
-  s.oferta(am(6),{cliques:0});                         // ninguém clicou
-  s.oferta(am(7),{cliques:50,cliqueHa:40});            // clique antigo
+  s.oferta(am(6),{cliques:0,dias:40});                 // ninguém clicou e já saiu das listas
+  s.oferta(am(7),{cliques:50,cliqueHa:40,dias:40});    // clique antigo
   s.oferta(am(8),{cliques:50,situacao:'unavailable'});
   s.oferta(ml(1),{cliques:2});s.oferta(ml(2),{cliques:4});s.oferta(ml(3),{cliques:1});
   s.oferta(ml(4),{cliques:50,destino:'https://produto.mercadolivre.com.br/MLB-1'});   // sem página pelo código
   s.oferta('shopee_1_2',{cliques:50,fonte:'Shopee'});
-  assert.deepEqual((await montarFila(s.env)).sort(),[am(2),am(3),am(4),ml(1),ml(2)].sort());
+  assert.deepEqual((await montarFila(s.env)).sort(),[am(1),am(2),am(3),am(4),ml(1),ml(2),ml(3)].sort());
   assert.equal((await montarFila(s.env))[0],am(2));
   assert.equal((await s.get(BOT)).status,401);
   assert.equal((await s.post(BOT,{tentados:[am(1)]})).status,401);
   assert.equal((await s.post(EXT,{leituras:[]})).status,400);
+});
+
+test('fila: 4 por loja, com vaga para a que falhou, as clicadas e as paradas que ninguém clicou',async()=>{
+  const s=site();
+  for(const n of [1,2,3,4]) s.oferta(am(n),{cliques:10-n});
+  s.oferta(am(5),{cliques:0,dias:20});s.oferta(am(6),{cliques:0,dias:9});
+  assert.deepEqual(await montarFila(s.env),[am(1),am(2),am(5),am(6)]);
+  s.oferta(am(7),{cliques:0,dias:3,situacao:'unverified'});
+  assert.deepEqual(await montarFila(s.env),[am(7),am(1),am(2),am(5)]);
+  // As consultas novas usam o índice da fila, sem varrer o catálogo.
+  s.b.exec(readFileSync(new URL('../migrations/0037_indice_fila.sql',import.meta.url),'utf8'));
+  const sqls=[],preparar=s.env.DB.prepare;
+  s.env.DB.prepare=sql=>{sqls.push(sql);return preparar(sql);};
+  await montarFila(s.env);
+  const novas=sqls.filter(q=>q.startsWith('SELECT o.id FROM offers o'));
+  assert.equal(novas.length,3);
+  for(const q of novas){
+    const plano=s.b.prepare(`EXPLAIN QUERY PLAN ${q}`).all(...(q.includes('?1')?['Amazon',0,1]:[])).map(x=>x.detail).join(' | ');
+    assert.match(plano,/SEARCH o USING INDEX idx_offers_fila/);
+  }
 });
 
 test('leituras corrigem a oferta; duvidosa não mexe no preço e espera 3 dias; esgotada só sai na terceira',async()=>{
@@ -59,10 +80,11 @@ test('leituras corrigem a oferta; duvidosa não mexe no preço e espera 3 dias; 
   assert.deepEqual([...v(ml(1)),s.ler(ml(1)).payment_label],[90,200,55,'Preço no Pix']);
   assert.equal(s.ler(ml(2)).availability,'unverified');
   assert.equal(s.b.prepare('SELECT COUNT(*) n FROM offer_prices').get().n,3);
-  assert.deepEqual(await montarFila(s.env),[]);     // nenhuma volta hoje
+  assert.deepEqual(await montarFila(s.env),[]);     // nenhuma volta agora
+  assert.deepEqual(await montarFila(s.env,AGORA+4*3600+60),[ml(2)]);   // a que falhou volta em 4 h
   const amanha=AGORA+DIA+60;
   assert.deepEqual((await montarFila(s.env,amanha)).sort(),[am(1),am(2),ml(1),ml(2)].sort());
-  assert.ok((await montarFila(s.env,AGORA+3*DIA+60)).length===5);
+  assert.equal((await montarFila(s.env,AGORA+3*DIA+60)).length,6);
   for(const status of ['unverified','unavailable']){
     await s.post(EXT,{tentados:[ml(2)],leituras:[{id:ml(2),disponivel:false}]});
     assert.equal(s.ler(ml(2)).availability,status);

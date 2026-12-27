@@ -9,7 +9,7 @@ function card(story,now,numero) {
   const image=story.image_url
     ?`<img src="${html(story.image_url)}" alt="${html(story.title)}" loading="lazy">`
     :'<span class="story-placeholder" aria-hidden="true">🛍️</span>';
-  return `<article class="story-offer-card"><div class="story-offer-media">${numero?`<span class="achados-numero story-numero">${numero}</span>`:''}${image}</div><div class="story-offer-body"><div class="card-kicker"><span class="source">${html(source)}</span><time>${html(ageLabel(story.published_at,now))}</time></div><h2>${html(story.title)}</h2><span class="price">${html(money(story.price))}</span><a class="buy" href="/story-go/${encodeURIComponent(story.media_id)}" rel="nofollow sponsored">Ver esta oferta ↗</a></div></article>`;
+  return `<article class="story-offer-card"><div class="story-offer-media">${numero?`<span class="achados-numero story-numero">${numero}</span>`:''}${image}</div><div class="story-offer-body"><div class="card-kicker"><span class="source">${html(source)}</span><time>${html(ageLabel(story.published_at,now))}</time></div><h2>${html(story.title)}</h2><span class="price">${html(money(story.price))}</span><a class="buy" href="/story-go/${encodeURIComponent(story.media_id)}" target="_blank" rel="nofollow sponsored noopener">Ver esta oferta ↗</a></div></article>`;
 }
 
 export async function onRequestGet({env}) {

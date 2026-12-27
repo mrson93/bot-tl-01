@@ -79,6 +79,9 @@ async function votosDosCupons(db) {
   }catch{return new Map();}
 }
 
+// "R$ 79,9" (como a loja escreve) vira "R$ 79,90".
+export const centavos=texto=>String(texto||'').replace(/(R\$\s?\d[\d.]*,\d)(?!\d)/g,(_,v)=>`${v}0`);
+
 export function couponCard(coupon) {
   if(coupon.ended){
     return `<article class="coupon-card coupon-ended"><div class="coupon-card-head"><span>${html(coupon.source)}</span><small>Encerrado</small></div><strong class="coupon-code coupon-title"><s>${html(coupon.code||coupon.title||'Cupom')}</s></strong><p>Este cupom acabou ou saiu da página da loja. Os próximos aparecem aqui assim que forem liberados.</p></article>`;
@@ -98,7 +101,7 @@ export function couponCard(coupon) {
   const voucherAction=!hasCode
     ?`<p class="coupon-hint">Não precisa de código: toque em Ativar cupom, entre na sua conta, toque em Aplicar neste cupom e compre normalmente — o desconto entra sozinho.</p><div class="coupon-actions coupon-actions-single"><a class="buy" href="${html(href)}" target="_blank" rel="nofollow sponsored noopener">✅ Ativar cupom ↗</a></div>`:'';
   const votos=linhaVotos(coupon);
-  return `<article class="coupon-card"><div class="coupon-card-head"><span>${html(coupon.source)}</span><small>${html(validity)}</small></div>${primaryAction}${coupon.condition?`<p>${html(coupon.condition)}</p>`:'<p>Confira as condições no aplicativo antes de finalizar.</p>'}${origin}${voucherAction}${votos}${datas}</article>`;
+  return `<article class="coupon-card"><div class="coupon-card-head"><span>${html(coupon.source)}</span><small>${html(validity)}</small></div>${primaryAction}${coupon.condition?`<p>${html(centavos(coupon.condition))}</p>`:'<p>Confira as condições no aplicativo antes de finalizar.</p>'}${origin}${voucherAction}${votos}${datas}</article>`;
 }
 
 function storeShortcuts(stores) {
@@ -140,8 +143,11 @@ export async function onRequestGet({env,request}) {
   const canonical=`${SITE}/cupons`;
   const title='Cupons de desconto ativos | Tá Barato';
   const description='Cupons encontrados em fontes oficiais e complementares, com condições e nosso link de afiliado para a loja.';
-  const cards=coupons.map(couponCard).join('');
+  // Os encerrados ficam recolhidos no fim: antes ocupavam quase metade da página.
+  const ativos=coupons.filter(c=>!c.ended),encerrados=coupons.filter(c=>c.ended);
+  const cards=ativos.map(couponCard).join('');
+  const fechados=encerrados.length?`<details class="coupons-ended"><summary>${encerrados.length===1?'1 cupom encerrado':`${encerrados.length} cupons encerrados`} nas últimas 24 horas</summary><div class="coupon-grid">${encerrados.map(couponCard).join('')}</div></details>`:'';
   const stores=storeResult.results||[];
   const regularStores=stores.filter(store=>store.slug!=='shopee-vip');
-  return responseHtml(canalNosLinks(request,`<!doctype html><html lang="pt-BR"><head>${head({title,description,canonical})}<script src="/coupons.js" defer></script></head><body>${header('coupons')}<main class="coupons-page"><div class="collection-heading"><p class="eyebrow">ECONOMIA EXTRA</p><h1>Cupons ativos</h1><p>Clique no código para copiá-lo e abrir a loja em uma nova aba. Confirme a validade e as condições antes de finalizar.</p><strong>${coupons.filter(c=>!c.ended).length} ${coupons.filter(c=>!c.ended).length===1?'benefício disponível':'benefícios disponíveis'}</strong></div>${vipBanner(stores)}${storeShortcuts(regularStores)}${coupons.length?`<div class="coupon-grid">${cards}</div>`:'<div class="empty"><span>🎟</span><h2>Nenhum cupom ativo agora</h2><p>Quando encontrarmos um código ou voucher válido, ele aparecerá aqui automaticamente.</p></div>'}</main>${footer()}</body></html>`));
+  return responseHtml(canalNosLinks(request,`<!doctype html><html lang="pt-BR"><head>${head({title,description,canonical})}<script src="/coupons.js" defer></script></head><body>${header('coupons')}<main class="coupons-page"><div class="collection-heading"><p class="eyebrow">ECONOMIA EXTRA</p><h1>Cupons ativos</h1><p>Clique no código para copiá-lo e abrir a loja em uma nova aba. Confirme a validade e as condições antes de finalizar.</p><strong>${ativos.length} ${ativos.length===1?'benefício disponível':'benefícios disponíveis'}</strong></div>${vipBanner(stores)}${storeShortcuts(regularStores)}${ativos.length?`<div class="coupon-grid">${cards}</div>`:'<div class="empty"><span>🎟</span><h2>Nenhum cupom ativo agora</h2><p>Quando encontrarmos um código ou voucher válido, ele aparecerá aqui automaticamente.</p></div>'}${fechados}</main>${footer()}</body></html>`));
 }

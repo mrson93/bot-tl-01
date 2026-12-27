@@ -1,4 +1,4 @@
-import {sqlPrecoVivo,precoAntigo} from '../_site.js';
+import {sqlPrecoVivo,precoAntigo,tituloCurto} from '../_site.js';
 import {json} from '../_lib.js';
 import {cachedJson} from '../_cache_json.js';
 import {COLUNAS_STATS,JOIN_STATS,statsProntos} from '../_offer_stats.js';
@@ -28,6 +28,7 @@ export function priceLevel(price,days,min,avg,anunciado=0) {
   return 'medio';
 }
 export function withPriceLevel({history_days,history_min,history_avg,...offer}) {
+  if(offer.title) offer.short_title=tituloCurto(offer);
   // Favorita com preço antigo: aparece, mas sem o desconto daquela época.
   if(precoAntigo(offer)) return {...offer,discount:0,original_price:null,price_level:null};
   return {...offer,price_level:priceLevel(offer.price,history_days,history_min,history_avg,descontoAnunciado(offer))};

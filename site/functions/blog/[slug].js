@@ -1,4 +1,4 @@
-import {SITE,footer,head,header,html,money,notFound,responseHtml,shorten} from '../_site.js';
+import {SITE,footer,head,header,html,money,notFound,responseHtml,shorten,tituloLimpo} from '../_site.js';
 import {articleBodyWithoutQuickAnswer,articleSidebarAd,articleSummary,articleTableOfContents,comparisonTable,editorialComparisonTable,editorialProductCard,renderArticleBody} from '../_blog.js';
 import {coverForPost} from '../_blog_covers.js';
 import {ensureMissingGuideModels} from '../_editorial_seed.js';
@@ -6,7 +6,7 @@ import {productLinks} from '../_blog_products.js';
 
 function relatedOffer(offer) {
   const checkedAt=Number(offer.last_checked_at)>0?new Date(Number(offer.last_checked_at)*1000).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'';
-  return `<article class="article-offer related-offer"><img src="${html(offer.image_url)}" alt="${html(offer.title)}" loading="lazy"><div><span>${html(offer.source)}</span><h3>${html(offer.title)}</h3><div class="product-price-panel"><span>Preço estimado</span><strong>${html(money(offer.price))}</strong><small>${checkedAt?`Consultado em ${html(checkedAt)} · `:''}Pode mudar</small></div><a class="buy offer-cta" href="/go/${encodeURIComponent(offer.id)}" rel="nofollow sponsored"><span>Conferir preço atual</span><b aria-hidden="true">→</b></a></div></article>`;
+  return `<article class="article-offer related-offer"><img src="${html(offer.image_url)}" alt="${html(offer.title)}" loading="lazy"><div><span>${html(offer.source)}</span><h3>${html(tituloLimpo(offer))}</h3><div class="product-price-panel"><span>Preço estimado</span><strong>${html(money(offer.price))}</strong><small>${checkedAt?`Consultado em ${html(checkedAt)} · `:''}Pode mudar</small></div><a class="buy offer-cta" href="/go/${encodeURIComponent(offer.id)}" target="_blank" rel="nofollow sponsored noopener"><span>Conferir preço atual</span><b aria-hidden="true">→</b></a></div></article>`;
 }
 
 export async function onRequestGet({params,env}) {

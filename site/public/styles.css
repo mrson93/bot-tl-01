@@ -98,6 +98,9 @@ h1 em{font-family:Georgia,serif;font-weight:400;color:var(--orange)}
 .coupon-votes{font-size:12px;font-weight:700;margin-top:8px;color:var(--muted)}.coupon-votes-bad{color:#b45309}
 .coupon-card.coupon-ended{opacity:.55;filter:grayscale(1)}
 .coupon-card.coupon-ended small{font-weight:800}
+.coupons-ended{margin-top:28px;border-top:1px solid var(--line);padding-top:18px}
+.coupons-ended>summary{cursor:pointer;font-weight:800;color:var(--muted);padding:6px 0}
+.coupons-ended[open]>summary{margin-bottom:14px}
 .price-check{margin:4px 0 0;font-size:12px;font-weight:700;color:var(--muted)}
 .price-check.check-fresh{color:#1f7a3d}
 .price-check.check-stale{color:#8a6500}

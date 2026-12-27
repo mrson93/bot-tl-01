@@ -4,17 +4,20 @@ import {limparLeitura} from './conferencia.js';
 
 // Releitura lenta das ofertas antigas que ainda recebem clique (26/12/2026: 108
 // da Amazon paradas há dias, porque nenhuma API lê a loja). A extensão pergunta
-// a cada 30 min, abre poucas páginas e devolve o que leu.
-//  GET  (token da extensão): {fila:[ids]}, as mais clicadas primeiro.
+// a cada 30 min, abre poucas páginas e devolve o que leu. Desde 27/12/2026
+// confere também as que ninguém clicou e seguem nas listas (link morto na
+// vitrine) e volta em 4 h na que falhou, para ela sair do site no mesmo dia.
+//  GET  (token da extensão): {fila:[ids]}: falhas, clicadas e paradas.
 //  POST (token da extensão): {tentados:[ids],leituras:[{id,preco,disponivel}]}.
 const MAX_REQUEST_BYTES=10_000;
-const POR_LOJA={amazon:3,mercadolivre:2};
+const POR_LOJA=4;
 const MAX_IDS=12;
 const ID=/^(amazon_[A-Z0-9]{10}|mercadolivre_MLB\d{6,15})$/;
 const DIA=86400;
 const CLIQUES_DE=30*DIA;
 // Página que não deixou o preço claro: espera mais, para não ocupar a fila.
-const VOLTA_LIDA=DIA,VOLTA_DUVIDOSA=3*DIA;
+const VOLTA_LIDA=DIA,VOLTA_DUVIDOSA=3*DIA,VOLTA_FALHA=4*3600;
+const VISIVEL=30*DIA;   // o mesmo prazo das listas do site (sqlPrecoVivo)
 
 async function tentativas(db,agora){
   await db.prepare('CREATE TABLE IF NOT EXISTS fila_precos(id INTEGER PRIMARY KEY CHECK(id=1),voltar_em TEXT NOT NULL)').run();
@@ -25,13 +28,26 @@ async function tentativas(db,agora){
 export async function montarFila(env,agora=Math.floor(Date.now()/1000)){
   const esperar=await tentativas(env.DB,agora);
   // No Mercado Livre, só produto de catálogo tem página pelo código (/p/MLB…).
-  const {results=[]}=await env.DB.prepare(`WITH c AS (SELECT offer_id,COUNT(*) n FROM clicks WHERE clicked_at>=?1 GROUP BY offer_id)
+  const comPagina="(o.source='Amazon' OR instr(o.destination,'/p/'||substr(o.id,14))>0)";
+  const clicadas=env.DB.prepare(`WITH c AS (SELECT offer_id,COUNT(*) n FROM clicks WHERE clicked_at>=?1 GROUP BY offer_id)
     SELECT o.id FROM c JOIN offers o ON o.id=c.offer_id
     WHERE o.availability!='unavailable' AND COALESCE(o.last_seen_at,o.published_at)<?2
-      AND (o.source='Amazon' OR (o.source='Mercado Livre' AND instr(o.destination,'/p/'||substr(o.id,14))>0))
-    ORDER BY c.n DESC,COALESCE(o.last_seen_at,o.published_at) ASC LIMIT 500`).bind(agora-CLIQUES_DE,agora-DIA).all();
-  const vagas={...POR_LOJA};
-  return results.map(o=>o.id).filter(id=>ID.test(id)&&!(id in esperar)&&vagas[id.split('_')[0]]-->0);
+      AND o.source IN ('Amazon','Mercado Livre') AND ${comPagina}
+    ORDER BY c.n DESC,COALESCE(o.last_seen_at,o.published_at) ASC LIMIT 500`).bind(agora-CLIQUES_DE,agora-DIA);
+  const falhas=env.DB.prepare(`SELECT o.id FROM offers o WHERE o.source IN ('Amazon','Mercado Livre') AND o.availability='unverified'
+      AND ${comPagina} ORDER BY COALESCE(o.last_checked_at,0) LIMIT 200`);
+  // Paradas: ainda nas listas e sem leitura há mais de um dia; a mais antiga primeiro.
+  const paradas=fonte=>env.DB.prepare(`SELECT o.id FROM offers o WHERE o.source=?1 AND o.availability='active'
+      AND COALESCE(o.last_checked_at,0) BETWEEN ?2 AND ?3 AND COALESCE(o.last_seen_at,o.published_at)>=?2
+      AND ${comPagina} ORDER BY COALESCE(o.last_checked_at,0) LIMIT 300`).bind(fonte,agora-VISIVEL,agora-DIA);
+  const [f,c,pa,pm]=(await Promise.all([falhas,clicadas,paradas('Amazon'),paradas('Mercado Livre')].map(q=>q.all())))
+    .map(r=>(r.results||[]).map(o=>o.id).filter(id=>ID.test(id)&&!(id in esperar)));
+  return Object.entries({amazon:pa,mercadolivre:pm}).flatMap(([loja,p])=>{
+    const da=lista=>lista.filter(id=>id.startsWith(`${loja}_`)),falhou=da(f),clicou=da(c);
+    // Uma vaga para cada tipo e duas para as clicadas; o que sobrar vai na ordem.
+    const ordem=[...falhou.slice(0,1),...clicou.slice(0,2),...p.slice(0,1),...falhou,...p,...clicou];
+    return [...new Set(ordem)].slice(0,POR_LOJA);
+  });
 }
 
 // Grava as leituras nas ofertas. Preço que caiu à metade ou dobrou é duvidoso
@@ -77,7 +93,8 @@ export async function onRequestPost({request,env}){
   const leituras=[...new Map(lista('leituras').map(limparLeitura).filter(l=>l&&tentados.includes(l.id)).map(l=>[l.id,l])).values()];
   const gravadas=await gravarLeituras(env,leituras,agora);
   const voltar=await tentativas(env.DB,agora);
-  for(const id of tentados) voltar[id]=agora+(gravadas.includes(id)?VOLTA_LIDA:VOLTA_DUVIDOSA);
+  const falhou=new Set(leituras.filter(l=>!l.disponivel).map(l=>l.id));
+  for(const id of tentados) voltar[id]=agora+(!gravadas.includes(id)?VOLTA_DUVIDOSA:falhou.has(id)?VOLTA_FALHA:VOLTA_LIDA);
   await env.DB.prepare('INSERT INTO fila_precos(id,voltar_em) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET voltar_em=excluded.voltar_em')
     .bind(JSON.stringify(voltar)).run();
   return json({ok:true,tentados:tentados.length,gravadas:gravadas.length},201);

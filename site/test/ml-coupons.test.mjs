@@ -76,6 +76,27 @@ test('site: cupom encerrado vence agora e aparece apagado como "Encerrado"',asyn
   assert.doesNotMatch(html,/Ativar cupom/);
 });
 
+import {centavos,onRequestGet as paginaCupons} from '../functions/cupons.js';
+
+test('site: encerrados ficam recolhidos no fim e fora da contagem; R$ 79,9 vira R$ 79,90',async()=>{
+  const agora=Math.floor(Date.now()/1000);
+  const cupom=(id,vence,extra={})=>({id,source:'Mercado Livre',code:null,title:`Cupom ${id}`,condition:'Compra mínima R$ 79,9 · Limite de R$ 1.500',expires_at:vence,published_at:agora-3600,...extra});
+  const abrir=async lista=>{
+    const env={DB:{prepare:sql=>({bind(){return this;},async all(){return {results:/FROM coupons/.test(sql)?lista:[]};}})}};
+    return (await paginaCupons({env,request:new Request('https://x/cupons')})).text();
+  };
+  const html=await abrir([cupom('a',agora+3600),cupom('b',agora-60),cupom('c',agora-120)]);
+  assert.match(html,/<strong>1 benefício disponível<\/strong>/);
+  const [antes,dentro]=html.split('<details class="coupons-ended">');
+  assert.ok(antes.includes('Cupom a')&&!antes.includes('Encerrado<'));
+  assert.match(dentro,/^<summary>2 cupons encerrados nas últimas 24 horas<\/summary>/);
+  assert.equal(dentro.match(/coupon-ended/g).length,2);
+  assert.match(antes,/Compra mínima R\$ 79,90 · Limite de R\$ 1\.500</);
+  assert.doesNotMatch(await abrir([cupom('a',agora+3600)]),/coupons-ended/);
+  assert.match(await abrir([cupom('b',agora-60)]),/Nenhum cupom ativo agora[\s\S]*1 cupom encerrado/);
+  assert.equal(centavos('R$ 15,55 e R$ 7,5'),'R$ 15,55 e R$ 7,50');
+});
+
 import {linkDosProdutos} from '../../extensao/mercadolivre/cupons.js';
 
 test('extensão: link da lista de produtos do cupom (Conferir ou padrão da campanha)', () => {
