@@ -90,9 +90,11 @@ test('sem resposta, o pedido vence com o motivo; prévia velha não é publicada
   const DB=banco(),atrasar=s=>DB.db.exec(`UPDATE conteudo_pedidos SET mudou_em=mudou_em-${s}`);
   await dono(DB,{acao:'buscar',link:AMAZON});atrasar(LER_VALE_S+5);
   assert.match((await tela(DB)).pedido.erro,/Brave/);
-  await dono(DB,{acao:'buscar',link:SHOPEE});await maquina(DB,bot,{acao:'previa',id:2,previa:previa({lido_em:agora()-1900})});
-  assert.equal((await dono(DB,{acao:'publicar',id:2})).error,'previa_velha');
-  DB.db.exec("UPDATE conteudo_pedidos SET estado='publicando' WHERE id=2");atrasar(PUBLICANDO_VALE_S+5);
+  await dono(DB,{acao:'buscar',link:SHOPEE});await dono(DB,{acao:'descartar',id:2});
+  assert.equal((await tela(DB)).pedido,null); // o erro antigo não volta para a tela
+  await dono(DB,{acao:'buscar',link:SHOPEE});await maquina(DB,bot,{acao:'previa',id:3,previa:previa({lido_em:agora()-1900})});
+  assert.equal((await dono(DB,{acao:'publicar',id:3})).error,'previa_velha');
+  DB.db.exec("UPDATE conteudo_pedidos SET estado='publicando' WHERE id=3");atrasar(PUBLICANDO_VALE_S+5);
   assert.match((await tela(DB)).pedido.erro,/parou no meio/);
 }));
 

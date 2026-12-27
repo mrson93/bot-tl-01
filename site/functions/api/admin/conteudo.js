@@ -48,7 +48,7 @@ async function buscar(db,body,agora) {
     .bind(id,daExtensao(id)?'ler':'buscar',agora,agora).first();
   if(!novo) return json({error:'publicacao_em_andamento'},409);
   await db.batch([
-    db.prepare("UPDATE conteudo_pedidos SET estado='descartado',mudou_em=? WHERE id<>? AND estado IN ('ler','buscar','pronto')").bind(agora,Number(novo.id)),
+    db.prepare("UPDATE conteudo_pedidos SET estado='descartado',mudou_em=? WHERE id<>? AND estado IN ('ler','buscar','pronto','erro')").bind(agora,Number(novo.id)),
     db.prepare("DELETE FROM conteudo_pedidos WHERE criado_em<? AND estado NOT IN ('publicar','publicando')").bind(agora-GUARDAR_S)]);
   return json({id:Number(novo.id)});
 }

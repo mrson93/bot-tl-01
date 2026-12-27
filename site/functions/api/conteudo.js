@@ -15,7 +15,7 @@ const preco=valor=>{const n=Number(valor);return Number.isFinite(n)&&n>0&&n<1_00
 export function limparLeituraDoPainel(raw) {
   const id=String(raw?.id||'');
   if(!ID_OFERTA.test(id)||typeof raw?.disponivel!=='boolean') return null;
-  if(!raw.disponivel) return {id,erro:'O produto está sem estoque na loja.'};
+  if(!raw.disponivel) return {id,erro:'O produto está sem estoque ou saiu da loja.'};
   const valor=preco(raw.preco),nome=texto(raw.nome,300),imagem=String(raw.imagem||'');
   if(!valor||nome.length<3||!IMAGEM.test(imagem)||imagem.length>500) return {id,erro:'A página da loja não mostrou nome, foto e preço com clareza.'};
   const original=preco(raw.original);
