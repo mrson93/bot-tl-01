@@ -113,6 +113,8 @@ jobs:
       BLUESKY_HORARIOS_ATIVO: ${{ vars.BLUESKY_HORARIOS_ATIVO || 'true' }}
       BLUESKY_HORAS_FORTES: ${{ vars.BLUESKY_HORAS_FORTES || '8,9,19,20,21,22,23' }}
       BLUESKY_MIN_POSTS_DIA: ${{ vars.BLUESKY_MIN_POSTS_DIA || '41' }}
+      TELEGRAM_MELHORES_DIA: ${{ vars.TELEGRAM_MELHORES_DIA || '28' }}
+      TELEGRAM_MELHORES_ATE: ${{ vars.TELEGRAM_MELHORES_ATE || '2027-01-10' }}
       TOP5_ATIVO: ${{ vars.TOP5_ATIVO || 'false' }}
       TOP5_HORAS: ${{ vars.TOP5_HORAS || '12,19' }}
       STORIES_OFERTAS_ATIVO: ${{ vars.STORIES_OFERTAS_ATIVO || 'false' }}
@@ -169,6 +171,7 @@ jobs:
       ALERTA_BOT_ATIVO: ${{ vars.ALERTA_BOT_ATIVO || 'true' }}
       ALERTA_BOT_DIAS: ${{ vars.ALERTA_BOT_DIAS || '1,4' }}
       ALERTA_BOT_HORAS: ${{ vars.ALERTA_BOT_HORAS || '15,16' }}
+      ALERTA_BOT_BLUESKY_ATIVO: ${{ vars.ALERTA_BOT_BLUESKY_ATIVO || 'true' }}
       CLAUDE_PRO_URL: ${{ vars.CLAUDE_PRO_URL }}
       CLAUDE_PRO_ATIVO: ${{ vars.CLAUDE_PRO_ATIVO || 'true' }}
       CONVITE_TELEGRAM_ATIVO: ${{ vars.CONVITE_TELEGRAM_ATIVO || 'true' }}

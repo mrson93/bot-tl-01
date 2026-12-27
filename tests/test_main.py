@@ -617,7 +617,33 @@ class MainTest(unittest.TestCase):
             main.bluesky.postar_claude_pro(link)
         self.assertLessEqual(len(post.call_args.kwargs["json"]["record"]["text"]), 300)
 
-    def test_bot_de_alertas_sai_terca_e_sexta_a_tarde_no_telegram_e_bluesky(self):
+    def test_convite_dos_alertas_sai_todo_dia_a_noite_so_no_bluesky(self):
+        with patch.object(main.telegram_poster, "esta_configurada", return_value=True), \
+             patch.object(main.bluesky, "esta_configurada", return_value=True), \
+             patch.object(main.store, "campanha_enviada", return_value=False), \
+             patch.object(main.store, "marcar_campanha_enviada") as marcar, \
+             patch.object(main.bluesky, "postar_convite_alertas") as convite:
+            for dia in range(28, 32):
+                noite = datetime(2026, 12, dia, 20, 5, tzinfo=main.FUSO_BRASILIA)
+                self.assertFalse(main.publicar_assinatura_se_preciso("alerta_bot_bluesky", noite.replace(hour=15)))
+                self.assertTrue(main.publicar_assinatura_se_preciso("alerta_bot_bluesky", noite))
+        link = "https://t.me/TaBaratoAlertaDePrecoBot?start=bluesky"
+        self.assertEqual({link}, {c.args[0] for c in convite.call_args_list})
+        self.assertEqual(4, len({c.args[1] % 7 for c in convite.call_args_list}))
+        marcar.assert_called_with("2026-12-31", "alerta_bot_bluesky_noite", "Bluesky")
+        with patch.object(main.bluesky, "_sessao", return_value={"accessJwt": "x", "did": "d"}), \
+             patch.object(main.bluesky.requests, "post") as post:
+            post.return_value.status_code = 200
+            for variante in range(7):
+                main.bluesky.postar_convite_alertas(link, variante)
+        textos = [c.kwargs["json"]["record"]["text"] for c in post.call_args_list]
+        self.assertEqual(7, len(set(textos)))
+        for texto in textos:
+            self.assertLessEqual(len(texto), 300)
+            self.assertIn("Telegram", texto)
+            self.assertIn("rátis", texto)
+
+    def test_bot_de_alertas_sai_terca_e_sexta_a_tarde_so_no_telegram(self):
         terca = datetime(2026, 11, 24, 15, 5, tzinfo=main.FUSO_BRASILIA)
         with patch.object(main.telegram_poster, "esta_configurada", return_value=True), \
              patch.object(main.bluesky, "esta_configurada", return_value=True), \
@@ -628,7 +654,7 @@ class MainTest(unittest.TestCase):
             self.assertFalse(main.publicar_assinatura_se_preciso("alerta_bot", terca.replace(hour=10)))
             self.assertTrue(main.publicar_assinatura_se_preciso("alerta_bot", terca))
         self.assertEqual(telegram.call_args.args[0], "https://t.me/TaBaratoAlertaDePrecoBot?start=canal")
-        bsky.assert_called_once()
+        bsky.assert_not_called()
         with patch.object(main.telegram_poster.requests, "post") as post:
             post.return_value.json.return_value = {"ok": True}
             main.telegram_poster.postar_alerta_bot("https://t.me/TaBaratoAlertaDePrecoBot?start=canal", 1)

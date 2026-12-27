@@ -43,6 +43,7 @@ import store
 import telegram_poster
 import bluesky
 import bluesky_fila
+import telegram_ritmo
 import boas_vindas
 import facebook
 import botize
@@ -172,7 +173,15 @@ ASSINATURAS = {
         "nome": "Bot de alertas", "slug": None, "hosts": ("t.me",),
         "url": "ALERTA_BOT_URL", "ativo": "ALERTA_BOT_ATIVO",
         "dias": "ALERTA_BOT_DIAS", "horas": "ALERTA_BOT_HORAS",
-        "postar": "postar_alerta_bot", "emoji": "🔔",
+        "postar": "postar_alerta_bot", "emoji": "🔔", "canais": ("Telegram",),
+    },
+    # O mesmo serviço para quem segue no Bluesky: um convite por dia, no
+    # horário forte. O link próprio mostra quantos chegaram por ele.
+    "alerta_bot_bluesky": {
+        "nome": "Convite do bot de alertas", "slug": None, "hosts": ("t.me",),
+        "url": "ALERTA_BOT_BLUESKY_URL", "ativo": "ALERTA_BOT_BLUESKY_ATIVO",
+        "dias": "ALERTA_BOT_BLUESKY_DIAS", "horas": "ALERTA_BOT_BLUESKY_HORAS",
+        "postar": "postar_convite_alertas", "emoji": "🔔", "canais": ("Bluesky",),
     },
     # Sem atalho no site, no Bluesky e no X: não é assinatura, é o próprio canal.
     "convite_telegram": {
@@ -321,9 +330,12 @@ def texto_post_do_dia(oferta, limite_titulo=110):
 
 
 def escolher_post_do_dia(agora):
-    """Maior desconto postado hoje, sem desconto inflado pela loja."""
+    """Maior desconto postado hoje no canal, sem desconto inflado pela loja."""
     inicio = agora.replace(hour=0, minute=0, second=0, microsecond=0)
+    fora = telegram_ritmo.ids_fora(agora)   # o convite diz que o link está no canal
     for oferta in store.ofertas_do_dia(inicio.timestamp(), agora.timestamp()):
+        if str(oferta["oferta_id"]) in fora:
+            continue
         try:
             oferta["_historico_preco"] = store.historico_preco(
                 oferta["fonte"], oferta["oferta_id"], agora.timestamp())
@@ -1088,9 +1100,14 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                                   canal=canal.NOME, motivo="entrega_ja_concluida")
             resultados[canal.NOME] = "✅ já entregue"
             continue
+        if somente is None and canal.NOME == telegram_ritmo.CANAL:
+            motivo_fora = _fora_do_telegram(oferta)
+            if motivo_fora:
+                resultados[canal.NOME] = motivo_fora
+                continue
         # O Story sai na hora do post ou não sai: nunca para completar oferta antiga.
         if (_story_acompanha_o_telegram(canal)
-                and resultados.get(telegram_poster.NOME) != "✅ publicado"):
+                and resultados.get(telegram_poster.NOME) not in ("✅ publicado", FORA_DO_TELEGRAM)):
             resultados[canal.NOME] = "⏭ só na hora do post"
             continue
         if somente is None and _espera_no_bluesky(canal, oferta):
@@ -1175,6 +1192,10 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                 _liberar_reserva(oid, "Site", fonte.NOME, e)
     elif site_publisher.esta_configurado():
         resultados["Site"] = "✅ já entregue"
+    # Fora do Telegram e esperando a vez no Bluesky: o site já conta como publicada.
+    if (not ok and resultados.get(telegram_poster.NOME) == FORA_DO_TELEGRAM
+            and resultados.get("Site") == "✅ publicado"):
+        ok = 1
     oferta["_resultados"] = resultados
     # Só junto com o post do Telegram: assim o mesmo Story nunca chega duas vezes.
     if resultados.get(telegram_poster.NOME) == "✅ publicado":
@@ -1187,6 +1208,26 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
             print("   ⚠️  Resumo privado indisponível: "
                   f"{seguranca.redigir_segredos(erro_alerta)}")
     return ok
+
+
+FORA_DO_TELEGRAM = "⏭ fora das melhores do dia"
+
+
+def _fora_do_telegram(oferta) -> str:
+    """Por que a oferta não sai no Telegram agora, ou "" se ela deve sair."""
+    oid = str(oferta["oferta_id"])
+    if oferta.get("_manual"):        # o dono pediu para sair em todos os canais
+        telegram_ritmo.esquecer(oid)
+        return ""
+    # Voltou só para completar outra rede: continua fora.
+    if oferta.get("_motivo") == "canal_pendente" and oid in telegram_ritmo.ids_fora():
+        return "⏭ já tinha ficado fora"
+    if not telegram_ritmo.deixar_fora(oferta, pontuacao(oferta)):
+        telegram_ritmo.esquecer(oid)
+        return ""
+    observabilidade.evento("publicacao_ignorada", oferta_id=oid,
+                           canal=telegram_ritmo.CANAL, motivo="fora_das_melhores")
+    return FORA_DO_TELEGRAM
 
 
 def _story_acompanha_o_telegram(canal) -> bool:
@@ -2229,6 +2270,7 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
                      and not (n == instagram_stories.NOME and config.STORIES_OFERTAS_ATIVO)]
     # O que espera o horário forte do Bluesky não é entrega que falhou.
     retidas_bluesky = bluesky_fila.ids_retidos()
+    fora_do_telegram = telegram_ritmo.ids_fora()
     candidatos = []
     comerciais = []
     rejeicoes = {
@@ -2306,6 +2348,8 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
         preco_pendente = None if curada else preco
         gerais = ([c for c in canais_gerais if c != bluesky_fila.CANAL]
                   if str(oid) in retidas_bluesky else canais_gerais)
+        if str(oid) in fora_do_telegram:
+            gerais = [c for c in gerais if c != telegram_ritmo.CANAL]
         pendente = (store.ha_canal_pendente(oid, gerais, preco_pendente)
                     or (canais_buffer
                         and store.ha_canal_pendente(oid, canais_buffer, preco_pendente)
@@ -2583,6 +2627,8 @@ def _so_completa_canais_secundarios(oferta):
     preco = None if curada else float(oferta.get("price") or 0)
     if str(oferta["oferta_id"]) in bluesky_fila.ids_retidos():
         principais = [nome for nome in principais if nome != bluesky_fila.CANAL]
+    if str(oferta["oferta_id"]) in telegram_ritmo.ids_fora():
+        principais = [nome for nome in principais if nome != telegram_ritmo.CANAL]
     return not store.ha_canal_pendente(oferta["oferta_id"], principais, preco)
 
 

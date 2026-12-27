@@ -397,6 +397,37 @@ def postar_alerta_bot(link: str, variante=0) -> None:
                       link, "Bot de alertas", chamada="Crie o seu:")
 
 
+# Um por dia da semana, para quem segue não ler o mesmo texto dois dias seguidos.
+_CONVITES_ALERTAS = (
+    "🔔 Está de olho em um produto?\n\n"
+    "Mande o link para o nosso bot no Telegram e diga quanto quer pagar. Quando o "
+    "preço chegar lá, ele avisa. Grátis.",
+    "📉 Caiu de verdade ou subiu antes?\n\n"
+    "Nosso bot no Telegram acompanha o preço do produto que você escolher e diz no "
+    "aviso se ele subiu antes de cair. Grátis.",
+    "🔎 Sem link? Mande só o nome.\n\n"
+    "Escreva \"air fryer\" para o nosso bot no Telegram, escolha o produto e receba um "
+    "aviso quando o preço baixar. Grátis.",
+    "🛒 Mercado Livre, Shopee e AliExpress\n\n"
+    "Um bot só no Telegram acompanha o preço nas três lojas e avisa quando baixar. "
+    "Grátis e sem cadastro.",
+    "👨‍👩‍👧 Lista de desejos da família\n\n"
+    "Coloque o nosso bot no grupo do Telegram: cada um manda o que quer comprar e "
+    "ele avisa quando o preço cair. Grátis.",
+    "⏰ Não precisa olhar o preço todo dia\n\n"
+    "Nosso bot no Telegram confere por você, várias vezes por dia, e só chama quando "
+    "baixar. Grátis.",
+    "🎯 Você escolhe quando ser avisado\n\n"
+    "Menor preço, o valor que quer pagar ou uma queda em %. Nosso bot no Telegram "
+    "cuida do resto. Grátis.",
+)
+
+
+def postar_convite_alertas(link: str, variante=0) -> None:
+    postar_assinatura(_CONVITES_ALERTAS[int(variante) % len(_CONVITES_ALERTAS)],
+                      link, "Convite do bot de alertas", chamada="Crie o seu alerta:")
+
+
 def postar_claude_pro(link: str, variante=0) -> None:
     del variante
     postar_assinatura(

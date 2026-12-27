@@ -207,6 +207,10 @@ ALERTA_BOT_USUARIO = _get("ALERTA_BOT_USUARIO") or "TaBaratoAlertaDePrecoBot"
 ALERTA_BOT_BOTAO_POSTS = _bool("ALERTA_BOT_BOTAO_POSTS", True)
 ALERTA_BOT_DIAS = _dias("ALERTA_BOT_DIAS", "1,4")
 ALERTA_BOT_HORAS = _horas("ALERTA_BOT_HORAS", "15,16")
+ALERTA_BOT_BLUESKY_URL = "https://t.me/TaBaratoAlertaDePrecoBot?start=bluesky"
+ALERTA_BOT_BLUESKY_ATIVO = _bool("ALERTA_BOT_BLUESKY_ATIVO", True)
+ALERTA_BOT_BLUESKY_DIAS = _dias("ALERTA_BOT_BLUESKY_DIAS", "0,1,2,3,4,5,6")
+ALERTA_BOT_BLUESKY_HORAS = _horas("ALERTA_BOT_BLUESKY_HORAS", "20,21")
 CONVITE_TELEGRAM_URL = _get("CONVITE_TELEGRAM_URL") or "https://t.me/CanalTaBarato"
 CONVITE_TELEGRAM_ATIVO = _bool("CONVITE_TELEGRAM_ATIVO", True)
 CONVITE_TELEGRAM_DIAS = _dias("CONVITE_TELEGRAM_DIAS", "0,3,6")
@@ -577,6 +581,10 @@ BLUESKY_HORARIOS_ATIVO = _bool("BLUESKY_HORARIOS_ATIVO", False)
 BLUESKY_HORAS_FORTES = _horas("BLUESKY_HORAS_FORTES", "8,9,19,20,21,22,23")
 BLUESKY_MIN_POSTS_DIA = max(0, _int("BLUESKY_MIN_POSTS_DIA", 41))
 BLUESKY_RESUMO_CUPONS_HORAS = _horas("BLUESKY_RESUMO_CUPONS_HORAS", "19")
+# Telegram só com as melhores do dia (telegram_ritmo.py): quantas por dia (0
+# desliga) e até que dia, inclusive (vazio = sem fim).
+TELEGRAM_MELHORES_DIA = max(0, _int("TELEGRAM_MELHORES_DIA", 0))
+TELEGRAM_MELHORES_ATE = _get("TELEGRAM_MELHORES_ATE") or ""
 # Teto de alertas de cupom por dia nos canais (os cupons do Mercado Livre são
 # dezenas: sem teto, sairia um a cada rodada).
 CUPOM_ALERTAS_POR_DIA = max(0, _int("CUPOM_ALERTAS_POR_DIA", 8))
