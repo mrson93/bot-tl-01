@@ -1,13 +1,40 @@
 import {adminIdentity} from './_admin.js';
+import {PAINEL_CSS,navegacao,negado} from './_painel.js';
 import {html,responseHtml,STYLESHEET} from './_site.js';
+
+export function paginaRelatorio(email) {
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Painel | Tá Barato</title><link rel="stylesheet" href="${STYLESHEET}"><link rel="stylesheet" href="${PAINEL_CSS}"><script type="module" src="/admin-painel.js?v=20261227-1"></script></head><body class="admin-body"><main class="admin-page painel">${navegacao('relatorio')}<header class="admin-head"><div><p class="eyebrow">PAINEL</p><h1>Relatório</h1><p>Conectado como ${html(email)}</p></div></header>
+<div class="painel-filtros" role="group" aria-label="Período"><button type="button" data-dias="7">7 dias</button><button type="button" data-dias="30" aria-pressed="true">30 dias</button><button type="button" data-dias="84">12 semanas</button><p id="painel-situacao" role="status">Carregando…</p></div>
+<div id="painel-conteudo" hidden>
+<section id="painel-alertas" class="painel-alertas" aria-label="Atenção" hidden></section>
+<section id="painel-numeros" class="painel-numeros" aria-label="Totais do período"></section>
+<div class="painel-grade">
+<section class="painel-cartao"><h2>Visitas no site</h2><div id="g-visitas" class="grafico"></div></section>
+<section class="painel-cartao"><h2>Cliques para as lojas</h2><div id="g-cliques" class="grafico"></div></section>
+<section class="painel-cartao"><h2>Vendas</h2><div id="g-vendas" class="grafico"></div></section>
+<section class="painel-cartao"><h2>Comissão da Shopee</h2><div id="g-comissao" class="grafico"></div></section>
+<section class="painel-cartao"><h2>Cliques por loja</h2><div id="g-lojas"></div><p class="painel-nota">Mercado Livre conta só os cliques do site; os das redes ficam no painel de afiliados de lá.</p></section>
+<section class="painel-cartao"><h2>Cliques por rede</h2><div id="g-redes"></div></section>
+<section class="painel-cartao"><h2>Cliques a cada 100 posts, por rede</h2><div id="g-taxa"></div><p class="painel-nota">Só redes com pelo menos 2 posts por dia; as outras estão na tabela Redes.</p></section>
+<section class="painel-cartao"><h2>Cliques a cada 100 posts, por horário do post</h2><div id="g-horas" class="grafico"></div><p id="painel-horas-nota" class="painel-nota"></p></section>
+<section class="painel-cartao"><h2>Mais clicados</h2><div id="t-clicados"></div></section>
+<section class="painel-cartao"><h2>Mais vendidos</h2><div id="t-vendidos"></div></section>
+</div>
+<section class="painel-cartao"><h2>Lojas</h2><div id="t-lojas" class="painel-tabela"></div><p class="painel-nota">Amazon e Mercado Livre não informam vendas por aqui: elas ficam no painel de afiliados de cada um.</p></section>
+<section class="painel-cartao"><h2>Redes</h2><div id="t-redes" class="painel-tabela"></div></section>
+<details class="painel-cartao"><summary>Números dia a dia</summary><div id="t-dias" class="painel-tabela"></div></details>
+<details class="painel-cartao"><summary id="painel-texto-titulo">Relatório completo</summary><pre id="painel-texto"></pre></details>
+<p class="painel-nota">Vendas e comissão são o retrato do dia seguinte: incluem pendentes e não mudam se a loja cancelar depois. A comparação com o período anterior usa a média por dia.</p>
+</div></main></body></html>`;
+}
 
 export async function onRequestGet({request,env}) {
   const identity=await adminIdentity(request,env);
-  if(!identity) return new Response('Painel administrativo protegido pelo Cloudflare Access.',{status:401,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
-  const page=responseHtml(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Painel do blog | Tá Barato</title><link rel="stylesheet" href="${STYLESHEET}"><script src="/admin-blog.js?v=20260926-5" defer></script></head><body class="admin-body"><main class="admin-page"><header class="admin-head"><div><p class="eyebrow">PAINEL EDITORIAL</p><h1>Blog Tá Barato</h1><p>Conectado como ${html(identity.email)}</p></div><a href="/blog" target="_blank" rel="noopener">Ver blog ↗</a></header><div class="admin-layout"><aside><button id="new-post" type="button">+ Nova matéria</button><button id="publish-editorial-library" type="button">Atualizar coleção de celulares</button><p class="admin-hint">Comece pela dúvida pesquisada e cadastre abaixo os produtos editoriais, mesmo que não estejam no catálogo de ofertas.</p><div id="post-list" class="admin-post-list"></div></aside><form id="post-form"><input id="post-id" type="hidden"><label>Título<input id="post-title" maxlength="180" required></label><div class="admin-row"><label>Endereço<input id="post-slug" maxlength="100" pattern="[a-z0-9-]+" required></label><label>Categoria<input id="post-category" maxlength="60" placeholder="Guia de compra"></label></div><label>Resumo<textarea id="post-excerpt" maxlength="320" rows="3" required></textarea></label><label>Imagem de capa (HTTPS)<input id="post-cover" type="url" placeholder="https://..."></label><label>Conteúdo<textarea id="post-body" rows="18" maxlength="50000" required placeholder="Use ## para subtítulos, **texto** para negrito e - para listas."></textarea></label><fieldset><legend>Modelos selecionados</legend><p class="admin-hint">Os modelos e especificações podem vir pré-preenchidos. Cadastre um ou mais links afiliados por modelo. Use {{product:ID}} no texto ou {{editorial-comparison-table}} para a tabela.</p><button id="add-editorial-product" type="button">+ Adicionar modelo</button><div id="editorial-products" class="admin-editorial-products"></div></fieldset><details><summary>Produtos do catálogo (opcional)</summary><fieldset><legend>Relacionar ofertas existentes</legend><div class="admin-offer-search"><input id="offer-search" placeholder="Buscar no catálogo"><button id="search-offers" type="button">Buscar</button></div><div id="offer-results" class="admin-offer-results"></div></fieldset></details><details><summary>Configurações de SEO</summary><label>Título para o Google<input id="post-meta-title" maxlength="70"></label><label>Descrição para o Google<textarea id="post-meta-description" maxlength="170" rows="2"></textarea></label></details><div class="admin-actions"><label>Status<select id="post-status"><option value="draft">Rascunho</option><option value="published">Publicado</option><option value="archived">Arquivado</option></select></label><button type="submit">Salvar matéria</button><a id="preview-post" hidden target="_blank" rel="noopener">Abrir matéria ↗</a></div><p id="admin-message" role="status"></p></form></div></main></body></html>`,200,'no-store');
-  const headers=new Headers(page.headers);headers.set('X-Robots-Tag','noindex, nofollow');
-  const body=(await page.text()).replace('<script src="/admin-blog.js?v=20260926-5" defer></script>','<script src="/admin-blog.js?v=20260930-3" defer></script><script src="/admin-metrics.js?v=20260930-2" defer></script>')
-    .replace('<div class="admin-layout">','<section class="admin-metrics" aria-labelledby="metrics-heading"><div><h2 id="metrics-heading">Desempenho dos últimos 30 dias</h2><p>Leituras de matérias, exibições de cards e cliques nos links afiliados. As buscas são agregadas sem guardar os termos digitados.</p></div><div id="admin-metrics" role="status">Carregando métricas…</div></section><div class="admin-layout">')
-    .replace('<div id="post-list"','<p id="editorial-audit" class="admin-audit" role="status" hidden></p><div id="post-list"');
-  return new Response(body,{status:page.status,headers});
+  if(!identity) return negado();
+  // Endereço antigo do painel do blog, com a matéria na busca.
+  const url=new URL(request.url);
+  if(url.searchParams.has('post')) return new Response(null,{status:302,headers:{Location:`/admin/blog${url.search}`,'Cache-Control':'no-store'}});
+  const page=responseHtml(paginaRelatorio(identity.email),200,'no-store');
+  page.headers.set('X-Robots-Tag','noindex, nofollow');
+  return page;
 }

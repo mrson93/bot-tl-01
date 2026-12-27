@@ -143,6 +143,16 @@ idempotente. Proteja `/admin*` e
 valida a assinatura, emissor, audiência, validade e e-mail do JWT do Access; sem
 essas variáveis o painel falha fechado. O painel não possui senha própria.
 
+`/admin` é o relatório com gráficos e `/admin/blog` é o editor do blog. O bot
+envia um resumo por dia para `POST /api/relatorio` (tabela `relatorio_diario`,
+migração `0038_relatorio_diario.sql`), só com contagens e valores somados. Se o
+envio falhar, o relatório completo sai no Telegram como antes.
+
+Para entrar com Google: crie um cliente OAuth do tipo "Aplicativo da Web" no
+Google Cloud com o retorno `https://<equipe>.cloudflareaccess.com/cdn-cgi/access/callback`,
+cadastre-o em Zero Trust > Integrations > Identity providers e inclua o e-mail
+na política do aplicativo e em `ADMIN_EMAILS` (separe os e-mails por vírgula).
+
 ## Direct automático do Instagram
 
 O endpoint `https://canaltabarato.com.br/api/meta-webhook` recebe respostas a

@@ -1034,6 +1034,20 @@ def salvar_experimentos_diarios(data, fonte, produtos, inicio, fim, agora=None):
             )
 
 
+def metricas_do_dia(data):
+    """{loja: {canal: {conversoes, comissao, canceladas}}}; canal "" é o total."""
+    with _conn() as con:
+        linhas = con.execute(
+            "SELECT fonte,canal,conversoes,comissao,canceladas FROM metricas_diarias "
+            "WHERE data=?", (str(data),)).fetchall()
+    resultado = {}
+    for fonte, canal, conversoes, comissao, canceladas in linhas:
+        resultado.setdefault(fonte, {})[canal] = {
+            "conversoes": int(conversoes or 0), "comissao": float(comissao or 0),
+            "canceladas": int(canceladas or 0)}
+    return resultado
+
+
 def tendencias_diarias(hoje=None, dias=7):
     hoje = hoje or datetime.date.today()
     inicio_atual = (hoje - datetime.timedelta(days=dias)).isoformat()

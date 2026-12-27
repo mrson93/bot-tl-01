@@ -6,6 +6,7 @@ import requests
 
 import aliexpress
 import config
+import painel
 import seguranca
 import shopee
 import shortlinks
@@ -311,16 +312,7 @@ def linhas_landing(resumo):
     return linhas
 
 
-_REDES = {"telegram": "Telegram", "bluesky": "Bluesky", "bsky": "Bluesky", "x": "X",
-          "twitter": "X", "facebook": "Facebook", "instagram": "Instagram",
-          "instagram stories": "Instagram", "instagram top 5": "Top 5", "instagram story": "Story com link", "site": "Site", "reels": "Reels",
-          "instagram reels": "Reels", "facebook reels": "Reels",
-          "carrossel": "Carrossel", "instagram carrossel": "Carrossel",
-          "facebook carrossel": "Carrossel"}
-
-
-def _rede(nome):
-    return _REDES.get(str(nome or "").strip().lower())
+_rede = painel.rede
 
 
 def placar_redes(cliques, posts_por_fonte_canal, minimo_posts=20):
@@ -408,11 +400,17 @@ def alerta_cliques_zerados(cliques_links_dia, posts_dia, minimo_posts=10):
             "redirecionador (go.canaltabarato.com.br)")
 
 
+def _caber_no_telegram(texto):
+    if len(texto) <= 3900:
+        return texto
+    return texto[:3900].rsplit("\n", 1)[0] + "\n\n… detalhes extras omitidos para caber no Telegram."
+
+
 def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
            alertas=None, sem_conversao=None, cliques=None, tendencias=None,
            testes_ab=None, eventos=None, diario_ali=None, diario_shopee=None,
            cliques_dia=None, saude=None, posts_7d=None, funcionamento=None,
-           placar=None, horarios=None):
+           placar=None, horarios=None, cortar=True):
     """Relatório curto, em blocos estáveis, para leitura rápida no Telegram."""
     sucessos = sum(qtd for _, ok, _, qtd in linhas if ok)
     falhas = sum(qtd for _, ok, _, qtd in linhas if not ok)
@@ -611,9 +609,40 @@ def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
             blocos.append(f"➡️ {vencedora}")
 
     texto = "\n".join(blocos)
-    if len(texto) <= 3900:
-        return texto
-    return texto[:3900].rsplit("\n", 1)[0] + "\n\n… detalhes extras omitidos para caber no Telegram."
+    return _caber_no_telegram(texto) if cortar else texto
+
+
+def _enviar_ao_painel(dia, texto, conversoes, cliques, cliques_links, alertas,
+                      diarios, parcial=False):
+    """Manda o dia ao painel e devolve o texto do Telegram.
+
+    Com o painel no ar, o Telegram recebe só o resumo com o link; se o painel
+    falhar, o relatório completo sai no Telegram como antes.
+    """
+    if not site_publisher.esta_configurado():
+        return _caber_no_telegram(texto)
+    configuradas = {"Shopee": shopee.esta_configurada(),
+                    "AliExpress": aliexpress.esta_configurada()}
+    try:
+        dados = painel.montar(
+            dia, cliques=cliques, horas=(cliques_links or {}).get("por_hora_post"),
+            descartados=(cliques_links or {}).get("descartados"),
+            vendas={fonte: painel.vendas_loja(fonte, resumo)
+                    for fonte, resumo in diarios.items() if configuradas[fonte]},
+            produtos=diarios, alertas=alertas, parcial=parcial)
+    except Exception as erro:
+        print(f"⚠️ Resumo do painel não montado: {seguranca.redigir_segredos(erro)}")
+        return _caber_no_telegram(texto)
+    if not painel.publicar(dia, dados, texto):
+        return _caber_no_telegram(texto)
+    try:
+        moedas = list((conversoes or {}).get("comissoes") or {})
+        painel.completar_historico(dia, _somar_cliques,
+                                   moedas[0] if len(moedas) == 1 else "USD")
+    except Exception as erro:
+        print(f"⚠️ Histórico do painel fica para o próximo relatório: "
+              f"{seguranca.redigir_segredos(erro)}")
+    return painel.texto_curto(dia, dados, site_publisher.link_painel())
 
 
 def enviar_se_devido(agora=None, forcar=False):
@@ -795,17 +824,23 @@ def enviar_se_devido(agora=None, forcar=False):
                 if placar is not None else None)
     tendencias = store.tendencias_diarias(agora.date())
     testes_ab = store.resumo_experimentos(agora.date())
+    texto = _texto(store.resumo_periodo(inicio, fim), ontem.strftime("%d/%m/%Y"),
+                   conversoes, conversoes_shopee, alertas,
+                   sem_conversao, cliques, tendencias, testes_ab,
+                   eventos, diario_ali=diario_ali,
+                   diario_shopee=diario_shopee,
+                   cliques_dia=cliques_dia, saude=saude,
+                   posts_7d=publicacoes,
+                   funcionamento=funcionamento,
+                   placar=placar, horarios=horarios, cortar=False)
+    texto = _enviar_ao_painel(
+        ontem, texto, conversoes, cliques_dia, cliques_links_dia, alertas,
+        {"Shopee": diario_shopee, "AliExpress": diario_ali},
+        parcial=len(cliques_dia_resumos) < len(provedores_cliques))
     url = f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage"
-    resposta = requests.post(url, json={"chat_id": config.TELEGRAM_ADMIN_ID,
-        "text": _texto(store.resumo_periodo(inicio, fim), ontem.strftime("%d/%m/%Y"),
-                       conversoes, conversoes_shopee, alertas,
-                       sem_conversao, cliques, tendencias, testes_ab,
-                       eventos, diario_ali=diario_ali,
-                       diario_shopee=diario_shopee,
-                       cliques_dia=cliques_dia, saude=saude,
-                       posts_7d=publicacoes,
-                       funcionamento=funcionamento,
-                       placar=placar, horarios=horarios)}, timeout=30)
+    resposta = requests.post(url, json={
+        "chat_id": config.TELEGRAM_ADMIN_ID, "text": texto,
+        "disable_web_page_preview": True}, timeout=30)
     corpo = resposta.json()
     if not corpo.get("ok"):
         raise RuntimeError(f"Telegram recusou o relatório: {corpo}")

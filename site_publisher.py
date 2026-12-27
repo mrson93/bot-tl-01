@@ -155,6 +155,21 @@ def comparar_lojas(oferta: dict) -> list:
     return [o for o in outras if isinstance(o, dict)] if isinstance(outras, list) else []
 
 
+def link_painel() -> str:
+    return config.SITE_PUBLICO_URL.rstrip("/") + "/admin"
+
+
+def salvar_relatorio(dias: list) -> None:
+    """Grava no painel [{data, dados, texto?}]; só contagens, nada pessoal."""
+    resposta = requests.post(
+        _api_path("/api/relatorio"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        json={"dias": dias}, timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou o relatório do painel ({resposta.status_code})")
+
+
 def pedir_conferencia(ids) -> None:
     """Diz à extensão quais produtos conferir ao vivo (próximas ofertas prováveis)."""
     resposta = requests.post(

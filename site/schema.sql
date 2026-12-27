@@ -120,3 +120,11 @@ CREATE TABLE IF NOT EXISTS alerta_avisos (
   enviado_em INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_alerta_avisos_data ON alerta_avisos (enviado_em);
+
+-- Resumo diário do painel administrativo (migração 0038).
+CREATE TABLE IF NOT EXISTS relatorio_diario (
+  data TEXT PRIMARY KEY,
+  dados TEXT NOT NULL,
+  texto TEXT,
+  atualizado_em INTEGER NOT NULL
+);

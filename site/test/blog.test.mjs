@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {articleSidebarAd,articleSummary,articleTableOfContents,comparisonTable,editorialComparisonTable,editorialProductCard,extractProductSpecs,renderArticleBody} from '../functions/_blog.js';
 import {onRequestGet as blogIndex} from '../functions/blog.js';
-import {onRequestGet as adminPage} from '../functions/admin.js';
+import {onRequestGet as adminPage} from '../functions/admin/blog.js';
 import {onRequestGet as adminPosts} from '../functions/api/admin/posts.js';
 import {onRequestGet as adminMetrics} from '../functions/api/admin/metrics.js';
 import {adminIdentity} from '../functions/_admin.js';
@@ -165,7 +165,7 @@ test('painel valida assinatura, audiência e e-mail do Cloudflare Access',async(
     const pageBody=await page.text();
     assert.match(pageBody,/id="editorial-audit"/);
     assert.match(pageBody,/\/admin-blog\.js\?v=20260930-3/);
-    assert.match(pageBody,/\/admin-metrics\.js\?v=20260930-2/);
+    assert.match(pageBody,/\/admin-metrics\.js\?v=20261227-1/);
     const DB={prepare(sql){return {async all(){return {results:sql.includes('FROM page_views_daily')?[{slug:'melhor-celular-ate-2000-reais',quantity:12}]
       :sql.includes('FROM editorial_metrics_daily')?[{slug:'melhor-celular-ate-2000-reais',event_type:'click',quantity:2}]
       :sql.includes('FROM catalog_search_daily')?[{source:'google',device:'mobile',outcome:'empty',quantity:3}]
