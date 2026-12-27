@@ -78,6 +78,25 @@ class DesempenhoTest(unittest.TestCase):
                           desempenho.chamadas_categoria("livros"))
         self.assertNotEqual("livros", desempenho.categoria_produto("Prateleira para livros"))
 
+    def test_nomes_que_caiam_na_categoria_errada(self):
+        # Casos reais do site em 27/12/2026.
+        for titulo, categoria in (
+            ("Roçadeira Aparador De Grama Cortador De Mato Profissional", "ferramentas"),
+            ("Motorola Moto G06 Dual Sim 128 gb/4 GB de RAM de até 12 GB, verde, 5200 mAh", "eletronicos"),
+            ("Moto G56 5G 256GB", "eletronicos"),
+            ("Pacote 5 Carros Sortidos, Hot Wheels, Mattel, Multicor", "infantil"),
+            ("Hot Wheels Premium Chevrolet K5 Blazer Stranger Things 1:64", "infantil"),
+            ("Capitães da areia - Com posfácio de Milton Hatoum", "livros"),
+        ):
+            self.assertEqual(categoria, desempenho.categoria_produto(titulo), titulo)
+        # O que é mesmo de carro, de barba e de gato continua no lugar.
+        for titulo, categoria in (
+            ("Capacete para Moto Articulado", "automotivo"),
+            ("Aparador de Pelos Philips Multigroom", "beleza"),
+            ("Areia Higiênica para Gatos 4kg", "pet"),
+        ):
+            self.assertEqual(categoria, desempenho.categoria_produto(titulo), titulo)
+
     def test_garrafa_termica_recebe_chamada_especifica(self):
         oferta = {"productName": "Garrafa Térmica Inox 1 litro"}
         self.assertEqual("hidratacao", desempenho.categoria_produto(oferta))

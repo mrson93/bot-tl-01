@@ -74,7 +74,8 @@ _REGRAS = (
       "serra", "broca", "multimetro", "solda",
       "soquete", "soquetes", "jogo de chaves", "lavadora de alta pressao", "disco flap",
       "epi", "botina", "trena", "nivel a laser", "esmerilhadeira", "lixadeira",
-      "chave combinada", "boca e estrela", "adesivo de rosca", "manta asfaltica")),
+      "chave combinada", "boca e estrela", "adesivo de rosca", "manta asfaltica",
+      "rocadeira", "aparador de grama", "cortador de grama")),
     ("casa", (
      "Pra deixar a casa mais prática e organizada 🏠",
      "Um detalhe que ajuda a deixar o lar mais gostoso 🏠",
@@ -183,7 +184,8 @@ _REGRAS = (
       "carrinho", "boneca",
       "pampers", "lenco umedecido", "baby", "kids", "figurinhas", "pokemon",
       "squishy", "travel system", "cadeirinha", "chupeta", "barbie", "lego",
-      "jogo de tabuleiro", "quebra cabeca", "xadrez", "educativo", "brinquedos")),
+      "jogo de tabuleiro", "quebra cabeca", "xadrez", "educativo", "brinquedos",
+      "hot wheels")),
     ("automotivo", (
      "Boa pra deixar no carro e usar quando precisar 🚗",
      "Um item prático para quem vive na rua ou na estrada 🚗",
@@ -353,6 +355,10 @@ def parece_modelo_antigo(oferta: dict) -> bool:
     return False
 
 
+# "Moto G06 Dual Sim", sem "smartphone" no nome, caía em automotivo.
+_MOTO_CELULAR = re.compile(r"(?<![a-z0-9])moto [ge]\d{1,3}(?![a-z0-9])")
+
+
 def classificar_produto(produto) -> tuple:
     """Devolve ``(categoria, confianca)`` sem forçar associação ambígua."""
     titulo = (produto.get("productName") or produto.get("titulo")
@@ -365,15 +371,15 @@ def classificar_produto(produto) -> tuple:
         "organizador", "luminaria",
     ))
     if not acessorio and any(_contem_termo(normalizado, termo) for termo in (
-        "livro", "livros", "brochura", "capa dura",
+        "livro", "livros", "brochura", "capa dura", "posfacio", "prefacio",
     )):
         return "livros", 0.98
     # Nomes de linhas como "Moto G35" não transformam um celular em item
     # automotivo. Tipos digitais inequívocos vencem palavras incidentais.
     if any(_contem_termo(normalizado, termo) for termo in (
         "smartphone", "celular", "telefone", "smartwatch",
-        "relogio inteligente", "smart watch",
-    )):
+        "relogio inteligente", "smart watch", "motorola",
+    )) or _MOTO_CELULAR.search(normalizado):
         return "eletronicos", 0.98
     # "Patinete infantil" ou "tênis infantil" interessam a quem compra para
     # criança, não a quem procura esporte ou moda adulta.

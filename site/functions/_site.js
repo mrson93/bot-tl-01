@@ -75,7 +75,7 @@ export function normalizeCategory(value='',title='') {
   if(CATEGORIES.includes(known)&&known!=='outros') return known;
   const key=slugify(`${value} ${title}`);
   if(/infantil|bebe|crianca|brinquedo|toys|kids|baby/.test(key)) return 'infantil';
-  if(/livr/.test(key)) return 'livros'; if(/\bpet\b/.test(key)) return 'pet';
+  if(/\blivr(os?|inhos?|etos?|aria)\b/.test(key)) return 'livros'; if(/\bpet\b/.test(key)) return 'pet';
   if(/cozinha|kitchen/.test(key)) return 'cozinha'; if(/ferrament|industrial|\btools?\b|improvement/.test(key)) return 'ferramentas';
   if(/automot|carro|automobile|motorcycle/.test(key)) return 'automotivo'; if(/esport|fitness|academia|creatina|whey|suplement|sports/.test(key)) return 'esportes';
   if(/sapato|moda|roupa|vestuario|clothing|apparel|shoes|jewelry|watches/.test(key)) return 'moda'; if(/eletron|tecnolog|informat|electronic|phones|computer/.test(key)) return 'eletronicos';

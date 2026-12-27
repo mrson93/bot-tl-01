@@ -16,3 +16,9 @@ test('nomes de categoria do AliExpress e "outros" ainda passam pelo título',()=
   assert.equal(normalizeCategory('outros','Brinquedo de montar'),'infantil');
   assert.equal(normalizeCategory('outros','Produto sem pista'),'outros');
 });
+
+test('"ao ar livre" não é livro',()=>{
+  assert.equal(normalizeCategory('outros','Luz de emergência solar ao ar livre LED impermeável'),'casa');
+  assert.equal(normalizeCategory('outros','Coleção Primeira Biblioteca Box com 10 Livrinhos'),'livros');
+  assert.equal(normalizeCategory('Books & Livros','Dom Casmurro'),'livros');
+});
