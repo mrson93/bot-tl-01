@@ -1,12 +1,13 @@
-import {SITE,footer,head,header,html,money,notFound,responseHtml,shorten,tituloLimpo} from '../_site.js';
+import {SITE,footer,head,header,html,money,notFound,offerPath,responseHtml,shorten,tituloLimpo} from '../_site.js';
 import {articleBodyWithoutQuickAnswer,articleSidebarAd,articleSummary,articleTableOfContents,comparisonTable,editorialComparisonTable,editorialProductCard,renderArticleBody} from '../_blog.js';
 import {coverForPost} from '../_blog_covers.js';
 import {ensureMissingGuideModels} from '../_editorial_seed.js';
 import {productLinks} from '../_blog_products.js';
+import {SLUG_CREATINA,blocoDoTema,blocosCreatina,leiaTambem,ofertasDoTema} from '../_tema_ofertas.js';
 
 function relatedOffer(offer) {
   const checkedAt=Number(offer.last_checked_at)>0?new Date(Number(offer.last_checked_at)*1000).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'';
-  return `<article class="article-offer related-offer"><img src="${html(offer.image_url)}" alt="${html(offer.title)}" loading="lazy"><div><span>${html(offer.source)}</span><h3>${html(tituloLimpo(offer))}</h3><div class="product-price-panel"><span>Preço estimado</span><strong>${html(money(offer.price))}</strong><small>${checkedAt?`Consultado em ${html(checkedAt)} · `:''}Pode mudar</small></div><a class="buy offer-cta" href="/go/${encodeURIComponent(offer.id)}" target="_blank" rel="nofollow sponsored noopener"><span>Conferir preço atual</span><b aria-hidden="true">→</b></a></div></article>`;
+  return `<article class="article-offer related-offer"><img src="${html(offer.image_url)}" alt="${html(offer.title)}" loading="lazy"><div><span>${html(offer.source)}</span><h3><a href="${html(offerPath(offer))}">${html(tituloLimpo(offer))}</a></h3><div class="product-price-panel"><span>Preço estimado</span><strong>${html(money(offer.price))}</strong><small>${checkedAt?`Consultado em ${html(checkedAt)} · `:''}Pode mudar</small></div><a class="buy offer-cta" href="/go/${encodeURIComponent(offer.id)}" target="_blank" rel="nofollow sponsored noopener"><span>Conferir preço atual</span><b aria-hidden="true">→</b></a></div></article>`;
 }
 
 export async function onRequestGet({params,env}) {
@@ -46,6 +47,11 @@ export async function onRequestGet({params,env}) {
   blocks['{{comparison-table}}']=comparisonTable(offers);
   for(const product of editorialProducts)blocks[`{{product:${product.id}}}`]=`<aside class="article-inline-offer" aria-label="Produto relacionado">${editorialProductCard(product,post.slug,'inline-card')}</aside>`;
   blocks['{{editorial-comparison-table}}']=editorialComparisonTable(editorialProducts,post.slug);
+  // Preços de agora: no lugar marcado pelo guia ou, sem a marca, no fim do texto.
+  const [doTema,seguir]=await Promise.all([ofertasDoTema(env,post.slug),leiaTambem(env,post)]);
+  const temaHtml=blocoDoTema(post.slug,doTema),temMarca=/^\{\{ofertas-do-tema\}\}$/m.test(articleBody);
+  blocks['{{ofertas-do-tema}}']=temaHtml;
+  Object.assign(blocks,blocosCreatina(post.slug===SLUG_CREATINA?doTema:[]));
   const hasInlineOffers=/\{\{offer:[^}]+\}\}/.test(articleBody);
   const offerSection=!hasInlineOffers&&offers.length?`<section class="article-products"><p class="eyebrow">PRODUTOS CITADOS</p><h2>Produtos relacionados</h2><p class="affiliate-note">Os links abaixo podem gerar comissão para o Tá Barato, sem custo adicional para você.</p><div>${offers.map(relatedOffer).join('')}</div></section>`:'';
   const hasInlineProducts=/\{\{product:[^}]+\}\}|\{\{editorial-comparison-table\}\}/.test(articleBody);
@@ -54,5 +60,5 @@ export async function onRequestGet({params,env}) {
   const editorialSection=!hasInlineProducts&&editorialProducts.length?`<section class="article-products"><p class="eyebrow">PRODUTOS DO GUIA</p><h2>Produtos mencionados</h2><p class="affiliate-note">${editorialIntro}</p><div>${editorialProducts.map(product=>editorialProductCard(product,post.slug)).join('')}</div></section>`:'';
   const publishedDate=new Date(Number(post.published_at)*1000),updatedDate=new Date(Number(post.updated_at)*1000);
   const updated=Number(post.updated_at)>Number(post.published_at)+3600?` · Atualizado em <time datetime="${updatedDate.toISOString()}">${updatedDate.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}</time>`:'';
-  return responseHtml(`<!doctype html><html lang="pt-BR"><head>${head({title,description,canonical,structured,image:coverImage,ads:true})}<script src="/adsense-units.js" defer></script></head><body>${header('blog')}<main class="article-page"><nav class="breadcrumbs" aria-label="Navegação"><a href="/">Início</a><span>›</span><a href="/blog">Blog</a><span>›</span><span>Matéria</span></nav><article><header class="article-header"><p class="eyebrow">${html(post.category||'GUIA DE COMPRA')}</p><h1>${html(post.title)}</h1><p>${html(post.excerpt)}</p><p class="article-dates">Por <a href="/sobre">Equipe editorial Tá Barato</a> · <time datetime="${publishedDate.toISOString()}">Publicado em ${publishedDate.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}</time>${updated}</p></header>${cover}<div class="article-layout"><div class="article-main">${articleSummary(post)}${editorialSection}${articleTableOfContents(articleBody)}<div class="article-content">${renderArticleBody(articleBody,blocks)}</div>${offerSection}<p class="article-disclosure">Transparência: esta matéria pode conter links de afiliado. Preços e disponibilidade podem mudar após a publicação.</p></div>${articleSidebarAd()}</div></article></main>${footer()}</body></html>`);
+  return responseHtml(`<!doctype html><html lang="pt-BR"><head>${head({title,description,canonical,structured,image:coverImage,ads:true})}<script src="/adsense-units.js" defer></script></head><body>${header('blog')}<main class="article-page"><nav class="breadcrumbs" aria-label="Navegação"><a href="/">Início</a><span>›</span><a href="/blog">Blog</a><span>›</span><span>Matéria</span></nav><article><header class="article-header"><p class="eyebrow">${html(post.category||'GUIA DE COMPRA')}</p><h1>${html(post.title)}</h1><p>${html(post.excerpt)}</p><p class="article-dates">Por <a href="/sobre">Equipe editorial Tá Barato</a> · <time datetime="${publishedDate.toISOString()}">Publicado em ${publishedDate.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}</time>${updated}</p></header>${cover}<div class="article-layout"><div class="article-main">${articleSummary(post,blocks)}${editorialSection}${articleTableOfContents(articleBody)}<div class="article-content">${renderArticleBody(articleBody,blocks)}</div>${temMarca?'':temaHtml}${offerSection}${seguir}<p class="article-disclosure">Transparência: esta matéria pode conter links de afiliado. Preços e disponibilidade podem mudar após a publicação.</p></div>${articleSidebarAd()}</div></article></main>${footer()}</body></html>`);
 }

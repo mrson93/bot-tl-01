@@ -180,3 +180,4 @@ CREATE TABLE IF NOT EXISTS conteudo_threads (
   decisao_versao TEXT,
   decidido_em INTEGER
 );
+CREATE TABLE IF NOT EXISTS guia_catalogo (slug TEXT PRIMARY KEY,calculado_em INTEGER NOT NULL,ids TEXT NOT NULL DEFAULT '[]');

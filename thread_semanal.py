@@ -110,15 +110,20 @@ THREADS = (
     },
 )
 
-# Só pote de pó puro: com sabor, mistura ou kit, a conta por dose engana.
+# Só pote de pó puro: com sabor, mistura ou kit, a conta por dose engana. Creme
+# de cabelo com creatina também não é suplemento. A página do site faz a mesma
+# conta (site/functions/_tema_ofertas.js); tests/creatina_titulos.json confere as duas.
 _CREATINA_FORA = re.compile(
     r"\b(kit|combo|pack|c[aá]ps\w*|caps|comprimidos?|tabletes?|gom\w+|gumm\w+|balas?|whey|beta|pr[eé]|sabor\w*|"
-    r"gourmet|coqueteleira|hipercal\w*|bcaa|glutamina|\d+\s*(?:x|un|unidades|potes))\b|\+", re.IGNORECASE)
+    r"gourmet|coqueteleira|hipercal\w*|bcaa|glutamina|hmb|taurina|\d+\s*(?:x|un|unidades|potes|frascos)|"
+    r"cabelos?|capilar|hidrata[cç][aã]o|queratina|shampoo|m[aá]scara|"
+    r"morango|lim[aã]o|lemonade|melancia|uva|laranja|abacaxi|maracuj[aá]|frutas|tangerina|cereja|ma[cç][aã]|"
+    r"baunilha|chocolate|a[cç]a[ií]|7 ?belo)\b|\+", re.IGNORECASE)
 
 
 def dose_creatina(oferta):
     """Preço de uma dose de 3 g, ou None se o título não permite a conta."""
-    titulo = re.sub(r"\bsem sabor\b", "", str(oferta.get("productName") or ""), flags=re.IGNORECASE)
+    titulo = re.sub(r"\b(?:sabor )?sem sabor\b", "", str(oferta.get("productName") or ""), flags=re.IGNORECASE)
     if not re.search(r"creatin", titulo, re.IGNORECASE) or _CREATINA_FORA.search(titulo):
         return None
     pesos = {float(n.replace(",", ".")) * (1000 if u.lower() == "kg" else 1)

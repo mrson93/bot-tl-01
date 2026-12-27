@@ -4,15 +4,17 @@ Cada pauta corresponde a uma busca real ("melhor air fryer até R$ 600") e tem
 endereço fixo no site: quando volta no rodízio, a mesma página é atualizada com
 preços e produtos atuais, em vez de criar páginas novas e rasas todo dia.
 
-Os produtos vêm das APIs oficiais de afiliados (Shopee e AliExpress), não só do
-que já foi postado nas redes. Nada é inventado: o texto usa apenas preço,
-avaliação, vendas, loja e características que constam no anúncio.
+Os produtos vêm das APIs oficiais de afiliados (Shopee e AliExpress) e do
+catálogo do site (que também tem Amazon e Mercado Livre). Nada é inventado: o
+texto usa apenas preço, avaliação, vendas, loja e características que constam
+no anúncio, e a página diz quando a loja não informa nota ou vendas.
 """
 import math
 import re
 import time
 import unicodedata
 from datetime import datetime
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import requests
@@ -29,14 +31,16 @@ FUSO = ZoneInfo("America/Sao_Paulo")
 # Só com a Shopee ativa, exigir 4 deixou o blog sem guia novo por dias.
 MIN_PRODUTOS = 3
 MAX_PRODUTOS = 5
-_MESES = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
-          "agosto", "setembro", "outubro", "novembro", "dezembro")
+MAX_POR_FONTE = 3              # as outras vagas ficam para outra loja, se houver
+CATALOGO_DIAS = 3              # preço do catálogo lido há mais que isso não entra
 
 # Pautas de busca. "termos": ao menos um precisa estar no título;
 # "excluir": acessórios e peças que não são o produto comparado.
 PAUTAS = [
     {"slug": "melhor-air-fryer-ate-600-reais", "genero": "f", "busca": "air fryer", "nome": "air fryer",
-     "plural": "air fryers", "preco_max": 600, "termos": ["air fryer", "fritadeira eletrica"],
+     "plural": "air fryers", "preco_max": 600, "termos": ["air fryer", "airfryer", "fritadeira eletrica"],
+     # Abaixo de 3 litros é porção individual: não serve de "melhor até R$ 600".
+     "litros_min": 3,
      "buscas_extras": ["fritadeira eletrica air fryer 4l", "air fryer mondial"],
      "excluir": ["forma", "papel", "forro", "cesto", "tapete", "acessorio", "kit acessorios"],
      "criterios": ["Capacidade útil do cesto (em litros) para o tamanho da família",
@@ -219,7 +223,17 @@ def extrair_ficha(titulo: str) -> dict:
         achado = re.search(padrao, texto)
         if achado:
             ficha[rotulo] = formatar(achado)
+    # "220V/127V" é anúncio com as duas versões: mostrar só a primeira engana.
+    junto = re.sub(r"(?<!\d)(110|127)\s+(?=(?:ou |e )?220\s?v)", r"\1v ", texto)   # "127/220V"
+    volts = sorted(set(re.findall(r"(?<!\d)(110|127|220)\s?v(?![a-z])", junto)), key=int)
+    if len(volts) > 1 and ficha.get("Voltagem") != "Bivolt":
+        ficha["Voltagem"] = f"{' ou '.join(f'{v}V' for v in volts)} (escolha no anúncio)"
     return ficha
+
+
+def _litros(titulo):
+    achado = re.search(r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s?(?:l|litros?)(?![a-z])", _normalizar(titulo))
+    return float(achado.group(1).replace(",", ".")) if achado else None
 
 
 def _preco(valor) -> str:
@@ -250,13 +264,22 @@ def _avaliacao_texto(produto) -> str:
         return f"{float(produto['ratingStar']):.1f} de 5".replace(".", ",")
     if produto.get("positiveFeedbackPercent"):
         return f"{float(produto['positiveFeedbackPercent']):.0f}% positivas"
-    return "Sem avaliação"
+    return "Não informada"
+
+
+def _vendas(produto) -> int:
+    return int(float(produto.get("sales") or 0))
+
+
+def _vendas_texto(produto) -> str:
+    return _milhar(_vendas(produto)) if _vendas(produto) else "Não informadas"
 
 
 def _pontuacao(produto) -> float:
     vendas = max(0, int(float(produto.get("sales") or 0)))
     desconto = min(60.0, float(produto.get("priceDiscountRate") or 0))
-    nota = (_nota(produto) - 4.0) * 20 + math.log10(vendas + 1) * 8 + desconto * 0.1
+    # Sem nota informada (Amazon e Mercado Livre): conta como o mínimo exigido.
+    nota = ((_nota(produto) or 4.5) - 4.0) * 20 + math.log10(vendas + 1) * 8 + desconto * 0.1
     if desempenho.loja_oficial(produto):
         nota += 5
     return nota
@@ -287,10 +310,16 @@ def motivo_rejeicao(produto, pauta):
         return "preco"
     if not pauta["preco_max"] * 0.15 <= preco <= pauta["preco_max"]:
         return "preco"
-    if _nota(produto) < 4.5:
+    # Amazon e Mercado Livre não informam nota nem vendas: do catálogo do site
+    # elas entram sem o número (a página avisa); número baixo nunca entra.
+    do_catalogo = bool(produto.get("_catalogo"))
+    if _nota(produto) < 4.5 and not (do_catalogo and not _nota(produto)):
         return "avaliacao"
-    if int(float(produto.get("sales") or 0)) < 50:
+    if _vendas(produto) < 50 and not (do_catalogo and not _vendas(produto)):
         return "vendas"
+    litros = _litros(produto.get("productName")) if pauta.get("litros_min") else None
+    if litros is not None and litros < pauta["litros_min"]:
+        return "capacidade"
     posicoes = [p for p in (_posicao_palavra(titulo, termo) for termo in pauta["termos"])
                 if p is not None]
     if not posicoes or min(posicoes) >= _POSICAO_MAX_TERMO:
@@ -308,6 +337,33 @@ def motivo_rejeicao(produto, pauta):
 
 def _apto(produto, pauta) -> bool:
     return motivo_rejeicao(produto, pauta) is None
+
+
+def _do_catalogo(item) -> dict:
+    """Oferta do site no formato das lojas. O link é o do site, com o afiliado."""
+    return {
+        "_catalogo": True, "oferta_id": item["id"], "fonte": item.get("source"),
+        "productName": item.get("title"), "price": item.get("price"),
+        "ratingStar": item.get("rating"), "sales": item.get("sales"),
+        "priceDiscountRate": item.get("discount"), "shopName": item.get("shop"),
+        "imageUrl": item.get("image_url"),
+        "productUrl": f"{config.SITE_PUBLICO_URL}/go/{quote(str(item['id']), safe='')}",
+    }
+
+
+def buscar_catalogo(pauta, agora=None) -> list:
+    """O que o site já acompanha do assunto, de todas as lojas, com preço recente."""
+    desde = (agora or time.time()) - CATALOGO_DIAS * 86400
+    itens = []
+    # Uma consulta por termo: cada uma lê o catálogo inteiro no banco do site.
+    for termo in [pauta["busca"]] + list(pauta.get("buscas_extras") or [])[:1]:
+        resposta = requests.get(f"{config.SITE_PUBLICO_URL}/api/offers", timeout=20, params={
+            "q": termo, "limit": 48, "sort": "recent",
+            "min_price": round(pauta["preco_max"] * 0.15), "max_price": pauta["preco_max"]})
+        resposta.raise_for_status()
+        itens += [_do_catalogo(o) for o in resposta.json().get("offers") or []
+                  if o.get("availability") == "active" and float(o.get("last_seen_at") or 0) >= desde]
+    return itens
 
 
 def buscar_candidatos(pauta) -> list:
@@ -342,6 +398,10 @@ def buscar_candidatos(pauta) -> list:
                        for p in aliexpress._buscar_pagina(1, termo))
             except Exception as erro:
                 print(f"   ⚠️  Guia: busca AliExpress indisponível ({seguranca.redigir_segredos(erro)})")
+    try:
+        juntar(buscar_catalogo(pauta))
+    except Exception as erro:
+        print(f"   ⚠️  Guia: catálogo do site indisponível ({seguranca.redigir_segredos(erro)})")
     return produtos
 
 
@@ -372,8 +432,9 @@ def _mesmo_produto(a, b) -> bool:
 
 
 def selecionar(produtos, pauta, limite=MAX_PRODUTOS) -> list:
-    """Melhores aptos, sem modelos repetidos e no máximo um por loja."""
-    escolhidos, lojas = [], set()
+    """Melhores aptos, sem modelos repetidos, no máximo um por loja e, quando dá,
+    de mais de uma plataforma (até MAX_POR_FONTE de cada)."""
+    escolhidos, lojas, por_fonte, sobra = [], set(), {}, []
     motivos = {}
     for produto in produtos:
         motivo = motivo_rejeicao(produto, pauta)
@@ -382,28 +443,44 @@ def selecionar(produtos, pauta, limite=MAX_PRODUTOS) -> list:
     if produtos:
         detalhe = ", ".join(f"{m}={q}" for m, q in sorted(motivos.items())) or "nenhuma"
         print(f"   Diagnostico guia {pauta['slug']}: recebidos={len(produtos)}; rejeicoes: {detalhe}.")
-    for produto in sorted((p for p in produtos if _apto(p, pauta)),
-                          key=_pontuacao, reverse=True):
+
+    def entra(produto):
         loja = str(produto.get("shopName") or "").strip().casefold()
         if loja and loja in lojas:
-            continue
+            return
         # Só barra anúncios praticamente iguais: modelos diferentes da mesma
         # categoria costumam ter títulos parecidos, e é isso que comparamos.
         if any(_mesmo_produto(produto, outro) for outro in escolhidos):
-            continue
+            return
         escolhidos.append(produto)
         if loja:
             lojas.add(loja)
+        fonte = produto.get("fonte")
+        por_fonte[fonte] = por_fonte.get(fonte, 0) + 1
+
+    aptos = sorted((p for p in produtos if _apto(p, pauta)), key=_pontuacao, reverse=True)
+    for produto in aptos:
         if len(escolhidos) >= limite:
             break
-    return escolhidos
+        if por_fonte.get(produto.get("fonte"), 0) >= MAX_POR_FONTE:
+            sobra.append(produto)
+        else:
+            entra(produto)
+    for produto in sobra:       # sem outra plataforma, completa com a mesma
+        if len(escolhidos) >= limite:
+            break
+        entra(produto)
+    return sorted(escolhidos, key=_pontuacao, reverse=True)
 
 
 def _destaques(produtos) -> dict:
+    """Nota e vendas só entre quem informa; sem ninguém, o destaque não existe."""
+    com_nota = [p for p in produtos if _nota(p)]
+    com_vendas = [p for p in produtos if _vendas(p)]
     return {
-        "melhor": max(produtos, key=_pontuacao),
-        "avaliado": max(produtos, key=lambda p: (_nota(p), int(float(p.get("sales") or 0)))),
-        "vendido": max(produtos, key=lambda p: int(float(p.get("sales") or 0))),
+        "melhor": max((p for p in com_nota if _vendas(p)), key=_pontuacao, default=None),
+        "avaliado": max(com_nota, key=lambda p: (_nota(p), _vendas(p)), default=None),
+        "vendido": max(com_vendas, key=_vendas, default=None),
         "barato": min(produtos, key=lambda p: float(p.get("price") or 0)),
     }
 
@@ -416,32 +493,33 @@ def _titulo_curto(produto, limite=80) -> str:
 def montar_guia(pauta, produtos, links, agora=None) -> dict:
     """Matéria em markdown + produtos editoriais no formato do painel do site."""
     agora = agora or datetime.now(FUSO)
-    mes = f"{_MESES[agora.month - 1]} de {agora.year}"
     data = agora.strftime("%d/%m/%Y")
     d = _destaques(produtos)
     ids = {id(p): f"p{i + 1}" for i, p in enumerate(produtos)}
     fem = pauta.get("genero") == "f"
     o, um, os_, analisados = (("a", "uma", "As", "analisadas") if fem
                               else ("o", "um", "Os", "analisados"))
-    titulo = (f"Melhor {pauta['nome']} até R$ {pauta['preco_max']} em {mes}: "
-              f"{len(produtos)} opções comparadas")
-    resumo = (f"Comparamos {len(produtos)} {pauta['plural']} até R$ {pauta['preco_max']} "
-              f"por preço, avaliação de compradores, vendas e ficha do anúncio. "
-              f"Preços consultados em {data}.")
+    # Sem mês no título: a página mostra a data da atualização, e um guia que
+    # espera a vez no rodízio não fica com "outubro" no nome em dezembro.
+    titulo = f"Melhor {pauta['nome']} até R$ {pauta['preco_max']}: {len(produtos)} opções comparadas"
+    fontes = [desempenho.com_artigo("d", f) for f in sorted({str(p["fonte"]) for p in produtos})]
+    onde = " e ".join([", ".join(fontes[:-1]), fontes[-1]] if len(fontes) > 1 else fontes)
+    resumo = (f"Comparamos {len(produtos)} {pauta['plural']} até R$ {pauta['preco_max']} {onde} "
+              f"por preço, avaliação, vendas e ficha do anúncio. Preços consultados em {data}.")
 
     corpo = [
-        f"Procurando {o} melhor {pauta['nome']} até R$ {pauta['preco_max']}? Reunimos as "
-        f"opções mais bem avaliadas e mais vendidas nas lojas parceiras e comparamos o que "
-        f"cada anúncio informa. Os preços foram consultados em {data} e mudam com frequência.",
+        f"Procurando {o} melhor {pauta['nome']} até R$ {pauta['preco_max']}? Reunimos opções "
+        f"{onde} e comparamos o que cada anúncio informa. Os preços foram consultados em "
+        f"{data} e mudam com frequência.",
         "",
         "## Resposta rápida",
         "",
-        f"- **Melhor equilíbrio geral:** {_titulo_curto(d['melhor'])} "
-        f"({_preco(d['melhor']['price'])}).",
-        f"- **Mais bem avaliado:** {_titulo_curto(d['avaliado'])} "
-        f"({_avaliacao_texto(d['avaliado'])}).",
-        f"- **Mais vendido:** {_titulo_curto(d['vendido'])} "
-        f"({_milhar(d['vendido'].get('sales'))} vendidos).",
+        *([f"- **Melhor equilíbrio entre nota, vendas e preço:** {_titulo_curto(d['melhor'])} "
+           f"({_preco(d['melhor']['price'])})."] if d["melhor"] else []),
+        *([f"- **Mais bem avaliado:** {_titulo_curto(d['avaliado'])} "
+           f"({_avaliacao_texto(d['avaliado'])})."] if d["avaliado"] else []),
+        *([f"- **Mais vendido:** {_titulo_curto(d['vendido'])} "
+           f"({_vendas_texto(d['vendido'])} vendidos)."] if d["vendido"] else []),
         f"- **Menor preço:** {_titulo_curto(d['barato'])} ({_preco(d['barato']['price'])}).",
         "",
         "## Tabela comparativa",
@@ -453,7 +531,7 @@ def montar_guia(pauta, produtos, links, agora=None) -> dict:
     ]
     for posicao, produto in enumerate(produtos, start=1):
         ficha = extrair_ficha(produto.get("productName"))
-        selos = [rotulo for chave, rotulo in (("melhor", "melhor equilíbrio geral"),
+        selos = [rotulo for chave, rotulo in (("melhor", "melhor equilíbrio"),
                                                ("avaliado", "mais bem avaliado"),
                                                ("vendido", "mais vendido"),
                                                ("barato", "menor preço"))
@@ -465,29 +543,32 @@ def montar_guia(pauta, produtos, links, agora=None) -> dict:
             corpo.append("")
         corpo.append(f"- **Preço consultado:** {_preco(produto['price'])} em {data}.")
         corpo.append(f"- **Avaliação dos compradores:** {_avaliacao_texto(produto)}.")
-        corpo.append(f"- **Vendas informadas pela loja:** {_milhar(produto.get('sales'))}.")
+        corpo.append(f"- **Vendas informadas pela loja:** {_vendas_texto(produto)}.")
         for rotulo, valor in ficha.items():
             corpo.append(f"- **{rotulo}:** {valor} (segundo o anúncio).")
         if not ficha:
             corpo.append("- O anúncio não detalha a ficha técnica no título; confirme "
                          "medidas e especificações na página da loja.")
         corpo.append("")
-    corpo += [f"## Como escolher {um} {pauta['nome']}", ""]
+    # O site troca a marca pelos preços de agora do catálogo (some se não houver).
+    corpo += ["{{ofertas-do-tema}}", "", f"## Como escolher {um} {pauta['nome']}", ""]
     corpo += [f"- **{criterio}.**" for criterio in pauta["criterios"]]
     corpo += ["- **Reputação da loja e garantia:** prefira lojas oficiais ou bem avaliadas "
               "e confira a política de troca.", "",
               "## Perguntas frequentes", "",
               f"### Qual {o} melhor {pauta['nome']} até R$ {pauta['preco_max']}?", "",
-              f"Nesta atualização, o melhor equilíbrio entre avaliação, vendas e preço foi "
-              f"{_titulo_curto(d['melhor'])}. A escolha certa depende do seu uso: compare "
-              f"os critérios acima na tabela.", "",
+              (f"Nesta atualização, o melhor equilíbrio entre avaliação, vendas e preço foi "
+               f"{_titulo_curto(d['melhor'])}. " if d["melhor"] else
+               f"Nesta atualização, o menor preço foi {_titulo_curto(d['barato'])}. ")
+              + "A escolha certa depende do seu uso: compare os critérios acima na tabela.", "",
               "### Os preços deste guia são definitivos?", "",
               f"Não. Os valores foram consultados em {data} e podem mudar a qualquer momento. "
               "Confira o preço final, o frete e os cupons na página da loja.", "",
               "## Como montamos este guia", "",
-              "Selecionamos produtos das lojas parceiras com avaliação de pelo menos 4,5 de 5 "
-              "(ou equivalente), pelo menos 50 vendas, dentro da faixa de preço e sem indícios "
-              "de réplica de marca. Não fazemos teste físico: as características vêm do anúncio "
+              "Selecionamos produtos dentro da faixa de preço e sem indícios de réplica de marca. "
+              "Quando a loja informa os números, exigimos avaliação de pelo menos 4,5 de 5 e pelo "
+              "menos 50 vendas. Amazon e Mercado Livre nem sempre nos informam nota e vendas: nesses "
+              "casos escrevemos isso na tabela. Não fazemos teste físico: as características vêm do anúncio "
               "e devem ser confirmadas na loja. Os links são de afiliado e podem gerar comissão "
               "para o Tá Barato, sem custo extra para você. Este guia é atualizado "
               "periodicamente com novos preços.", ""]
@@ -495,7 +576,7 @@ def montar_guia(pauta, produtos, links, agora=None) -> dict:
     produtos_site = []
     for produto in produtos:
         ficha = {"Avaliação": _avaliacao_texto(produto),
-                 "Vendidos": _milhar(produto.get("sales"))}
+                 "Vendidos": _vendas_texto(produto)}
         ficha.update(extrair_ficha(produto.get("productName")))
         if produto.get("shopName"):
             ficha["Loja"] = str(produto["shopName"])[:60]
@@ -503,10 +584,14 @@ def montar_guia(pauta, produtos, links, agora=None) -> dict:
         rotulo = f"Ver {desempenho.com_artigo('n', loja)}"
         produtos_site.append({
             "id": ids[id(produto)], "name": _titulo_curto(produto, 170),
-            "summary": f"{_avaliacao_texto(produto)} · {_milhar(produto.get('sales'))} vendidos.",
+            "summary": " · ".join(filter(None, [
+                _avaliacao_texto(produto) if _nota(produto) else "",
+                f"{_vendas_texto(produto)} vendidos" if _vendas(produto) else ""]))
+            or "A loja não nos informa nota nem vendas deste anúncio.",
             "image_url": produto["imageUrl"], "price_label": _preco(produto["price"]),
             "price_checked_at": int(agora.timestamp()), "specs": ficha,
-            "links": [{"store": "outro", "label": rotulo,
+            "links": [{"store": {"Amazon": "amazon", "Mercado Livre": "mercado-livre"}.get(loja, "outro"),
+                       "label": rotulo,
                        "affiliate_url": links[id(produto)]}],
         })
     return {
@@ -520,6 +605,8 @@ def montar_guia(pauta, produtos, links, agora=None) -> dict:
 
 
 def _gerar_link(produto) -> str:
+    if produto.get("_catalogo"):
+        return produto["productUrl"]
     fonte = aliexpress if produto.get("fonte") == "AliExpress" else shopee
     tracking = (config.ALIEXPRESS_SITE_TRACKING_ID if fonte is aliexpress
                 else config.SITE_TRACKING_ID)
@@ -528,7 +615,7 @@ def _gerar_link(produto) -> str:
 
 # Suba quando a seleção mudar de forma relevante: guias publicados com uma
 # versão anterior são refeitos antes de qualquer pauta nova.
-VERSAO_SELECAO = 4
+VERSAO_SELECAO = 5
 
 
 def _desatualizado(pauta) -> bool:

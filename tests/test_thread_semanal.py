@@ -43,6 +43,17 @@ class DoseTest(unittest.TestCase):
             self.assertIsNone(self.dose(titulo), titulo)
 
 
+class CreatinaTitulosTest(unittest.TestCase):
+    """O mesmo arquivo confere a conta da página do site (tema-ofertas.test.mjs)."""
+
+    def test_robo_e_site_aceitam_os_mesmos_titulos(self):
+        casos = json.loads(Path(__file__).with_name("creatina_titulos.json").read_text(encoding="utf-8"))
+        for titulo, gramas in casos["entra"].items():
+            self.assertAlmostEqual(90 / gramas, ts.dose_creatina({"productName": titulo, "price": 30}), msg=titulo)
+        for titulo in casos["fora"]:
+            self.assertIsNone(ts.dose_creatina({"productName": titulo, "price": 30}), titulo)
+
+
 class AirFryerTest(unittest.TestCase):
     def tamanho(self, titulo, preco=300.0):
         return ts.tamanho_air_fryer({"productName": titulo, "price": preco})

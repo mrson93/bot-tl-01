@@ -26,10 +26,17 @@ export function editorialProductCard(product,postSlug='',placement='model-card')
   const specs=Object.entries(editorialSpecs(product.specs_json||product.specs)).slice(0,4);
   const specList=specs.length?`<dl class="product-spec-list">${specs.map(([key,value])=>`<div><dt>${html(key)}</dt><dd>${html(value)}</dd></div>`).join('')}</dl>`:'';
   const checkedAt=formatPriceDate(product.price_checked_at);
-  const price=product.price_label?`<div class="product-price-panel"><span>Preço estimado</span><strong>${html(product.price_label)}</strong><small>${checkedAt?`Consultado em ${html(checkedAt)} · `:''}Pode mudar</small></div>`:'';
+  const precoLabel=precoDoGuia(product),price=precoLabel?`<div class="product-price-panel"><span>Preço estimado</span><strong>${html(precoLabel)}</strong><small>${checkedAt?`Consultado em ${html(checkedAt)} · `:''}Pode mudar</small></div>`:'';
   const links=productLinks(product);
   const actions=links.length?`<div class="product-store-links" aria-label="Lojas para ${html(product.name)}">${links.map(link=>`<a class="buy store-${html(link.store||'outro')}" data-editorial-store="${html(link.store||'outro')}" href="${html(link.affiliate_url)}" target="_blank" rel="nofollow sponsored noopener"><span>${html(storeAction(link))}</span><b aria-hidden="true">→</b></a>`).join('')}</div>`:'';
   return `<article class="article-offer editorial-product" data-editorial-post="${html(postSlug)}" data-editorial-product="${html(product.id)}" data-editorial-placement="${html(placement)}">${image}<div>${brand}<h3>${html(product.name)}</h3>${summary}${specList}${price}${actions}</div></article>`;
+}
+
+// Preço de guia consultado há mais de 30 dias não é mais referência: some.
+const PRECO_GUIA_VALE_S=30*86400;
+function precoDoGuia(product) {
+  const lido=Number(product.price_checked_at);
+  return lido>0&&Date.now()/1000-lido>PRECO_GUIA_VALE_S?'':product.price_label||'';
 }
 
 export function formatPriceDate(value) {
@@ -48,9 +55,9 @@ function storeAction(link={}) {
 export function editorialComparisonTable(products=[],postSlug='') {
   if(!products.length)return '';
   const enriched=products.map(product=>({...product,specs:editorialSpecs(product.specs_json||product.specs)}));
-  const keys=[...new Set(enriched.flatMap(product=>Object.keys(product.specs)))].slice(0,5),hasPrice=enriched.some(product=>product.price_label),hasLinks=enriched.some(product=>productLinks(product).length);
+  const keys=[...new Set(enriched.flatMap(product=>Object.keys(product.specs)))].slice(0,5),hasPrice=enriched.some(precoDoGuia),hasLinks=enriched.some(product=>productLinks(product).length);
   const headers=keys.map(key=>`<th>${html(key)}</th>`).join('');
-  const rows=enriched.map(product=>{const links=productLinks(product),checkedAt=formatPriceDate(product.price_checked_at);return `<tr data-editorial-post="${html(postSlug)}" data-editorial-product="${html(product.id)}" data-editorial-placement="comparison-table"><th scope="row">${html(product.name)}</th>${keys.map(key=>`<td data-label="${html(key)}">${html(product.specs[key]||'Não informado')}</td>`).join('')}${hasPrice?`<td data-label="Preço estimado"><strong>${html(product.price_label||'—')}</strong>${checkedAt?`<small>Consulta: ${html(checkedAt)}</small>`:''}</td>`:''}${hasLinks?`<td data-label="Onde comprar"><div class="comparison-store-links">${links.map(link=>`<a data-editorial-store="${html(link.store||'outro')}" href="${html(link.affiliate_url)}" target="_blank" rel="nofollow sponsored noopener">${html(storeAction(link))} →</a>`).join('')||'<small>Sem link de compra disponível</small>'}</div></td>`:''}</tr>`;}).join('');
+  const rows=enriched.map(product=>{const links=productLinks(product),precoLabel=precoDoGuia(product),checkedAt=precoLabel?formatPriceDate(product.price_checked_at):'';return `<tr data-editorial-post="${html(postSlug)}" data-editorial-product="${html(product.id)}" data-editorial-placement="comparison-table"><th scope="row">${html(product.name)}</th>${keys.map(key=>`<td data-label="${html(key)}">${html(product.specs[key]||'Não informado')}</td>`).join('')}${hasPrice?`<td data-label="Preço estimado"><strong>${html(precoLabel||'—')}</strong>${checkedAt?`<small>Consulta: ${html(checkedAt)}</small>`:''}</td>`:''}${hasLinks?`<td data-label="Onde comprar"><div class="comparison-store-links">${links.map(link=>`<a data-editorial-store="${html(link.store||'outro')}" href="${html(link.affiliate_url)}" target="_blank" rel="nofollow sponsored noopener">${html(storeAction(link))} →</a>`).join('')||'<small>Sem link de compra disponível</small>'}</div></td>`:''}</tr>`;}).join('');
   return `<p class="article-table-note">Comparação baseada nas fichas técnicas cadastradas para esta matéria. Preços são estimativas da data indicada e podem mudar; confirme o valor atual na loja.</p><div class="article-table-wrap" tabindex="0" aria-label="Tabela comparativa de produtos"><table class="article-comparison editorial-comparison"><thead><tr><th>Produto</th>${headers}${hasPrice?'<th>Preço estimado</th>':''}${hasLinks?'<th>Onde comprar</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -58,11 +65,11 @@ export function articleSidebarAd() {
   return `<aside class="article-ad-sidebar" aria-label="Publicidade"><span>Publicidade</span><ins class="adsbygoogle" data-ad-client="ca-pub-5239970037930660" data-ad-slot="3688125182" data-ad-format="auto" data-full-width-responsive="true"></ins></aside>`;
 }
 
-export function articleSummary(post={}) {
+export function articleSummary(post={},blocks={}) {
   const summary=String(post.excerpt||'').trim();
   if(!summary)return '';
   const answer=String(post.body_markdown||'').match(/(?:^|\n)## Resposta rápida\s*\n([\s\S]*?)(?=\n##\s|\s*$)/i)?.[1]?.trim();
-  const recommendation=answer?`<div class="article-summary-answer">${renderArticleBody(answer)}</div>`:'';
+  const recommendation=answer?`<div class="article-summary-answer">${renderArticleBody(answer,blocks)}</div>`:'';
   return `<section class="article-summary" aria-labelledby="article-summary-title"><p class="eyebrow">EM POUCAS PALAVRAS</p><h2 id="article-summary-title">Resumo da matéria</h2><p>${html(summary)}</p>${recommendation}</section>`;
 }
 

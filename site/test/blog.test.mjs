@@ -95,14 +95,18 @@ test('extrai especificações técnicas relevantes de calçados',()=>{
 });
 
 test('produto editorial aceita vários links afiliados fora do catálogo de ofertas',()=>{
-  const product={id:'celular-a',name:'Celular A',brand:'Marca',summary:'Bom para fotos.',image_url:'https://img.example/a.jpg',price_label:'Até R$ 2.000',price_checked_at:Date.UTC(2026,8,27,15)/1000,specs:{Tela:'6,5 polegadas',Memória:'256 GB'},links:[{store:'amazon',label:'Amazon',affiliate_url:'https://amazon.com.br/dp/abc?tag=canaltabarato-20'},{store:'mercado-livre',label:'Mercado Livre',affiliate_url:'https://mercadolivre.com.br/item?matt_tool=abc'}]};
+  const lido=Math.floor(Date.now()/1000)-5*86400,dia=new Date(lido*1000).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
+  const product={id:'celular-a',name:'Celular A',brand:'Marca',summary:'Bom para fotos.',image_url:'https://img.example/a.jpg',price_label:'Até R$ 2.000',price_checked_at:lido,specs:{Tela:'6,5 polegadas',Memória:'256 GB'},links:[{store:'amazon',label:'Amazon',affiliate_url:'https://amazon.com.br/dp/abc?tag=canaltabarato-20'},{store:'mercado-livre',label:'Mercado Livre',affiliate_url:'https://mercadolivre.com.br/item?matt_tool=abc'}]};
   const card=editorialProductCard(product),table=editorialComparisonTable([product]);
   assert.match(card,/Bom para fotos/);assert.match(card,/amazon\.com\.br\/dp\/abc\?tag=canaltabarato-20/);
   assert.match(card,/Conferir na Amazon/);assert.match(card,/Conferir no Mercado Livre/);assert.match(table,/Onde comprar/);
-  assert.match(card,/Preço estimado/);assert.match(card,/Consultado em 27\/09\/2026/);assert.match(card,/Pode mudar/);
+  assert.match(card,/Preço estimado/);assert.ok(card.includes(`Consultado em ${dia}`));assert.match(card,/Pode mudar/);
   assert.match(table,/Tela/);assert.match(table,/6,5 polegadas/);assert.match(table,/Até R\$ 2\.000/);
-  assert.match(table,/Consulta: 27\/09\/2026/);assert.match(table,/Conferir na Amazon/);
+  assert.ok(table.includes(`Consulta: ${dia}`));assert.match(table,/Conferir na Amazon/);
   assert.doesNotMatch(`${card}${table}`,/\/go\//);
+  // Preço consultado há mais de 30 dias não aparece mais; o link continua.
+  const velho={...product,price_checked_at:lido-40*86400},antigo=editorialProductCard(velho)+editorialComparisonTable([velho]);
+  assert.doesNotMatch(antigo,/R\$|Consulta/);assert.match(antigo,/Conferir na Amazon/);
 });
 
 test('modelo editorial pode ser exibido antes de receber link afiliado',()=>{

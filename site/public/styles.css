@@ -269,8 +269,8 @@ footer small{grid-column:1 / -1;grid-row:3;color:var(--muted);font-size:13px;bor
 .blog-page{padding-top:50px;padding-bottom:90px}
 .blog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
 .blog-card{display:grid;grid-template-columns:220px minmax(0,1fr);background:white;border:1px solid var(--line);min-height:250px}
-.blog-card-media{display:flex;align-items:center;justify-content:center;background:#ece9e1;overflow:hidden;color:var(--orange);font-size:48px}
-.blog-card-media img{width:100%;height:100%;object-fit:cover}
+.blog-card-media{display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden;color:var(--orange);font-size:48px}
+.blog-card-media img{width:100%;height:100%;object-fit:contain}
 .blog-card>div{padding:25px;display:flex;flex-direction:column}
 .blog-card h2{font-size:25px;line-height:1.15;letter-spacing:-.035em;margin:7px 0 10px}
 .blog-card h2 a{color:inherit;text-decoration:none}
@@ -282,7 +282,7 @@ footer small{grid-column:1 / -1;grid-row:3;color:var(--muted);font-size:13px;bor
 .article-header h1{font-size:clamp(42px,7vw,72px);line-height:1.02;letter-spacing:-.055em;margin:12px 0 20px}
 .article-header>p:not(.eyebrow){font-size:20px;line-height:1.55;color:var(--muted)}
 .article-header time{font-size:13px;color:var(--muted)}
-.article-cover{width:100%;max-height:540px;object-fit:cover;background:#ece9e1}
+.article-cover{width:100%;max-height:540px;object-fit:contain;background:#fff}
 .article-content{max-width:760px;margin:45px auto;font-size:18px;line-height:1.75}
 .article-content h2{font-size:34px;line-height:1.15;letter-spacing:-.04em;margin:52px 0 12px}
 .article-content h3{font-size:25px;margin:35px 0 10px}
@@ -866,3 +866,36 @@ footer small{border-top-color:rgba(23,22,18,.2)}
 .achados-lista .achados-antes{margin:0 0 6px;font-size:12px}
 .achados-lista .buy{padding:9px 12px;font-size:14px;margin-top:4px}
 }
+.not-found-links{display:flex;justify-content:center;flex-wrap:wrap;gap:10px 22px;margin-top:26px}
+.not-found-links a{color:var(--ink);font-weight:800}
+.article-offer h3 a{color:inherit;text-decoration:none}
+.article-offer h3 a:hover{text-decoration:underline}
+.live-offer>a{display:block;background:#fff}
+.live-offer img{background:#fff}
+.live-offer small{display:block;margin:-6px 0 12px;color:var(--muted);font-size:12px;line-height:1.4}
+.article-content .article-products>h2{font-size:28px;margin:7px 0}
+.article-content .live-offers h3{font-size:16px;margin:6px 0 10px}
+.article-summary .dose-now{margin:18px 0 0}
+.dose-now{margin:26px 0;padding:22px 24px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.dose-now p:last-child{margin:6px 0 0;font-size:19px;line-height:1.55}
+.types-table thead th:first-child{width:20%}
+.types-table thead th:last-child{width:26%}
+.dose-table tbody th a{color:var(--ink);white-space:normal}
+.dose-table tbody th .dose-buy{display:table;margin-top:6px;color:var(--orange);font-size:13px}
+.read-next{margin-top:45px;padding-top:28px;border-top:1px solid var(--line)}
+.read-next h2{margin:0 0 12px;font-size:26px;letter-spacing:-.035em}
+.read-next ul{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.read-next li a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font-weight:750;line-height:1.35;text-decoration:none}
+.read-next li a:hover{border-color:var(--orange)}
+.read-next p{display:flex;flex-wrap:wrap;gap:8px 20px;margin:18px 0 0;font-size:14px}
+.read-next p a{color:var(--ink);font-weight:800}
+.offer-guide{margin:14px 0 0;font-size:14px;line-height:1.5}
+.offer-guide a{color:var(--ink);font-weight:800}
+@media(min-width:801px){.editorial-comparison{min-width:760px;table-layout:auto;font-size:13px}
+.editorial-comparison th,.editorial-comparison td{padding:13px 9px}
+.editorial-comparison thead th{font-size:10px;letter-spacing:.02em}
+.editorial-comparison thead th:first-child{width:27%}
+.editorial-comparison thead th:last-child{width:auto}
+.editorial-comparison tbody th,.editorial-comparison td{overflow-wrap:normal}}
+@media(max-width:800px){.article-comparison td small{grid-column:2;margin-top:-8px}}
+.article-content p>a,.article-content li>a{color:var(--ink);font-weight:700}

@@ -75,7 +75,9 @@ class GuiasTest(unittest.TestCase):
                                      datetime(2026, 10, 21, 10, tzinfo=guias.FUSO))
         corpo = guia["body_markdown"]
         self.assertEqual("melhor-air-fryer-ate-600-reais", guia["slug"])
-        self.assertIn("outubro de 2026", guia["title"])
+        self.assertEqual("Melhor air fryer até R$ 600: 4 opções comparadas", guia["title"])
+        self.assertIn("consultados em 21/10/2026", corpo)
+        self.assertIn("\n{{ofertas-do-tema}}\n", corpo)
         self.assertIn("## Resposta rápida", corpo)
         self.assertIn("{{editorial-comparison-table}}", corpo)
         for indice in range(1, 5):
@@ -112,8 +114,57 @@ class GuiasTest(unittest.TestCase):
         self.assertTrue(guias._mesmo_produto(g3, g1))
         self.assertFalse(guias._mesmo_produto(mondial, g1))
         self.assertIn(guias.motivo_rejeicao(suporte, PAUTA), {"acessorio", "fora_do_tema"})
-        escolhidos = guias.selecionar([g1, g2, g3, mondial, suporte], PAUTA)
+        escolhidos = guias.selecionar([g1, g2, g3, mondial, suporte], {**PAUTA, "litros_min": 0})
         self.assertEqual(2, len(escolhidos))
+        # Porção individual não serve de "melhor até R$ 600".
+        self.assertEqual("capacidade", guias.motivo_rejeicao(g1, PAUTA))
+        self.assertEqual([mondial], guias.selecionar([g1, g2, g3, mondial, suporte], PAUTA))
+
+    def test_duas_voltagens_no_anuncio_nao_viram_uma_so(self):
+        for titulo, esperado in (("Air Fryer 220V/127V 900W", "127V ou 220V (escolha no anúncio)"),
+                                 ("Air Fryer 127/220V 4L", "127V ou 220V (escolha no anúncio)"),
+                                 ("Ventilador bivolt 127v 220v", "Bivolt"), ("Air Fryer 220V", "220V")):
+            self.assertEqual(esperado, guias.extrair_ficha(titulo)["Voltagem"], titulo)
+
+    def _catalogo(self, n, fonte, **extra):
+        return guias._do_catalogo({"id": f"{fonte}_{n}", "title": f"Air Fryer {['Oster', 'Walita', 'Arno'][n - 1]} {n + 9}L 1700W",
+                                   "price": 300, "source": fonte, "rating": None, "sales": None,
+                                   "shop": f"{fonte} {n}", "image_url": "https://e.com/a.jpg", **extra})
+
+    def test_catalogo_entra_sem_nota_mas_nunca_com_nota_baixa(self):
+        amazon = self._catalogo(1, "Amazon")
+        self.assertIsNone(guias.motivo_rejeicao(amazon, PAUTA))
+        self.assertEqual("avaliacao", guias.motivo_rejeicao(self._catalogo(1, "Amazon", rating=4.1), PAUTA))
+        self.assertEqual("vendas", guias.motivo_rejeicao(self._catalogo(1, "Shopee", rating=4.9, sales=3), PAUTA))
+        self.assertEqual("avaliacao", guias.motivo_rejeicao({**amazon, "_catalogo": False}, PAUTA))
+        self.assertTrue(guias._gerar_link(amazon).endswith("/go/Amazon_1"))
+
+    def test_guia_mistura_plataformas_e_diz_o_que_a_loja_nao_informa(self):
+        shopee = [produto(i, productName=f"Air Fryer Marca{i} {i + 3}L 1500W", sales=9000) for i in range(1, 7)]
+        outras = [self._catalogo(1, "Amazon"), self._catalogo(2, "Mercado Livre")]
+        escolhidos = guias.selecionar(shopee + outras, PAUTA)
+        self.assertEqual({"Shopee": 3, "Amazon": 1, "Mercado Livre": 1},
+                         {f: sum(p["fonte"] == f for p in escolhidos) for f in ("Shopee", "Amazon", "Mercado Livre")})
+        self.assertEqual(5, len(guias.selecionar(shopee, PAUTA)))  # sem outra loja, completa com a mesma
+        outras.append(self._catalogo(3, "Amazon"))
+        guia = guias.montar_guia(PAUTA, outras,
+                                 {id(p): p["productUrl"] for p in outras}, datetime(2026, 12, 27, 10, tzinfo=guias.FUSO))
+        self.assertNotIn("Mais bem avaliado:", guia["body_markdown"])
+        self.assertNotIn("Mais vendido:", guia["body_markdown"])
+        self.assertIn("**Menor preço:**", guia["body_markdown"])
+        self.assertIn("da Amazon e do Mercado Livre por preço", guia["excerpt"])
+        self.assertEqual("Não informada", guia["products"][0]["specs"]["Avaliação"])
+        self.assertIn("não nos informa nota nem vendas", guia["products"][0]["summary"])
+
+    def test_catalogo_so_traz_preco_recente_e_disponivel(self):
+        agora = 1_798_000_000
+        itens = [{"id": "ok", "title": "Air Fryer 4L", "price": 300, "source": "Amazon", "availability": "active", "last_seen_at": agora - 3600},
+                 {"id": "velho", "title": "Air Fryer 4L", "price": 300, "source": "Amazon", "availability": "active", "last_seen_at": agora - 9 * 86400},
+                 {"id": "sumiu", "title": "Air Fryer 4L", "price": 300, "source": "Amazon", "availability": "unverified", "last_seen_at": agora}]
+        with patch.object(guias.requests, "get") as get:
+            get.return_value.json.return_value = {"offers": itens}
+            self.assertEqual({"ok"}, {p["oferta_id"] for p in guias.buscar_catalogo(PAUTA, agora)})
+            self.assertLessEqual(get.call_count, 2)
 
     def test_codigo_de_modelo_igual_indica_mesmo_produto(self):
         a = produto(1, productName="Fone de Ouvido Bluetooth Kimaster TWS300 TWS350 | Touch | Estojo")
