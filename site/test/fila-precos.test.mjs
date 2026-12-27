@@ -45,13 +45,14 @@ test('fila: clicadas primeiro, só o que está há mais de 24 h sem leitura e te
   assert.equal((await s.post(EXT,{leituras:[]})).status,400);
 });
 
-test('fila: 4 por loja, com vaga para a que falhou, as clicadas e as paradas que ninguém clicou',async()=>{
+test('fila: 6 por loja, com vaga para a que falhou, as clicadas e as paradas que ninguém clicou',async()=>{
   const s=site();
   for(const n of [1,2,3,4]) s.oferta(am(n),{cliques:10-n});
-  s.oferta(am(5),{cliques:0,dias:20});s.oferta(am(6),{cliques:0,dias:9});
-  assert.deepEqual(await montarFila(s.env),[am(1),am(2),am(5),am(6)]);
+  const parada=n=>`amazon_B00000001${n}`;
+  for(const [n,dias] of [[0,20],[1,9],[2,8],[3,7],[4,6]]) s.oferta(parada(n),{cliques:0,dias});
+  assert.deepEqual(await montarFila(s.env),[am(1),am(2),...[0,1,2,3].map(parada)]);
   s.oferta(am(7),{cliques:0,dias:3,situacao:'unverified'});
-  assert.deepEqual(await montarFila(s.env),[am(7),am(1),am(2),am(5)]);
+  assert.deepEqual(await montarFila(s.env),[am(7),am(1),am(2),...[0,1,2].map(parada)]);
   // As consultas novas usam o índice da fila, sem varrer o catálogo.
   s.b.exec(readFileSync(new URL('../migrations/0037_indice_fila.sql',import.meta.url),'utf8'));
   const sqls=[],preparar=s.env.DB.prepare;

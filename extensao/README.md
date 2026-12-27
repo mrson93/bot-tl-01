@@ -15,7 +15,7 @@ janela só.
 | Amazon · lista de ideias "Ofertas" (cópia para o bot) | a cada 30 min | `/api/amazon-list` |
 | Amazon · busca automática: Ofertas do Dia e buscas (se ligada) | a cada 20 min | `/api/amazon-deals` |
 | Preço ao vivo das próximas ofertas (as duas lojas) | pergunta ao site a cada 5 min | `/api/conferencia` |
-| Preços antigos · releitura lenta (as duas lojas) | até 8 páginas a cada 30 min (4 por loja: as que falharam, as clicadas e as paradas nas listas) | `/api/fila-precos` |
+| Preços antigos · releitura lenta (as duas lojas) | até 12 páginas a cada 30 min (6 por loja: as que falharam, as clicadas e as paradas nas listas) | `/api/fila-precos` |
 | Amazon · checkbox "Adicionar às Ofertas" e filtros | nas páginas da Amazon | lista de ideias na Amazon |
 | Amazon · limpeza da lista (máx. 400 produtos) | a cada 3 dias, na 1ª página da Amazon aberta | lista de ideias na Amazon |
 

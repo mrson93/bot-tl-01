@@ -10,8 +10,9 @@ import {limparLeitura} from './conferencia.js';
 //  GET  (token da extensão): {fila:[ids]}: falhas, clicadas e paradas.
 //  POST (token da extensão): {tentados:[ids],leituras:[{id,preco,disponivel}]}.
 const MAX_REQUEST_BYTES=10_000;
-const POR_LOJA=4;
-const MAX_IDS=12;
+// O Mac fica acordado poucas horas por dia: 6 por loja a cada rodada.
+const POR_LOJA=6;
+const MAX_IDS=2*POR_LOJA;
 const ID=/^(amazon_[A-Z0-9]{10}|mercadolivre_MLB\d{6,15})$/;
 const DIA=86400;
 const CLIQUES_DE=30*DIA;
