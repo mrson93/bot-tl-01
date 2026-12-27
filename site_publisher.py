@@ -170,6 +170,17 @@ def salvar_relatorio(dias: list) -> None:
         raise RuntimeError(f"Site recusou o relatório do painel ({resposta.status_code})")
 
 
+def salvar_saude(dados: dict) -> None:
+    """Troca o retrato da saúde do bot no painel; só contagens e horários."""
+    resposta = requests.post(
+        _api_path("/api/saude"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        json={"dados": dados}, timeout=15, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou a saúde do bot ({resposta.status_code})")
+
+
 def pedir_conferencia(ids) -> None:
     """Diz à extensão quais produtos conferir ao vivo (próximas ofertas prováveis)."""
     resposta = requests.post(

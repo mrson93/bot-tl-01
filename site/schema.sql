@@ -128,3 +128,15 @@ CREATE TABLE IF NOT EXISTS relatorio_diario (
   texto TEXT,
   atualizado_em INTEGER NOT NULL
 );
+
+-- Saúde do bot no painel (migração 0039).
+CREATE TABLE IF NOT EXISTS saude_bot (
+  id INTEGER PRIMARY KEY CHECK (id=1),
+  dados TEXT NOT NULL,
+  atualizado_em INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS uso_d1 (
+  dia TEXT PRIMARY KEY,
+  lidas INTEGER NOT NULL,
+  medido_em INTEGER NOT NULL
+);

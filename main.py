@@ -54,6 +54,7 @@ import carrossel_card
 import reels
 import video_reel
 import relatorio
+import saude
 import seguranca
 import shortlinks
 import story_card
@@ -1539,7 +1540,7 @@ def enviar_convite_cupons_se_preciso(agora=None) -> bool:
     store._definir_estado(chave, "feito")
     link = "https://t.me/" + config.TELEGRAM_CANAL_CUPONS.lstrip("@")
     try:
-        ativos = len(store.cupons_ativos(99, agora.timestamp()))
+        ativos = len(cupons_valendo(agora.timestamp()))
     except Exception:
         ativos = 0
     destaque = (f"Agora tem <b>{ativos} cupons ativos</b> por lá" if ativos > 1
@@ -2865,6 +2866,19 @@ def enviar_relatorio_seguro(forcar=False) -> bool:
         return False
 
 
+def atualizar_painel_seguro() -> None:
+    """Fim da rodada: relatório de ontem (uma vez por dia) e saúde do bot no painel."""
+    try:
+        relatorio.atualizar_painel_se_devido()
+    except Exception as e:
+        print(f"⚠️ Relatório do painel falhou: {seguranca.redigir_segredos(e)}")
+    try:
+        saude.publicar([f.NOME for f in fontes_ativas()],
+                       [c.NOME for c in CANAIS + [site_publisher] if c.esta_configurada()])
+    except Exception as e:
+        print(f"⚠️ Saúde do painel falhou: {seguranca.redigir_segredos(e)}")
+
+
 def teste_telegram() -> None:
     """Posta UMA oferta de exemplo nos canais, so pra ver como fica."""
     exemplo = {
@@ -3002,6 +3016,7 @@ def main():
             enviar_convite_cupons_se_preciso()
             enviar_top_whatsapp_se_preciso()
             radar_cupons_seguro()
+            atualizar_painel_seguro()
             print(f"⏳ Proxima postagem prevista para {datetime.fromtimestamp(proximo).strftime('%H:%M')}.")
             return
         try:
@@ -3023,6 +3038,7 @@ def main():
         enviar_convite_cupons_se_preciso()
         enviar_top_whatsapp_se_preciso()
         radar_cupons_seguro()
+        atualizar_painel_seguro()
         return
 
     print(f"🤖 Bot no ar! Procurando ofertas a cada "

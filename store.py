@@ -251,6 +251,33 @@ def resumo_eventos(inicio, fim):
     return resultado
 
 
+def eventos_por_hora(inicio, fim):
+    """(hora cheia, tipo, vezes, quantidade) das rodadas começadas e concluídas."""
+    with _conn() as con:
+        return con.execute(
+            "SELECT ocorrido_em-ocorrido_em%3600,tipo,COUNT(*),COALESCE(SUM(quantidade),0) FROM eventos "
+            "WHERE ocorrido_em>=? AND ocorrido_em<? AND tipo IN ('execucao_iniciada','execucao_concluida') "
+            "GROUP BY 1,2", (int(inicio), int(fim))).fetchall()
+
+
+def entregas_por_canal(inicio, fim):
+    """Entregas certas e falhas de cada canal, a última certa e o último erro."""
+    canais = {}
+    with _conn() as con:
+        for canal, sucesso, total, ultimo in con.execute(
+                "SELECT canal,sucesso,COUNT(*),MAX(entregue_em) FROM entregas_log "
+                "WHERE entregue_em>=? AND entregue_em<? GROUP BY canal,sucesso", (int(inicio), int(fim))):
+            item = canais.setdefault(canal, {"ok": 0, "falhas": 0, "ultimo_em": None, "erro": None})
+            if sucesso:
+                item.update(ok=int(total), ultimo_em=int(ultimo))
+            else:
+                item["falhas"] = int(total)
+                linha = con.execute("SELECT erro FROM entregas_log WHERE canal=? AND sucesso=0 AND entregue_em=? "
+                                    "LIMIT 1", (canal, ultimo)).fetchone()
+                item["erro"] = linha[0] if linha else None
+    return canais
+
+
 def saude_fontes(inicio, fim):
     """Rodadas com e sem leitura de cada loja, com o tipo de cada falha."""
     with _conn() as con:

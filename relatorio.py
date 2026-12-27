@@ -645,9 +645,30 @@ def _enviar_ao_painel(dia, texto, conversoes, cliques, cliques_links, alertas,
     return painel.texto_curto(dia, dados, site_publisher.link_painel())
 
 
-def enviar_se_devido(agora=None, forcar=False):
+TENTATIVAS_PAINEL = 3
+
+
+def atualizar_painel_se_devido(agora=None):
+    """Uma vez por dia, leva o relatório de ontem ao painel sem mandar nada no
+    Telegram: o painel não depende de alguém pedir o relatório."""
     agora = agora or datetime.now()
-    if not config.TELEGRAM_ADMIN_ID or not config.TELEGRAM_BOT_TOKEN:
+    if (not site_publisher.esta_configurado()
+            or (agora.hour, agora.minute) < (config.RELATORIO_HORA, config.RELATORIO_MINUTO)):
+        return False
+    ontem = (agora - timedelta(days=1)).date().isoformat()
+    if (store._estado("painel_ultimo") or "") >= ontem:
+        return False
+    dia, _, feitas = str(store._estado("painel_tentativas") or "").partition(":")
+    feitas = int(feitas) if dia == ontem and feitas.isdigit() else 0
+    if feitas >= TENTATIVAS_PAINEL:
+        return False
+    store._definir_estado("painel_tentativas", f"{ontem}:{feitas + 1}")
+    return enviar_se_devido(agora, so_painel=True)
+
+
+def enviar_se_devido(agora=None, forcar=False, so_painel=False):
+    agora = agora or datetime.now()
+    if not so_painel and (not config.TELEGRAM_ADMIN_ID or not config.TELEGRAM_BOT_TOKEN):
         return False
     if (not forcar and
             (agora.hour, agora.minute) <
@@ -655,7 +676,7 @@ def enviar_se_devido(agora=None, forcar=False):
         return False
     ontem = (agora - timedelta(days=1)).date()
     chave = ontem.isoformat()
-    if not forcar and store.relatorio_enviado(chave):
+    if not forcar and not so_painel and store.relatorio_enviado(chave):
         return False
     inicio = datetime.combine(ontem, datetime.min.time()).timestamp()
     fim = inicio + 86400
@@ -837,6 +858,8 @@ def enviar_se_devido(agora=None, forcar=False):
         ontem, texto, conversoes, cliques_dia, cliques_links_dia, alertas,
         {"Shopee": diario_shopee, "AliExpress": diario_ali},
         parcial=len(cliques_dia_resumos) < len(provedores_cliques))
+    if so_painel:
+        return (store._estado("painel_ultimo") or "") >= chave
     url = f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage"
     resposta = requests.post(url, json={
         "chat_id": config.TELEGRAM_ADMIN_ID, "text": texto,

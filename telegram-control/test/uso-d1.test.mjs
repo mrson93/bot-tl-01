@@ -61,3 +61,18 @@ test("banco sem resposta (cota estourada): avisa só de 3 em 3 horas", async () 
   assert.equal(await checarUsoD1(env, AGORA + 3600_000, async (t) => enviados.push(t), respostaCf(5_100_000)), null);
   assert.equal(enviados.length, 1);
 });
+
+test("guarda uma linha por dia para o painel, com a última medição", async () => {
+  const MONITOR_DB = bancoD1();
+  await MONITOR_DB.prepare("CREATE TABLE uso_d1(dia TEXT PRIMARY KEY,lidas INTEGER,medido_em INTEGER)").run();
+  const gravadas = [], preparar = MONITOR_DB.prepare;
+  MONITOR_DB.prepare = (sql) => {
+    const pedido = preparar(sql), bind = pedido.bind;
+    pedido.bind = function (...args) { if (sql.includes("uso_d1")) gravadas.push(args); return bind.apply(this, args); };
+    return pedido;
+  };
+  const env = { CF_ANALYTICS_TOKEN: "x", CF_ACCOUNT_ID: CONTA, MONITOR_DB };
+  assert.equal(await checarUsoD1(env, AGORA, () => assert.fail("abaixo de 70% não avisa"), respostaCf(1_000_000)), null);
+  await checarUsoD1(env, AGORA + 3600_000, () => assert.fail(), respostaCf(1_200_000));
+  assert.deepEqual(gravadas.map(([dia, lidas]) => [dia, lidas]), [["2026-12-13", 1_000_000], ["2026-12-13", 1_200_000]]);
+});

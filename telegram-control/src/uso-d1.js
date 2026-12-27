@@ -47,11 +47,23 @@ export function textoUso(lidas, faixa) {
     + "Confira em: npx wrangler d1 insights canaltabarato-ofertas --sort-by reads --sort-type sum";
 }
 
+// Uma linha por dia, para a página de saúde do painel (/admin/saude).
+async function guardarUso(env, agora, lidas) {
+  try {
+    await env.MONITOR_DB.prepare("INSERT INTO uso_d1(dia,lidas,medido_em) VALUES(?,?,?) "
+      + "ON CONFLICT(dia) DO UPDATE SET lidas=excluded.lidas,medido_em=excluded.medido_em")
+      .bind(diaUtc(agora), lidas, Math.floor(agora / 1000)).run();
+  } catch {
+    console.error(JSON.stringify({ event: "uso_d1_nao_gravado" }));
+  }
+}
+
 // Avisa uma vez por faixa por dia. O registro fica no próprio D1; se ele não
 // responder (cota estourada), avisa só de 3 em 3 horas para não insistir.
 export async function checarUsoD1(env, agora, enviar, fetchImpl = fetch) {
   const lidas = await leiturasHoje(env, agora, fetchImpl);
   if (lidas === null) return null;
+  await guardarUso(env, agora, lidas);
   const faixa = faixaAtingida(lidas);
   if (faixa === null) return null;
   const chave = `${diaUtc(agora)}:${faixa}`;

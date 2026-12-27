@@ -3,7 +3,7 @@ import {PAINEL_CSS,navegacao,negado} from './_painel.js';
 import {html,responseHtml,STYLESHEET} from './_site.js';
 
 export function paginaRelatorio(email) {
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Painel | Tá Barato</title><link rel="stylesheet" href="${STYLESHEET}"><link rel="stylesheet" href="${PAINEL_CSS}"><script type="module" src="/admin-painel.js?v=20261227-1"></script></head><body class="admin-body"><main class="admin-page painel">${navegacao('relatorio')}<header class="admin-head"><div><p class="eyebrow">PAINEL</p><h1>Relatório</h1><p>Conectado como ${html(email)}</p></div></header>
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Painel | Tá Barato</title><link rel="stylesheet" href="${STYLESHEET}"><link rel="stylesheet" href="${PAINEL_CSS}"><script type="module" src="/admin-painel.js?v=20261227-2"></script></head><body class="admin-body"><main class="admin-page painel">${navegacao('relatorio')}<header class="admin-head"><div><p class="eyebrow">PAINEL</p><h1>Relatório</h1><p>Conectado como ${html(email)}</p></div></header>
 <div class="painel-filtros" role="group" aria-label="Período"><button type="button" data-dias="7">7 dias</button><button type="button" data-dias="30" aria-pressed="true">30 dias</button><button type="button" data-dias="84">12 semanas</button><p id="painel-situacao" role="status">Carregando…</p></div>
 <div id="painel-conteudo" hidden>
 <section id="painel-alertas" class="painel-alertas" aria-label="Atenção" hidden></section>

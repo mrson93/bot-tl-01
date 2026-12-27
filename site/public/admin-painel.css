@@ -69,3 +69,18 @@
 .painel-dica .traco{width:12px;height:3px;border-radius:2px}
 @media(max-width:860px){.painel-grade{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.painel-numeros{grid-template-columns:repeat(2,minmax(0,1fr))}.painel-numeros strong{font-size:24px}.painel-numeros>div,.painel-cartao{padding:14px}.painel-filtros p{margin:4px 0 0;flex-basis:100%}.admin-page.painel{padding-left:14px;padding-right:14px}}
+.saude-geral{display:flex;gap:14px;align-items:flex-start;background:#fff;border-radius:12px;padding:18px;margin-bottom:12px}
+.saude-geral h2{font-size:20px;letter-spacing:-.02em;margin:2px 0 0}
+.saude-geral ul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.5}
+.saude-geral .sinal{width:30px;height:30px;font-size:16px}
+.sinal{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-style:normal;font-size:13px;font-weight:800;line-height:1;color:#fff;background:#7b776d}
+.sinal.ok{background:#0b7a24}
+.sinal.atencao{background:#fbb315;color:#1d1b16}
+.sinal.parado{background:#b3261e}
+.saude-lista{list-style:none;margin:0;padding:0}
+.saude-lista li{display:flex;gap:11px;padding:11px 0;border-top:1px solid var(--grade)}
+.saude-lista li:first-child{border-top:0;padding-top:0}
+.saude-lista li>div{flex:1;min-width:0}
+.saude-lista p{margin:0;display:flex;gap:4px 12px;justify-content:space-between;flex-wrap:wrap;font-size:14px;line-height:1.55}
+.saude-lista strong{font-weight:650;text-align:right}
+.saude-lista .detalhe{display:block;color:var(--texto2);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
