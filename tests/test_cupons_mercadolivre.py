@@ -2,6 +2,7 @@ import tempfile
 import time
 import unittest
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -463,7 +464,41 @@ class ResumoComLinkPorCupomTest(unittest.TestCase):
             telegram_poster.postar_resumo_cupons(cupons, links, "https://canaltabarato.com.br/cupons?c=telegram")
         corpo = post.call_args.kwargs["json"]
         self.assertIn('<a href="https://lista.mercadolivre.com.br/_Container_14034559', corpo["text"])
-        self.assertIn(">20% OFF em Limpeza</b></a> — Compra mínima R$ 50 · Limite de R$ 25\n", corpo["text"] + "\n")
+        self.assertIn("><b>20% OFF</b></a> · Limpeza\nCompra mínima R$ 50 · desconto até R$ 25\n\n", corpo["text"])
+        self.assertIn("<b>MERCADO LIVRE</b>\n\n", corpo["text"])   # duas lojas: cada uma com o seu título
         self.assertNotIn("ative na página", corpo["text"])
-        self.assertIn("· <code>BLACK20</code>", corpo["text"])
+        self.assertIn("><b>R$ 20 OFF</b></a>\n🔑 Código: <code>BLACK20</code>", corpo["text"])
         self.assertEqual("🎟 Ver todos os cupons", corpo["reply_markup"]["inline_keyboard"][0][0]["text"])
+
+    def _bloco(self, titulo, condicao, **extra):
+        import telegram_poster
+        return telegram_poster._bloco_resumo_cupom(
+            {"id": "x", "fonte": "Mercado Livre", "codigo": "", "titulo": titulo, "condicao": condicao, **extra},
+            agora=datetime(2026, 12, 26, 20, tzinfo=ZoneInfo("America/Sao_Paulo"))).split("\n")
+
+    def test_formato_facil_de_ler(self):
+        self.assertEqual(["🏷 <b>R$ 350 OFF</b> · Intel Series 3", "Compra mínima R$ 2.899"],
+                         self._bloco("R$ 350 OFF Intel Series 3", "Compra mínima R$ 2.899 · Limite de R$ 350"))
+        self.assertEqual(["🏷 <b>8% OFF</b> · Supermercado", "Compra mínima R$ 79,90 · desconto até R$ 100"],
+                         self._bloco("8% OFF em Supermercado", "Compra mínima R$ 79,9 · Limite de R$ 100"))
+        self.assertEqual(["🏷 <b>35% OFF</b>", "Sem compra mínima · desconto até R$ 500"],
+                         self._bloco("35% OFF", "Sem compra mínima · Limite de R$ 500"))
+        self.assertEqual("🏷 <b>15% OFF</b> · várias categorias", self._bloco("15% OFF Multicategoria", "")[0])
+        self.assertEqual("🏷 <b>R$ 40 OFF</b> · Primeira compra", self._bloco("R$ 40 OFF PRIMEIRA COMPRA", "")[0])
+        self.assertEqual("🏷 <b>10% OFF</b> · IBRAMED", self._bloco("10% OFF IBRAMED", "")[0])
+        self.assertEqual(["🏷 <b>Frete grátis &amp; mais</b>"], self._bloco("Frete grátis & mais", ""))
+
+    def test_avisa_so_quando_acaba_hoje_ou_amanha(self):
+        def fim(dia):
+            return int(datetime(2026, 12, dia, 23, 59, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp())
+        self.assertEqual("⏰ Acaba hoje", self._bloco("35% OFF", "", expira_em=fim(26))[-1])
+        self.assertEqual("⏰ Acaba amanhã", self._bloco("35% OFF", "", expira_em=fim(27))[-1])
+        self.assertEqual(1, len(self._bloco("35% OFF", "", expira_em=fim(31))))
+
+    def test_uma_loja_so_aparece_no_titulo(self):
+        import telegram_poster
+        cupons = [{"id": str(i), "fonte": "Mercado Livre", "codigo": "", "titulo": f"{i}0% OFF", "condicao": ""} for i in (1, 2)]
+        texto = telegram_poster.texto_resumo_cupons(cupons, {"1": "https://lista.mercadolivre.com.br/a?b=1&c=2"})
+        self.assertTrue(texto.startswith("🎟 <b>CUPONS ATIVOS · MERCADO LIVRE</b>\n\n🏷 <a href="))
+        self.assertIn("?b=1&amp;c=2\"><b>10% OFF</b></a>\n\n🏷 <b>20% OFF</b>\n\n", texto)
+        self.assertEqual(1, texto.upper().count("MERCADO LIVRE</B>"))

@@ -2,6 +2,8 @@
 import html
 import re
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -905,8 +907,6 @@ def linhas_do_cupom(cupom: dict) -> list:
     expira = cupom.get("expira_em")
     if expira:
         try:
-            from datetime import datetime
-            from zoneinfo import ZoneInfo
             quando = datetime.fromtimestamp(int(expira), ZoneInfo("America/Sao_Paulo")).strftime("%d/%m")
             linhas.append(f"⏰ Válido até {quando}")
         except (TypeError, ValueError, OverflowError, OSError):
@@ -1061,28 +1061,63 @@ def encerrar_cupom(cupom: dict, mensagem_id) -> None:
         raise RuntimeError(seguranca.redigir_segredos(f"Telegram recusou editar o cupom: {corpo}"))
 
 
+def _bloco_resumo_cupom(cupom: dict, link: str = None, agora=None) -> str:
+    """Um cupom do resumo: desconto em destaque (com o link) e a regra embaixo."""
+    codigo = str(cupom.get("codigo") or "").strip()
+    titulo = " ".join(str(cupom.get("titulo") or "").split())[:90]
+    regras = linhas_do_cupom({**cupom, "expira_em": None})
+    if not titulo or titulo == codigo:
+        titulo = next((r[2:] for r in regras if r.startswith("💸 ")), "") or "Cupom disponível"
+    # "15% OFF em Limpeza" e "10% OFF IBRAMED" viram "15% OFF · Limpeza".
+    partes = re.fullmatch(r"((?:R\$ ?[\d.,]+|\d+ ?%) OFF)\s*(?:em\s+)?(.*)", titulo, re.IGNORECASE)
+    desconto, onde = partes.groups() if partes else (titulo, "")
+    if onde.lower() == "multicategoria":
+        onde = "várias categorias"
+    elif onde.isupper() and " " in onde:
+        onde = onde.capitalize()
+    destaque = f"<b>{html.escape(desconto)}</b>"
+    if link:
+        alvo = html.escape(seguranca.validar_url_https_publica(link, "Link do cupom"), quote=True)
+        destaque = f'<a href="{alvo}">{destaque}</a>'
+    linhas = [f"🏷 {destaque}" + (f" · {html.escape(onde)}" if onde else "")]
+    if codigo:
+        linhas.append(f"🔑 Código: <code>{html.escape(codigo)}</code>")
+    minimo = next((r[2:] for r in regras if r.startswith("🛒 ")), "")
+    maximo = next((r[len("🔝 Desconto máximo "):] for r in regras if r.startswith("🔝 ")), "")
+    # Em "R$ 350 OFF", o limite de R$ 350 só repete o desconto.
+    if maximo and re.sub(r"\D", "", maximo) == re.sub(r"\D", "", desconto) and "%" not in desconto:
+        maximo = ""
+    regra = " · ".join(filter(None, (minimo, f"desconto até {maximo}" if maximo else "")))
+    if regra:
+        linhas.append(html.escape(regra[:1].upper() + regra[1:]))
+    linhas += [html.escape(r[2:]) for r in regras if r.startswith("💳 ")][:1]
+    try:
+        fuso = ZoneInfo("America/Sao_Paulo")
+        dias = (datetime.fromtimestamp(int(cupom["expira_em"]), fuso).date()
+                - (agora or datetime.now(fuso)).date()).days
+        if dias in (0, 1):
+            linhas.append("⏰ Acaba hoje" if dias == 0 else "⏰ Acaba amanhã")
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        pass
+    # "R$ 79,9" vira "R$ 79,90".
+    return "\n".join([linhas[0], *(re.sub(r"(R\$ ?[\d.]+,\d)(?!\d)", r"\g<1>0", linha) for linha in linhas[1:])])
+
+
+def texto_resumo_cupons(cupons: list, links: dict, agora=None) -> str:
+    """Um bloco por cupom, com espaço entre eles; o nome da loja aparece uma vez só."""
+    lojas = list(dict.fromkeys(str(c["fonte"]) for c in cupons))
+    titulo = "CUPONS ATIVOS" if len(cupons) > 1 else "CUPOM ATIVO"
+    blocos = [f"🎟 <b>{titulo}" + (f" · {html.escape(lojas[0].upper())}" if len(lojas) == 1 else "") + "</b>"]
+    for loja in lojas:
+        if len(lojas) > 1:
+            blocos.append(f"<b>{html.escape(loja.upper())}</b>")
+        blocos += [_bloco_resumo_cupom(c, links.get(c["id"]), agora) for c in cupons if str(c["fonte"]) == loja]
+    return "\n\n".join([*blocos, "👆 Toque no desconto para abrir."])
+
+
 def postar_resumo_cupons(cupons: list, links: dict, link_todos: str = None) -> None:
-    """Resumo curto; cada cupom tem o seu link (lista de produtos ou resgate)."""
-    linhas = ["🎟 <b>CUPONS ATIVOS</b>", ""]
-    for cupom in cupons:
-        codigo = html.escape(str(cupom.get("codigo") or ""))
-        titulo = html.escape(str(cupom.get("titulo") or "Voucher disponível")[:90])
-        fonte = html.escape(str(cupom["fonte"]))
-        # O link já leva à loja: o "ative na página de cupons..." sobra.
-        partes = [p.strip() for p in str(cupom.get("condicao") or "").split("·")]
-        condicao = html.escape(" · ".join(
-            p for p in partes if p and not p.lower().startswith(("ative na página", "confira")))[:90])
-        link = links.get(cupom["id"])
-        rotulo = f"<code>{codigo}</code>" if codigo else f"<b>{titulo}</b>"
-        if link:
-            alvo = html.escape(seguranca.validar_url_https_publica(link, "Link do cupom"), quote=True)
-            rotulo = (f'<a href="{alvo}">{titulo}</a> · <code>{codigo}</code>' if codigo
-                      else f'<a href="{alvo}"><b>{titulo}</b></a>')
-        linha = f"• <b>{fonte}</b>: {rotulo}"
-        if condicao:
-            linha += " — " + condicao
-        linhas.append(linha)
-    dados = {"chat_id": canal_cupons(), "text": "\n".join(linhas),
+    """Resumo dos cupons ativos; cada um tem o seu link (lista de produtos ou resgate)."""
+    dados = {"chat_id": canal_cupons(), "text": texto_resumo_cupons(cupons, links),
              "parse_mode": "HTML", "disable_web_page_preview": True}
     botao = link_todos or links.get(cupons[0]["id"])
     if botao:
