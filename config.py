@@ -329,6 +329,8 @@ AMAZON_LISTA_SITE_MINUTOS = max(0, _int("AMAZON_LISTA_SITE_MINUTOS", 1440))
 AMAZON_OFERTAS_AUTO_MINUTOS = max(0, _int("AMAZON_OFERTAS_AUTO_MINUTOS", 1440))
 # Preço e estoque conferidos pela extensão pouco antes do post (conferencia.py).
 CONFERENCIA_ATIVA = _bool("CONFERENCIA_ATIVA", True)
+# Mesmo produto mais barato em outra loja: posta a mais barata (outras_lojas.py).
+COMPARAR_LOJAS_ATIVO = _bool("COMPARAR_LOJAS_ATIVO", True)
 
 # --- Mercado Livre (lista publica de recomendacoes do afiliado) ---
 MERCADOLIVRE_LIST_URL = _get("MERCADOLIVRE_LIST_URL")

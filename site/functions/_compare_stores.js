@@ -49,6 +49,75 @@ export function semelhanca(nomeOrigem,nomeCandidato) {
   return iguais>=3?iguais/origem.length:0;
 }
 
+// Regra rígida para o bot afirmar que é o MESMO produto (mesmoProduto). O nome
+// parecido sozinho juntava Air Fryer Philco com Britânia e Nivea com Hidrabene
+// (medido em 27/12/2026). Aqui a marca tem que ser conhecida e igual, e medida,
+// código do modelo e palavras que mudam o produto têm que bater. Na dúvida, não é.
+const MARCAS=('acer|adidas|al wataniah|amend|aoc|apple|arno|asus|baseus|bic|black decker|black skull|bmax|bosch|braun|brinox|britania|'
+  +'cadence|casio|celimax|cerave|cetaphil|colgate|consul|cosrx|creamy|dark lab|darkness|dell|dewalt|dove|dux|dyson|edifier|electrolux|elgin|elseve|epson|'
+  +'eudora|euro|fila|fischer|fortlev|gallant|gama|garnier|gillette|granado|growth|growth supplements|havaianas|havit|hidrabene|hinode|hollister|hot wheels|hp|huawei|huggies|hypera|'
+  +'infinix|integralmedica|intelbras|ipanema|jbl|joop|kerastase|kingston|la roche posay|lacoste|lancome|lattafa|lego|lenovo|lg|logitech|loreal|l oreal|lorenzetti|'
+  +'lupo|makita|mallory|marcopolo|masterprint|mattel|max titanium|maybelline|midea|mizuno|mondial|motorola|multi|multilaser|natura|nespresso|nestle|neutrogena|nike|'
+  +'nintendo|nivea|nutrify|olympikus|omo|optimum nutrition|oral b|oster|oxford|pampers|panasonic|pantene|philco|philips|playstation|polishop|positivo|principia|probiotica|puma|'
+  +'realme|redragon|rexona|ruby rose|samsung|sandisk|schutz|seagate|singer|soldiers|sony|stanley|suvinil|tcl|tefal|tigre|topper|tp link|tramontina|truss|ultravita|'
+  +'umbro|under armour|vichy|vitrex|vizzela|vonder|wap|wd|wella|whiskas|whirlpool|xbox|xiaomi|yamaha|ype').split('|');
+// Uma palavra destas só de um lado já é outro produto (acessório, versão, público, sabor).
+const MUDAM_O_PRODUTO=new Set(('capa capinha case pelicula suporte cabo refil recarga compativel usado recondicionado vitrine kit combo '
+  +'infantil feminino feminina masculino masculina unissex filhote filhotes castrado castrados senior '
+  +'shampoo condicionador mascara oleo serum creme gel spray sabonete '
+  +'morango chocolate baunilha cookies limao uva laranja banana natural').split(' '));
+const UNIDADES={ml:['volume',1],l:['volume',1000],lt:['volume',1000],litro:['volume',1000],litros:['volume',1000],
+  mg:['peso',0.001],g:['peso',1],gr:['peso',1],kg:['peso',1000],gb:['memoria',1],tb:['memoria',1024],
+  mah:['bateria',1],cm:['tamanho',1],m:['tamanho',100],mt:['tamanho',100],metros:['tamanho',100],pol:['tela',1],polegadas:['tela',1],
+  un:['quantidade',1],unid:['quantidade',1],unidades:['quantidade',1],pecas:['quantidade',1],pcs:['quantidade',1],pares:['quantidade',1],
+  capsulas:['quantidade',1],comprimidos:['quantidade',1],fps:['fps',1],v:['tensao',1],w:['potencia',1]};
+// Estas podem faltar num dos anúncios (o vendedor só não escreveu), desde que não se contradigam.
+const PODE_FALTAR=new Set(['potencia','tensao','tamanho','bateria']);
+
+function marcasDe(texto) {
+  const cercado=` ${texto} `;
+  return new Set(MARCAS.filter(m=>cercado.includes(` ${m} `)).map(m=>m==='l oreal'?'loreal':m==='growth supplements'?'growth':m));
+}
+function medidasDe(texto) {
+  const medidas=new Map();
+  const guardar=(unidade,valor)=>{
+    const [tipo,fator]=UNIDADES[unidade];
+    if(!medidas.has(tipo)) medidas.set(tipo,new Set());
+    medidas.get(tipo).add(Math.round(valor*fator*1000)/1000);
+  };
+  const nomes=Object.keys(UNIDADES).filter(u=>u!=='fps').sort((a,b)=>b.length-a.length).join('|');
+  for(const [,valor,unidade] of texto.matchAll(new RegExp(`(?:^| )(\\d+(?:\\.\\d+)?) ?(${nomes})(?= |$)`,'g'))) guardar(unidade,Number(valor));
+  for(const [,valor] of texto.matchAll(/\bfps ?(\d+)/g)) guardar('fps',Number(valor));
+  for(const [,valor] of texto.matchAll(/\b(\d+) ?fps\b/g)) guardar('fps',Number(valor));
+  for(const [,valor] of texto.matchAll(/\b(?:kit|combo|pack|com|c) (?:com |c )?(\d+)(?= [a-z]{3,})/g)) guardar('un',Number(valor));
+  return medidas;
+}
+// "VSP-30-B", "PAF11B", "S25": letras e números juntos, sem ser medida.
+function modelosDe(nome) {
+  const limpo=String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  return new Set((limpo.match(/[a-z0-9]+(?:-[a-z0-9]+)*/g)||[]).map(p=>p.replace(/-/g,''))
+    .filter(p=>p.length>=3&&/[a-z]/.test(p)&&/\d/.test(p)&&!/^\d+(\.\d+)?[a-z]{1,9}$/.test(p)&&!/^fps\d+$/.test(p)));
+}
+const contem=(maior,menor)=>[...menor].every(x=>maior.has(x));
+const combina=(a,b)=>a.size>=b.size?contem(a,b):contem(b,a);
+
+export function mesmoProduto(nomeA,nomeB) {
+  const a=normalizar(nomeA),b=normalizar(nomeB);
+  const marcasA=marcasDe(a),marcasB=marcasDe(b);
+  if(!marcasA.size||!marcasB.size||!combina(marcasA,marcasB)) return false;
+  const palavrasA=new Set(a.split(' ')),palavrasB=new Set(b.split(' '));
+  for(const p of MUDAM_O_PRODUTO) if(palavrasA.has(p)!==palavrasB.has(p)) return false;
+  const medidasA=medidasDe(a),medidasB=medidasDe(b);
+  for(const tipo of new Set([...medidasA.keys(),...medidasB.keys()])){
+    const x=medidasA.get(tipo),y=medidasB.get(tipo);
+    if(!x||!y){ if(PODE_FALTAR.has(tipo)) continue; return false; }
+    if(!combina(x,y)) return false;
+  }
+  const modelosA=modelosDe(nomeA),modelosB=modelosDe(nomeB);
+  if(modelosA.size&&modelosB.size&&![...modelosA].some(m=>modelosB.has(m))) return false;
+  return Math.max(semelhanca(nomeA,nomeB),semelhanca(nomeB,nomeA))>=SEMELHANCA_MINIMA;
+}
+
 async function candidatosDoCatalogo(env,produto,palavras,now) {
   // As 3 palavras mais longas filtram bem sem perder o produto.
   const termos=[...palavras].sort((a,b)=>b.length-a.length).slice(0,3).map(p=>`%${p.replace(/[\\%_]/g,'\\$&')}%`);
@@ -125,6 +194,25 @@ async function ofertasDaCategoria(env,categoria,now) {
     // O nome já normalizado vai junto: "Lancôme" tem que casar com "lancome".
     return ((await consulta.bind(...(categoria?[categoria]:[]),now-PRECO_RECENTE).all()).results||[]).map(r=>({...r,busca:normalizar(r.title)}));
   });
+}
+
+// Para o bot, antes do post: o mesmo produto (regra rígida) nas outras lojas, a
+// mais barata de cada uma. Olha todas as categorias porque a mesma peça cai em
+// categorias diferentes conforme o título. A lista fica 6 h no cache.
+export async function mesmoProdutoEmOutrasLojas(env,offer,now=Math.floor(Date.now()/1000)) {
+  const loja=FONTE[offer?.source],preco=Number(offer?.price);
+  const marcas=[...marcasDe(normalizar(offer?.title))];
+  if(!loja||!(preco>0)||!marcas.length) return [];
+  const porLoja=new Map();
+  for(const r of await ofertasDaCategoria(env,null,now)){
+    // Fora da faixa de metade ao dobro costuma ser peça, acessório ou outro tamanho.
+    if(!FONTE[r.source]||FONTE[r.source]===loja||!precoRecente(r,now)||!(r.price>=preco*0.5&&r.price<=preco*2)) continue;
+    if(!marcas.some(m=>r.busca.includes(m==='loreal'?'oreal':m))||!mesmoProduto(offer.title,r.title)) continue;
+    const atual=porLoja.get(r.source);
+    if(!atual||r.price<atual.preco) porLoja.set(r.source,{id:String(r.id),loja:r.source,nome:String(r.title).slice(0,160),
+      preco:Number(r.price),lido_em:Number(r.last_seen_at||r.published_at)});
+  }
+  return [...porLoja.values()].sort((a,b)=>a.preco-b.preco);
 }
 
 // Página da oferta: o mesmo produto em outras lojas do catálogo do site (sem

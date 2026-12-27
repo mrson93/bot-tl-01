@@ -140,6 +140,21 @@ def ler_ofertas_amazon():
     return capturada, [d for d in dados.get("deals") or [] if isinstance(d, dict)]
 
 
+def comparar_lojas(oferta: dict) -> list:
+    """O mesmo produto nas outras lojas: [{id, loja, nome, preco, lido_em}]."""
+    resposta = requests.post(
+        _api_path("/api/comparar"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        json={"id": str(oferta.get("oferta_id") or ""), "title": str(oferta.get("productName") or ""),
+              "price": oferta.get("price"), "source": oferta.get("fonte")},
+        timeout=8, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou a comparação ({resposta.status_code})")
+    outras = (resposta.json() or {}).get("outras")
+    return [o for o in outras if isinstance(o, dict)] if isinstance(outras, list) else []
+
+
 def pedir_conferencia(ids) -> None:
     """Diz à extensão quais produtos conferir ao vivo (próximas ofertas prováveis)."""
     resposta = requests.post(

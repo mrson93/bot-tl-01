@@ -440,7 +440,8 @@ def _texto_historico(oferta: dict) -> str:
     if (observados >= _MIN_DIAS_HISTORICO and dias >= _MIN_DIAS_HISTORICO
             and 0 < preco < minimo * 0.99):
         return f"📉 Menor preço que vimos nos últimos {min(90, dias)} dias"
-    return linha_preco_normal(oferta)
+    import outras_lojas  # aqui dentro: ela usa o site_publisher, que usa este módulo
+    return outras_lojas.linha(oferta) or linha_preco_normal(oferta)
 
 
 def linha_prazo(oferta: dict, agora=None) -> str:

@@ -62,6 +62,7 @@ import thread_semanal
 import top5
 import site_publisher
 import observabilidade
+import outras_lojas
 import monitor
 import monitor_precos
 import radar_cupons
@@ -2558,6 +2559,7 @@ def _publicar_fila(fila, limite):
     esperas = 0
     pendentes = list(fila)
     selecionadas = []
+    trocas, preferida = 0, None
     lojas_hoje = store.posts_por_loja_hoje()
     fontes_hoje = store.posts_por_fonte_desde(
         time.time() - config.JANELA_EQUILIBRIO_DIAS * 86400)
@@ -2624,7 +2626,10 @@ def _publicar_fila(fila, limite):
             and 100 * (fontes_hoje.get(o.get("fonte"), 0) + 1) / (total_janela + 1)
             <= config.BLACK_FRIDAY_MAX_PERCENTUAL
         ]
-        if urgentes:
+        trocada = next((i for i, o in elegiveis if preferida and o.get("oferta_id") == preferida), None)
+        if trocada is not None:   # a mesma oferta, na loja mais barata
+            indice = trocada
+        elif urgentes:
             indice, _ = min(urgentes, key=lambda par: segundos_restantes(par[1]))
         elif black_friday:
             indice = black_friday[0][0]
@@ -2652,6 +2657,15 @@ def _publicar_fila(fila, limite):
             if complementos >= MAX_COMPLEMENTOS_POR_RODADA:
                 continue
             complementos += 1
+        elif trocas < outras_lojas.MAX_TROCAS and oid != preferida:
+            barata = outras_lojas.conferir(oferta)
+            if barata:
+                trocas += 1
+                preferida = str(barata.get("id") or "")
+                na_fila = outras_lojas.levar_fato(oferta, preferida, pendentes)
+                print(f"   🏷️  Mais barato em outra loja ({barata.get('loja')}): esta não sai"
+                      + (", vai a de lá." if na_fila else "."))
+                continue
         if publicar(fonte, oferta) == 0:
             continue
         if complemento:
