@@ -6,6 +6,7 @@ import {json} from '../../_lib.js';
 const CONSULTAS={
   bot:'SELECT dados,atualizado_em FROM saude_bot WHERE id=1',
   extensao:'SELECT tipo,ultimo_ok,ultimo_erro_em,ultimo_erro FROM ml_status LIMIT 20',
+  computadores:'SELECT c.nome,c.visto_em,v.desde FROM extensao_computadores c LEFT JOIN extensao_vez v ON v.computador=c.id ORDER BY v.desde IS NULL,c.visto_em DESC LIMIT 4',
   banco:'SELECT dia,lidas,medido_em FROM uso_d1 ORDER BY dia DESC LIMIT 14',
   monitor:'SELECT lido_em FROM monitor_leituras ORDER BY id DESC LIMIT 1',
   fila:'SELECT COUNT(*) AS total FROM (SELECT 1 FROM monitor_fila LIMIT 500)',
@@ -23,6 +24,7 @@ export async function onRequestGet({request,env}) {
   return json({
     agora:Math.floor(Date.now()/1000),bot,
     extensao:linhas.extensao||[],
+    computadores:linhas.computadores||[],
     banco:(linhas.banco||[]).reverse(),
     monitor_em:Number(linhas.monitor?.[0]?.lido_em)||null,
     monitor_fila:linhas.fila?Number(linhas.fila[0]?.total||0):null,

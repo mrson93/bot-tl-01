@@ -71,15 +71,25 @@ const LEITURAS={
   monitor:['Preços do Mercado Livre',3*HORA,12*HORA],'amazon-lista':['Lista da Amazon',45*MIN,3*HORA],
   'amazon-busca':['Ofertas do dia da Amazon',45*MIN,3*HORA],
 };
-export function daExtensao(leituras,agora) {
+// Dois computadores com a extensão: quem lê agora e quem está de reserva. O
+// leitor renova a vez a cada 2 min e perde depois de 10 (api/extensao-vez.js).
+export function dosComputadores(computadores,agora) {
+  return (computadores||[]).filter(c=>c.desde||agora-c.visto_em<24*HORA).map(c=>{
+    const idade=agora-c.visto_em,ligado=idade<10*MIN;
+    if(c.desde) return item(c.nome,ligado?'ok':'info',ligado?'Lendo as lojas':'Parou de ler',ligado?`Assumiu ${duracao(agora-c.desde)}.`:`Visto ${duracao(idade)}. Nenhum computador está lendo agora.`);
+    return item(c.nome,'info',ligado?'De reserva':'Desligado',ligado?'Assume se o outro parar por 10 minutos.':`Visto ${duracao(idade)}.`);
+  });
+}
+
+export function daExtensao(leituras,agora,computadores=[]) {
   const lista=Object.entries(LEITURAS).flatMap(([tipo,[nome,atencao,parado]])=>{
     const linha=(leituras||[]).find(l=>l.tipo===tipo);if(!linha) return [];
     const ok=Number(linha.ultimo_ok)||0,erroEm=Number(linha.ultimo_erro_em)||0,idade=agora-ok,errando=erroEm>ok;
     const estado=!ok||idade>parado?'parado':idade>atencao?'atencao':'ok';
-    const detalhe=estado==='ok'?`Leu às ${relogio(ok)}.`:errando?`Último erro às ${relogio(erroEm)}: ${linha.ultimo_erro||'sem detalhe'}`:'Sem notícia: o Mac pode ter dormido ou o navegador está fechado.';
+    const detalhe=estado==='ok'?`Leu às ${relogio(ok)}.`:errando?`Último erro às ${relogio(erroEm)}: ${linha.ultimo_erro||'sem detalhe'}`:'Sem notícia: o computador pode ter dormido ou o navegador está fechado.';
     return [item(nome,estado,ok?`${estado==='ok'?'Leu':'Sem ler'} ${duracao(idade)}`:'Nunca leu',detalhe)];
   });
-  return lista.length?lista:[item('Leituras','info','Sem dados','A extensão ainda não mandou nenhuma leitura.')];
+  return lista.length?[...dosComputadores(computadores,agora),...lista]:[item('Leituras','info','Sem dados','A extensão ainda não mandou nenhuma leitura.')];
 }
 
 export function doBanco(dados,agora) {
@@ -123,5 +133,5 @@ export function geral(grupos) {
 
 export function avaliar(dados,agora=dados.agora) {
   return {bot:doBot(dados.bot,agora),agenda:daAgenda(dados.bot,agora),lojas:dasLojas(dados.bot,agora),canais:dosCanais(dados.bot,agora),
-    extensao:daExtensao(dados.extensao,agora),banco:doBanco(dados,agora)};
+    extensao:daExtensao(dados.extensao,agora,dados.computadores),banco:doBanco(dados,agora)};
 }

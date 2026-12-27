@@ -82,6 +82,14 @@ const OUTROS_SERVICOS=[
 const BOTOES_CANAIS=[{text:'🔥 Ofertas',url:'https://t.me/CanalTaBarato'},{text:'🎟 Cupons',url:'https://t.me/CanalTaBaratoCupons'}];
 
 // Duas mensagens porque o menu fixo (teclado) e os botões não cabem na mesma.
+// De qual convite a pessoa veio: só a contagem por dia, sem guardar quem foi.
+const ORIGENS=new Set(['bluesky','canal','site_alertas','comecar']);
+async function contarInicio(env,origem,now) {
+  if(!ORIGENS.has(origem)) return;
+  try{await env.DB.prepare('INSERT INTO alerta_inicios(dia,origem,total) VALUES(?,?,1) ON CONFLICT(dia,origem) DO UPDATE SET total=total+1')
+    .bind(new Date((now-3*3600)*1000).toISOString().slice(0,10),origem).run();}catch{/* a contagem nunca atrapalha a conversa */}
+}
+
 function boasVindas(antes='') {
   return [{text:`${antes}Oi! Eu aviso quando um produto baixar de preço.\n\n👉 <b>Cole aqui o link do produto.</b> Só isso.`,markup:MENU},
     {text:`Mercado Livre, Shopee ou AliExpress. Sem link? Busque pelo nome.\n\n${OUTROS_SERVICOS}`,markup:{inline_keyboard:[
@@ -165,7 +173,7 @@ export async function handleUpdate(env,update,now=Math.floor(Date.now()/1000)) {
     return boasVindas(veio?'👋 Que bom que você veio pelo convite de um amigo!\n\n':'');
   }
   if(command==='convidar'||command==='indicar') return mensagemConvite(env,chatId);
-  if(command==='start') return boasVindas();
+  if(command==='start'){await contarInicio(env,argument,now);return boasVindas();}
   if(command==='ajuda'||command==='help') return {text:ajuda(env),markup:MENU};
   if(command==='buscar') return argument?buscar(env,argument,now):perguntaBusca();
   if(command==='meusalertas'){

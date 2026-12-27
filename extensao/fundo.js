@@ -5,6 +5,7 @@ import * as ml from "./mercadolivre/rotinas.js";
 import * as amazon from "./amazon/rotinas.js";
 import * as conferencia from "./conferencia.js";
 import { conferirToken, fecharEsquecidas } from "./comum.js";
+import { minhaVez } from "./vez.js";
 
 export const LOJAS = [ml, amazon, conferencia];
 export const ALARMES = Object.assign({}, ...LOJAS.map((loja) => loja.ALARMES));
@@ -30,13 +31,14 @@ if (globalThis.chrome?.runtime?.onInstalled) {
   chrome.runtime.onStartup.addListener(iniciar);
   chrome.alarms.onAlarm.addListener(async (alarme) => {
     await fecharEsquecidas();   // guia que sobrou de uma leitura interrompida
-    ROTINAS[alarme.name]?.(false);
+    if (ROTINAS[alarme.name] && await minhaVez()) ROTINAS[alarme.name](false);
   });
   // Toda vez que a extensão acorda (alarme, mensagem, aba): os alarmes existem?
   garantirAgendamento();
   // Página da loja carregada com o envio atrasado: envia agora.
-  chrome.tabs.onUpdated.addListener((_id, mudanca, aba) => {
-    if (mudanca.status !== "complete") return;
+  chrome.tabs.onUpdated.addListener(async (_id, mudanca, aba) => {
+    if (mudanca.status !== "complete" || !(ml.eDoMercadoLivre(aba?.url) || amazon.eDaAmazon(aba?.url))) return;
+    if (!await minhaVez()) return;
     if (ml.eDoMercadoLivre(aba?.url)) ml.enviarSeAtrasado();
     if (amazon.eDaAmazon(aba?.url)) amazon.enviarListaSeAtrasada();
   });

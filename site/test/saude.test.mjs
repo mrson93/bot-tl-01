@@ -91,7 +91,7 @@ test('canais: falhas seguidas são problema; falha solta não assusta',()=>{
 
 test('extensão: Mac dormindo e erro aparecem com motivo',()=>{
   const ver=linha=>daExtensao([{tipo:'lista',ultimo_ok:AGORA-300,ultimo_erro_em:0,ultimo_erro:'',...linha}],AGORA)[0];
-  assert.equal(ver({}).estado,'ok');assert.equal(ver({ultimo_ok:AGORA-H}).estado,'atencao');assert.match(ver({ultimo_ok:AGORA-H}).detalhe,/Mac pode ter dormido/);assert.equal(ver({ultimo_ok:AGORA-H}).valor,'Sem ler há 60 min');
+  assert.equal(ver({}).estado,'ok');assert.equal(ver({ultimo_ok:AGORA-H}).estado,'atencao');assert.match(ver({ultimo_ok:AGORA-H}).detalhe,/computador pode ter dormido/);assert.equal(ver({ultimo_ok:AGORA-H}).valor,'Sem ler há 60 min');
   assert.equal(ver({ultimo_ok:AGORA-4*H,ultimo_erro_em:AGORA-60,ultimo_erro:'verificação'}).estado,'parado');
   assert.match(ver({ultimo_ok:AGORA-4*H,ultimo_erro_em:AGORA-60,ultimo_erro:'verificação'}).detalhe,/verificação/);
   assert.equal(daExtensao([],AGORA)[0].estado,'info');

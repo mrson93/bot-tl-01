@@ -1,4 +1,6 @@
 // Janela do ícone: resumo de todas as rotinas no topo e as opções de cada loja.
+import { esteComputador, minhaVez, textoDaVez } from "./vez.js";
+
 const $ = (id) => document.getElementById(id);
 const CAMPANHA_ATE = Date.parse("2026-12-31T03:00:00Z");
 
@@ -63,6 +65,26 @@ chrome.storage.onChanged.addListener((mudancas, area) => {
   if (area === "local" && ROTINAS.some(([, , chave]) => chave in mudancas)) montarResumo();
 });
 montarResumo();
+
+// --- Este computador --------------------------------------------------------
+async function mostrarVez() {
+  const { vez } = await chrome.storage.local.get("vez");
+  $("vez-estado").textContent = textoDaVez(vez);
+  $("vez-assumir").hidden = !vez || vez.leitor;
+}
+esteComputador().then(({ nome }) => { $("computador").value = nome; });
+minhaVez().then(mostrarVez, mostrarVez);
+$("salvar-computador").addEventListener("click", async () => {
+  await chrome.storage.local.set({ computadorNome: $("computador").value.trim().slice(0, 30), vez: null });
+  await minhaVez();
+  await mostrarVez();
+});
+$("vez-assumir").addEventListener("click", async () => {
+  $("vez-estado").textContent = "Passando a leitura para este computador…";
+  await minhaVez({ assumir: true });
+  await mostrarVez();
+});
+chrome.storage.onChanged.addListener((mudancas, area) => { if (area === "local" && "vez" in mudancas) mostrarVez(); });
 
 // --- Token ------------------------------------------------------------------
 chrome.storage.local.get("tokenSite").then(({ tokenSite }) => {

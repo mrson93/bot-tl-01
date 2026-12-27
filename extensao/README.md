@@ -19,6 +19,14 @@ janela só.
 | Amazon · checkbox "Adicionar às Ofertas" e filtros | nas páginas da Amazon | lista de ideias na Amazon |
 | Amazon · limpeza da lista (máx. 400 produtos) | a cada 3 dias, na 1ª página da Amazon aberta | lista de ideias na Amazon |
 
+### Dois computadores (desde a 2.8.0)
+
+Com a extensão em dois computadores, só um lê por vez: cada um pergunta ao site
+(`/api/extensao-vez`) a cada 2 min. Quem está lendo continua com a vez; se passar
+10 min sem aparecer (Mac fechado, computador desligado), o outro assume. O botão
+"Ler neste computador" passa a vez na hora, e os botões "Agora" funcionam nos
+dois. Dê um nome a cada um na janela da extensão: ele aparece em `/admin/saude`.
+
 ### Mercado Livre
 
 Desde 23/11/2026 o Mercado Livre recusa o preço de produtos de catálogo à API

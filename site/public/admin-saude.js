@@ -1,5 +1,5 @@
 import {barras,byId,curta,el,grafico,numero} from './admin-painel-base.js?v=20261227-2';
-import {avaliar,geral,LIMITE_BANCO,motivos,relogio} from './admin-saude-contas.js?v=20261227-1';
+import {avaliar,geral,LIMITE_BANCO,motivos,relogio} from './admin-saude-contas.js?v=20261227-2';
 
 const SINAL={ok:['✓','Funcionando'],atencao:['!','Atenção'],parado:['✕','Problema'],info:['·','Informação']};
 const sinal=estado=>{const marca=el('i',`sinal ${estado}`,SINAL[estado][0]);marca.setAttribute('role','img');marca.setAttribute('aria-label',SINAL[estado][1]);return marca;};
