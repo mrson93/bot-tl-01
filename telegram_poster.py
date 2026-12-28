@@ -184,6 +184,24 @@ def desconto_exibido(oferta: dict) -> float:
         return 0.0
 
 
+def faixa_preco(oferta: dict) -> int:
+    """2: preço que caiu de verdade; 0: preço de sempre; 1: sem como saber.
+
+    Compara com a mediana dos dias que vimos, não com o "de" da loja. Cupom
+    muda o que a pessoa paga, então nunca conta como preço de sempre.
+    """
+    if (oferta.get("_motivo") == "queda_preco" or _numero(oferta.get("menorPrecoLojaDias"))
+            or _numero(oferta.get("_desconto_medido")) >= 5):
+        return 2
+    preco = _numero(oferta.get("price"))
+    mediana, observados, dias = _historico_numeros(oferta)
+    if not preco or not mediana or min(observados, dias) < _MIN_DIAS_MEDIANA:
+        return 1
+    if preco <= mediana * 0.95:
+        return 2
+    return 0 if preco > mediana * 0.97 and not str(oferta.get("cupom") or "").strip() else 1
+
+
 def linha_preco_normal(oferta: dict) -> str:
     """'📊 R$ 40,00 abaixo do preço normal (R$ 189,00 nos últimos 30 dias)'."""
     preco = _numero(oferta.get("price"))

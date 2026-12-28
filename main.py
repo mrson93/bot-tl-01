@@ -2029,6 +2029,8 @@ def pontuacao(oferta: dict) -> float:
     # Desconto da loja inflado (preço no normal que vimos): metade do peso.
     if telegram_poster.desconto_inflado(oferta):
         base *= 0.5
+    elif telegram_poster.faixa_preco(oferta) == 2:
+        base += config.PRECO_CAIU_BONUS
     multiplicador = oferta.get("_multiplicador_desempenho")
     if multiplicador is None:
         multiplicador = store.multiplicador_desempenho(oferta)
@@ -2553,7 +2555,10 @@ def _ordenar_candidatos(candidatos):
         # quando a vaga for do Mercado Livre; entre eles, o melhor colocado.
         mais_vendido = oferta.get("_ml_mais_vendido")
         api_ml = (1, -int(mais_vendido or 99)) if mais_vendido else (0, 0)
-        return (prioridade.get(motivo, 0), urgencia, api_ml,
+        # Preço que caiu de verdade na frente e preço de sempre só quando não há
+        # outra opção na loja: o desconto anunciado, sozinho, não prova nada.
+        return (prioridade.get(motivo, 0), urgencia,
+                telegram_poster.faixa_preco(oferta), api_ml,
                 faixa_popular(oferta) if curada else 0,
                 desconto if curada else 0, cupom, comercial,
                 oferta.get("_diversidade", 2), desconto)
@@ -2588,7 +2593,8 @@ def _priorizar_campeao_no_pico(fila, agora=None):
         return fila
     campeoes = [(i, oferta) for i, oferta in enumerate(fila)
                 if oferta.get("fonte") == "Shopee"
-                and oferta.get("_shopee_campeao")]
+                and oferta.get("_shopee_campeao")
+                and telegram_poster.faixa_preco(oferta) > 0]
     if not campeoes:
         return fila
 

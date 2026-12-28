@@ -1,4 +1,6 @@
 import unittest
+from datetime import datetime
+from unittest.mock import patch
 
 import bluesky
 import buffer_x
@@ -61,6 +63,49 @@ class SelosPrecoTest(unittest.TestCase):
                                            "mediana": 189.0, "desde_dias": 40})
         normal = dict(inflada, _historico_preco=None)
         self.assertLess(main.pontuacao(inflada), main.pontuacao(normal))
+
+    def test_faixa_de_preco_separa_queda_real_de_preco_de_sempre(self):
+        hist = {"dias_observados": 20, "minimo_anterior": 185.0, "mediana": 190.0, "desde_dias": 40}
+        self.assertEqual(2, fmt.faixa_preco(oferta(price=150.0)))
+        self.assertEqual(0, fmt.faixa_preco(oferta(price=190.0, priceDiscountRate=60, _historico_preco=hist)))
+        self.assertEqual(0, fmt.faixa_preco(oferta(price=230.0, _historico_preco=hist)))
+        self.assertEqual(1, fmt.faixa_preco(oferta(price=183.0, _historico_preco=hist)))
+        self.assertEqual(1, fmt.faixa_preco(oferta(price=150.0, _historico_preco=None)))
+        self.assertEqual(1, fmt.faixa_preco(oferta(price=150.0, _historico_preco=dict(hist, dias_observados=3))))
+        # Cupom muda o que a pessoa paga; selo da Amazon e queda medida valem como prova.
+        self.assertEqual(1, fmt.faixa_preco(oferta(price=190.0, cupom="VALE10", _historico_preco=hist)))
+        self.assertEqual(2, fmt.faixa_preco(oferta(_historico_preco=None, menorPrecoLojaDias=30)))
+        self.assertEqual(2, fmt.faixa_preco(oferta(_historico_preco=None, _desconto_medido=12.0)))
+
+    def test_queda_real_soma_pontos_na_nota(self):
+        caiu = oferta(price=150.0, priceDiscountRate=20, _multiplicador_desempenho=1.0)
+        self.assertGreater(main.pontuacao(caiu), main.pontuacao(dict(caiu, _historico_preco=None)))
+
+    def test_fila_da_loja_poe_queda_real_na_frente_e_preco_de_sempre_no_fim(self):
+        hist = {"dias_observados": 20, "minimo_anterior": 185.0, "mediana": 190.0, "desde_dias": 40}
+        titulos = {"sempre": "Panela antiaderente", "novo": "Mochila escolar", "caiu": "Relógio de parede"}
+        for loja in ("Amazon", "Mercado Livre", "Shopee"):
+            fila = [oferta(fonte=loja, oferta_id=oid, productName=titulos[oid], price=preco,
+                           priceDiscountRate=desconto, _motivo="inedita", _historico_preco=h)
+                    for oid, preco, desconto, h in (("sempre", 190.0, 80, hist), ("novo", 190.0, 50, None),
+                                                    ("caiu", 150.0, 20, hist))]
+            with patch.object(main.store, "ofertas_recentes", return_value=[]), \
+                 patch.object(main.store, "ofertas_desde", return_value=[]), \
+                 patch.object(main.store, "posts_por_loja_hoje", return_value={}), \
+                 patch.object(main.store, "multiplicadores_desempenho", return_value={}):
+                ordem = [o["oferta_id"] for o in main._ordenar_candidatos(fila)]
+            self.assertEqual(["caiu", "novo", "sempre"], ordem, loja)
+
+    def test_pico_nao_reserva_vaga_para_campeao_no_preco_de_sempre(self):
+        hist = {"dias_observados": 20, "minimo_anterior": 185.0, "mediana": 190.0, "desde_dias": 40}
+        primeiro = oferta(oferta_id="a")
+        campeao = oferta(oferta_id="b", price=190.0, sales=9000, _shopee_campeao=True, _historico_preco=hist)
+        pico = datetime(2026, 12, 27, 20)
+        with patch.object(main.config, "PICO_PRIORIZA_MAIS_VENDIDOS", True), \
+             patch.object(main.config, "HORAS_PICO", {20}):
+            self.assertEqual("a", main._priorizar_campeao_no_pico([primeiro, campeao], pico)[0]["oferta_id"])
+            campeao["price"] = 150.0
+            self.assertEqual("b", main._priorizar_campeao_no_pico([primeiro, campeao], pico)[0]["oferta_id"])
 
     def test_linha_dos_selos_no_relatorio(self):
         self.assertIsNone(relatorio.linha_selos({}))

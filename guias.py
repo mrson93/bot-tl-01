@@ -385,16 +385,12 @@ def buscar_candidatos(pauta, falhas=None) -> list:
 
     buscas = [pauta["busca"]] + list(pauta.get("buscas_extras") or [])
     if shopee.esta_configurada() and config.loja_ativa(shopee.NOME):
-        for termo in buscas:
-            for lista in (0, 2):
-                for pagina in (1, 2):
-                    try:
-                        juntar(shopee._normalizar_produto(n)
-                               for n in shopee._buscar_pagina(pagina, lista, termo))
-                    except Exception as erro:
-                        falhas.append("Shopee")
-                        print(f"   ⚠️  Guia: busca Shopee indisponível ({seguranca.redigir_segredos(erro)})")
-                        break
+        lidas, erros = shopee.buscar_paginas(buscas, (0, 2), 2)
+        for nodes in lidas.values():
+            juntar(shopee._normalizar_produto(n) for n in nodes)
+        for erro in erros.values():
+            falhas.append("Shopee")
+            print(f"   ⚠️  Guia: busca Shopee indisponível ({seguranca.redigir_segredos(erro)})")
     if aliexpress.esta_configurada() and config.loja_ativa(aliexpress.NOME):
         for termo in buscas:
             try:

@@ -29,6 +29,46 @@ class ShopeeRelatorioTest(unittest.TestCase):
             ofertas = shopee.buscar_ofertas()
         self.assertEqual(["shopee_1_2"], [item["oferta_id"] for item in ofertas])
 
+    def _buscar_com_falhas(self, falhas):
+        """Páginas de um item cada; `falhas`: {(lista, página): quantas vezes falha}."""
+        restam, chamadas = dict(falhas), []
+
+        def pagina_da_loja(pagina, lista, termo):
+            chamadas.append((lista, pagina))
+            if restam.get((lista, pagina), 0) > 0:
+                restam[(lista, pagina)] -= 1
+                raise RuntimeError("System Error")
+            return [{"shopId": lista, "itemId": pagina, "productName": "Panela"}]
+
+        with patch.object(shopee.config, "SHOPEE_LIST_TYPES", [0, 2]), \
+             patch.object(shopee.config, "SHOPEE_PAGES", 3), \
+             patch.object(shopee.captacao, "termos_da_rodada", return_value=["fone"]), \
+             patch.object(shopee, "_buscar_pagina", side_effect=pagina_da_loja):
+            ofertas = shopee.buscar_ofertas()
+        return [o["oferta_id"] for o in ofertas], chamadas
+
+    def test_pagina_com_erro_nao_derruba_as_seguintes(self):
+        ids, _ = self._buscar_com_falhas({(0, 1): 9})
+        self.assertEqual(["shopee_0_2", "shopee_0_3", "shopee_2_1", "shopee_2_2", "shopee_2_3"], ids)
+
+    def test_pagina_que_falhou_ganha_segunda_chance_no_fim(self):
+        ids, chamadas = self._buscar_com_falhas({(0, 1): 1, (2, 2): 1})
+        self.assertEqual(6, len(ids))
+        self.assertEqual([(0, 1), (2, 2)], chamadas[-2:])
+
+    def test_shopee_fora_do_ar_para_cedo(self):
+        chamadas = []
+
+        def fora(*args):
+            chamadas.append(args)
+            raise RuntimeError("System Error")
+
+        with patch.object(shopee, "_buscar_pagina", side_effect=fora):
+            lidas, falhas = shopee.buscar_paginas(["fone", "tenis"], [0, 2], 3)
+        self.assertEqual({}, lidas)
+        self.assertEqual(shopee.MAX_FALHAS_SEGUIDAS, len(falhas))
+        self.assertEqual(shopee.MAX_FALHAS_SEGUIDAS, len(chamadas))
+
     def test_falha_total_da_busca_nao_parece_lista_vazia(self):
         with patch.object(shopee.config, "SHOPEE_LIST_TYPES", [0]), \
              patch.object(shopee.config, "SHOPEE_PAGES", 1), \

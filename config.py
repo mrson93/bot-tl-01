@@ -465,6 +465,8 @@ RELATORIO_MINUTO = max(0, min(59, _int("RELATORIO_MINUTO", 30)))
 RELATORIO_ALERTA_MIN_POSTS = _int("RELATORIO_ALERTA_MIN_POSTS", 10)
 # Pontos extras na seleção para lojas que se identificam como oficiais.
 LOJA_OFICIAL_BONUS = _float("LOJA_OFICIAL_BONUS", 10)
+# Preço que caiu de verdade (5%+ abaixo da mediana dos dias que vimos).
+PRECO_CAIU_BONUS = _float("PRECO_CAIU_BONUS", 15)
 # O que já vendeu (01/08 a 05/11/2026): suplementos, casa, cozinha e pet, de
 # R$ 30 a R$ 120. Beleza e moda entraram em 20/12/2026: são quase metade dos
 # produtos do canal de referência (Xet) e só 14% dos nossos. Essas ofertas

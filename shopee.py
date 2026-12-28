@@ -123,34 +123,65 @@ def _normalizar_produto(node: dict, campeao=False) -> dict:
     return produto
 
 
+# Medido em 27/12/2026: cerca de 1 página em 4 volta com "System Error" mesmo
+# após as repetições, sem padrão de busca; a mesma página abre logo depois.
+MAX_FALHAS_SEGUIDAS = 5      # daí em diante é a Shopee fora do ar
+MAX_SEGUNDA_CHANCE = 4
+
+
+def buscar_paginas(termos, listas, paginas):
+    """({(termo, lista, página): produtos}, {(termo, lista, página): erro}).
+
+    Uma página com erro não derruba as seguintes, e as que falharam ganham uma
+    segunda chance no fim.
+    """
+    lidas, falhas, seguidas = {}, {}, 0
+    for termo in termos:
+        for lista in listas:
+            for pagina in range(1, paginas + 1):
+                chave = (termo, lista, pagina)
+                try:
+                    lidas[chave] = captacao.buscar_pagina_com_retry(
+                        _buscar_pagina, pagina, lista, termo)
+                except Exception as erro:
+                    falhas[chave] = erro
+                    seguidas += 1
+                    if seguidas >= MAX_FALHAS_SEGUIDAS:
+                        return lidas, falhas
+                    continue
+                seguidas = 0
+                if not lidas[chave]:
+                    break
+    for chave in list(falhas)[:MAX_SEGUNDA_CHANCE]:
+        termo, lista, pagina = chave
+        try:
+            lidas[chave] = captacao.buscar_pagina_com_retry(
+                _buscar_pagina, pagina, lista, termo)
+            del falhas[chave]
+        except Exception as erro:
+            falhas[chave] = erro
+    return lidas, falhas
+
+
 def buscar_ofertas() -> list:
     """Busca ofertas na Shopee em todas as listas configuradas e padroniza."""
-    nodes, vistos, falhas = [], {}, []
+    nodes, vistos = [], {}
     termos = captacao.termos_da_rodada(config.SHOPEE_KEYWORD, config.SHOPEE_KEYWORDS)
-    for termo in termos:
-        for list_type in config.SHOPEE_LIST_TYPES:
-            for pagina in range(1, config.SHOPEE_PAGES + 1):
-                try:
-                    pagina_nodes = captacao.buscar_pagina_com_retry(
-                        _buscar_pagina, pagina, list_type, termo
-                    )
-                except Exception as erro:
-                    falhas.append((list_type, pagina))
-                    print(f"   ⚠️  Shopee: lista {list_type}, página {pagina} incompleta: "
-                          f"{seguranca.redigir_segredos(erro)}")
-                    break
-                if not pagina_nodes:
-                    break
-                for n in pagina_nodes:
-                    chave = (n.get("shopId"), n.get("itemId"))
-                    if chave in vistos:
-                        # O mesmo item pode aparecer primeiro na lista comum. Não
-                        # perca a informação de que ele também é um campeão.
-                        vistos[chave]["_shopee_campeao"] |= list_type == 2
-                        continue
-                    produto = _normalizar_produto(n, list_type == 2)
-                    vistos[chave] = produto
-                    nodes.append(produto)
+    lidas, falhas = buscar_paginas(termos, config.SHOPEE_LIST_TYPES, config.SHOPEE_PAGES)
+    for (_, lista, pagina), erro in falhas.items():
+        print(f"   ⚠️  Shopee: lista {lista}, página {pagina} incompleta: "
+              f"{seguranca.redigir_segredos(erro)}")
+    for (_, list_type, _), pagina_nodes in lidas.items():
+        for n in pagina_nodes:
+            chave = (n.get("shopId"), n.get("itemId"))
+            if chave in vistos:
+                # O mesmo item pode aparecer primeiro na lista comum. Não
+                # perca a informação de que ele também é um campeão.
+                vistos[chave]["_shopee_campeao"] |= list_type == 2
+                continue
+            produto = _normalizar_produto(n, list_type == 2)
+            vistos[chave] = produto
+            nodes.append(produto)
     if falhas and not nodes:
         raise RuntimeError("Shopee não devolveu nenhuma página válida")
     return nodes
