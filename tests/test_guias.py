@@ -200,6 +200,28 @@ class GuiasTest(unittest.TestCase):
         self.assertEqual(str(guias.VERSAO_SELECAO),
                          str(store._estado(f"guia_versao:{antigo['slug']}")))
 
+    def test_busca_que_falhou_nao_tira_guia_do_ar_nem_trava_a_fila(self):
+        agora = datetime(2026, 12, 27, 21, tzinfo=guias.FUSO)
+        for i, pauta in enumerate(guias.PAUTAS):
+            store._definir_estado(f"guia_atualizado:{pauta['slug']}", int(agora.timestamp()) - 9 * 86400 + i)
+        primeiro, segundo = guias.PAUTAS[:2]
+        with patch.object(guias.config, "BLOG_GUIAS_AUTOMATICOS", True), \
+             patch.object(guias.config, "BLOG_GUIAS_HORA", 9), \
+             patch.object(guias.config, "loja_ativa", side_effect=lambda nome: nome == "Shopee"), \
+             patch.object(guias.site_publisher, "esta_configurado", return_value=True), \
+             patch.object(guias.shopee, "esta_configurada", return_value=True), \
+             patch.object(guias.shopee, "_buscar_pagina", side_effect=RuntimeError("System Error")), \
+             patch.object(guias, "buscar_catalogo", return_value=[]), \
+             patch.object(guias, "arquivar") as arquivar, patch.object(guias, "publicar") as publicar:
+            self.assertEqual(primeiro, guias.proxima_pauta(agora.timestamp()))
+            self.assertFalse(guias.gerar_guia_do_dia(agora))
+        arquivar.assert_not_called()
+        publicar.assert_not_called()
+        self.assertTrue(guias._desatualizado(primeiro))       # continua na fila
+        self.assertEqual(segundo, guias.proxima_pauta(agora.timestamp()))
+        depois = agora.timestamp() + guias.HORAS_APOS_FALHA * 3600
+        self.assertEqual(primeiro, guias.proxima_pauta(depois))
+
     def test_rodizio_prioriza_pauta_inedita_e_respeita_intervalo(self):
         agora = 2_000_000_000
         for pauta in guias.PAUTAS[1:]:
@@ -220,7 +242,7 @@ class GuiasTest(unittest.TestCase):
              patch.object(guias.config, "BLOG_GUIAS_HORA", 9), \
              patch.object(guias.site_publisher, "esta_configurado", return_value=True), \
              patch.object(guias, "buscar_candidatos",
-                          side_effect=lambda p: fone if p is guias.PAUTAS[1] else []), \
+                          side_effect=lambda p, falhas=None: fone if p is guias.PAUTAS[1] else []), \
              patch.object(guias, "_gerar_link", return_value="https://s.shopee.com.br/x"), \
              patch.object(guias, "publicar", return_value={"slug": guias.PAUTAS[1]["slug"]}) as publicar:
             self.assertFalse(guias.gerar_guia_do_dia(agora.replace(hour=8)))

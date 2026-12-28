@@ -366,13 +366,16 @@ def buscar_catalogo(pauta, agora=None) -> list:
     return itens
 
 
-def buscar_candidatos(pauta) -> list:
+def buscar_candidatos(pauta, falhas=None) -> list:
     """Consulta as lojas oficiais pela busca da pauta (sem depender das redes).
+
+    `falhas`: lista que recebe o nome de cada busca que a loja não respondeu.
 
     A busca da Shopee mistura muitos acessórios baratos; por isso cada pauta
     pode ter buscas alternativas e lemos duas páginas de cada lista.
     """
     produtos, vistos = [], set()
+    falhas = [] if falhas is None else falhas
 
     def juntar(itens):
         for item in itens:
@@ -389,6 +392,7 @@ def buscar_candidatos(pauta) -> list:
                         juntar(shopee._normalizar_produto(n)
                                for n in shopee._buscar_pagina(pagina, lista, termo))
                     except Exception as erro:
+                        falhas.append("Shopee")
                         print(f"   ⚠️  Guia: busca Shopee indisponível ({seguranca.redigir_segredos(erro)})")
                         break
     if aliexpress.esta_configurada() and config.loja_ativa(aliexpress.NOME):
@@ -397,10 +401,12 @@ def buscar_candidatos(pauta) -> list:
                 juntar(aliexpress._normalizar_produto(p)
                        for p in aliexpress._buscar_pagina(1, termo))
             except Exception as erro:
+                falhas.append("AliExpress")
                 print(f"   ⚠️  Guia: busca AliExpress indisponível ({seguranca.redigir_segredos(erro)})")
     try:
         juntar(buscar_catalogo(pauta))
     except Exception as erro:
+        falhas.append("catálogo")
         print(f"   ⚠️  Guia: catálogo do site indisponível ({seguranca.redigir_segredos(erro)})")
     return produtos
 
@@ -615,7 +621,8 @@ def _gerar_link(produto) -> str:
 
 # Suba quando a seleção mudar de forma relevante: guias publicados com uma
 # versão anterior são refeitos antes de qualquer pauta nova.
-VERSAO_SELECAO = 5
+VERSAO_SELECAO = 6
+HORAS_APOS_FALHA = 3           # busca que falhou: tenta outro guia e volta depois
 
 
 def _desatualizado(pauta) -> bool:
@@ -629,10 +636,12 @@ def proxima_pauta(agora=None):
     momento = int(agora or time.time())
     def idade(pauta):
         return int(store._estado(f"guia_atualizado:{pauta['slug']}") or 0)
-    revisar = [p for p in PAUTAS if _desatualizado(p)]
+    pautas = [p for p in PAUTAS if momento - int(store._estado(f"guia_falha:{p['slug']}") or 0)
+              >= HORAS_APOS_FALHA * 3600]
+    revisar = [p for p in pautas if _desatualizado(p)]
     if revisar:
         return min(revisar, key=idade)
-    candidatas = [p for p in PAUTAS if momento - idade(p) >= 5 * 86400]
+    candidatas = [p for p in pautas if momento - idade(p) >= 5 * 86400]
     return min(candidatas, key=idade) if candidatas else None
 
 
@@ -675,7 +684,14 @@ def gerar_guia_do_dia(agora=None) -> bool:
         tentadas += 1
         reparo = _desatualizado(pauta)
         try:
-            produtos = selecionar(buscar_candidatos(pauta), pauta)
+            falhas = []
+            produtos = selecionar(buscar_candidatos(pauta, falhas), pauta)
+            if len(produtos) < MIN_PRODUTOS and falhas:
+                # Loja sem responder não é falta de produto: o guia fica como está
+                # (em 27/12/2026 dois saíram do ar sem a Shopee ter respondido).
+                store._definir_estado(f"guia_falha:{pauta['slug']}", int(agora.timestamp()))
+                print(f"📝 Guia '{pauta['slug']}' adiado: busca com falha ({', '.join(sorted(set(falhas)))}).")
+                return False
             if len(produtos) < MIN_PRODUTOS:
                 print(f"📝 Guia '{pauta['slug']}' adiado: só {len(produtos)} produto(s) aptos.")
                 if reparo:
