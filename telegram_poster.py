@@ -243,6 +243,27 @@ def linha_preco_normal(oferta: dict) -> str:
             f"(R$ {_preco(mediana)} nos últimos {min(90, dias)} dias)")
 
 
+def linha_medido(oferta: dict, curta: bool = False) -> str:
+    """'🔎 Desconto anunciado: 50% · medido por nós: 19% (normal: R$ 36,99)'.
+
+    Só com 7+ dias de preço e queda de verdade (5%+ sobre a mediana). Sem o
+    preço normal na forma curta ou quando a abertura do post já o disse.
+    """
+    preco = _numero(oferta.get("price"))
+    mediana, observados, dias = _historico_numeros(oferta)
+    if (not preco or not mediana or min(observados, dias) < _MIN_DIAS_MEDIANA
+            or preco > mediana * 0.95):
+        return ""
+    anunciado = desconto_real(oferta) or int(round(desconto_exibido(oferta)))
+    if anunciado <= 0:
+        return ""
+    texto = (f"🔎 Desconto anunciado: {anunciado}% · medido por nós: "
+             f"{round((1 - preco / mediana) * 100)}%")
+    if curta or "do preço normal" in _texto_historico(oferta):
+        return texto
+    return f"{texto} (normal: R$ {_preco(mediana)})"
+
+
 def desconto_real(oferta: dict) -> int:
     """Desconto calculado do preço "de" que a própria loja mostra (0 sem ele)."""
     preco, original = _numero(oferta.get("price")), _numero(preco_de_exibido(oferta))
@@ -490,6 +511,11 @@ def _texto_historico(oferta: dict) -> str:
     if (observados >= _MIN_DIAS_HISTORICO and dias >= _MIN_DIAS_HISTORICO
             and 0 < preco < minimo * 0.99):
         return f"📉 Menor preço que vimos nos últimos {min(90, dias)} dias"
+    # Empatado com o menor já visto; só se estiver mesmo abaixo do normal, para
+    # não elogiar produto que nunca muda de preço.
+    if (observados >= _MIN_DIAS_HISTORICO and dias >= _MIN_DIAS_HISTORICO
+            and 0 < preco <= minimo and preco <= _historico_numeros(oferta)[0] * 0.95):
+        return f"📉 No menor preço que vimos nos últimos {min(90, dias)} dias"
     import outras_lojas  # aqui dentro: ela usa o site_publisher, que usa este módulo
     return outras_lojas.linha(oferta) or linha_preco_normal(oferta)
 
@@ -565,6 +591,9 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     cupom_pagina = linha_cupom_pagina(oferta)
     if cupom_pagina:
         linhas.append(html.escape(cupom_pagina))
+    medido = linha_medido(oferta)
+    if medido:
+        linhas.append(html.escape(medido))
     historico = linha_historico(oferta)
     if historico:
         linhas.append(f"<b>{historico}</b>")

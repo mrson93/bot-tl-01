@@ -290,6 +290,37 @@ def ler_medias_shopee():
             medias[str(oferta_id)] = (media, dias)
     return medias
 
+
+_HISTORICOS_POR_PEDIDO = 200
+
+
+def ler_historicos(oferta_ids):
+    """{oferta_id: "2026-12-27=31;2026-12-28=29.99"} do caderno e das ofertas do site."""
+    historicos, ids = {}, list(oferta_ids)
+    for i in range(0, len(ids), _HISTORICOS_POR_PEDIDO):
+        resposta = requests.post(
+            _api_path("/api/historico-precos"),
+            headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+            json={"ids": ids[i:i + _HISTORICOS_POR_PEDIDO]}, timeout=20, allow_redirects=False,
+        )
+        if not 200 <= resposta.status_code < 300:
+            raise RuntimeError(f"Site recusou o histórico de preços ({resposta.status_code})")
+        historicos.update((resposta.json() or {}).get("historicos") or {})
+    return historicos
+
+
+def ler_balanco():
+    """Ofertas da semana com desconto anunciado e histórico: [[id, preço, %, preços]]."""
+    resposta = requests.get(
+        _api_path("/api/historico-precos"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        params={"balanco": 1}, timeout=45, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou o balanço dos descontos ({resposta.status_code})")
+    return [o for o in (resposta.json() or {}).get("ofertas") or [] if isinstance(o, list) and len(o) == 4]
+
+
 def resumo_landing(dia):
     """Funil da landing page (/entrar) e entradas/saídas do canal num dia (YYYY-MM-DD)."""
     resposta = requests.get(

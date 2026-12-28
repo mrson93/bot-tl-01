@@ -41,6 +41,7 @@ import mercadolivre
 import mercadolivre_api
 import store
 import telegram_poster
+import balanco_semanal
 import bluesky
 import bluesky_fila
 import telegram_ritmo
@@ -310,7 +311,8 @@ def publicar_assinaturas_se_preciso(agora=None, alertas_cupom=0):
             + int(publicar_reels_se_preciso(agora))
             + int(publicar_carrossel_se_preciso(agora))
             + int(publicar_top5_se_preciso(agora))
-            + int(publicar_thread_se_preciso(agora)))
+            + int(publicar_thread_se_preciso(agora))
+            + int(balanco_semanal.publicar_se_preciso(agora or datetime.now(FUSO_BRASILIA))))
 
 
 def publicar_thread_se_preciso(agora=None):
@@ -2174,6 +2176,26 @@ def aplicar_desconto_medido(ofertas, medias=None):
     return marcadas
 
 
+def completar_historicos(ofertas, loja=""):
+    """Busca no site os preços de dias anteriores de quem pode ser postado.
+
+    Sem o site, vale o que o bot anotou sozinho; a rodada não para.
+    """
+    if not ofertas or not site_publisher.esta_configurado():
+        return 0
+    try:
+        faltam = store.historicos_a_buscar([o.get("oferta_id") for o in ofertas])
+        if not faltam:
+            return 0
+        historicos = site_publisher.ler_historicos(faltam)
+        store.guardar_historicos_site(faltam, historicos)
+    except Exception as erro:
+        print(f"   ⚠️  Histórico de preços do site indisponível: {seguranca.redigir_segredos(erro)}")
+        return 0
+    print(f"   📒 {loja}: {len(historicos)} de {len(faltam)} produto(s) já tinham preço anotado no site.")
+    return len(historicos)
+
+
 def _ofertas_da_reserva(fonte) -> list:
     """Reserva da loja (hoje só a Shopee) quando a busca geral da API falha."""
     buscar = getattr(fonte, "buscar_reserva", None)
@@ -2314,6 +2336,7 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
         comerciais, janela_dias=config.PICO_JANELA_VENDAS_DIAS
     )
     store.registrar_precos_produtos(comerciais)
+    completar_historicos(comerciais, fonte.NOME)
     for oferta in comerciais:
         chave_velocidade = (
             oferta["fonte"], str(oferta.get("oferta_id") or "")

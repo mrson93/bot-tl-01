@@ -115,6 +115,7 @@ jobs:
       BLUESKY_MIN_POSTS_DIA: ${{ vars.BLUESKY_MIN_POSTS_DIA || '41' }}
       TELEGRAM_MELHORES_DIA: ${{ vars.TELEGRAM_MELHORES_DIA || '28' }}
       TELEGRAM_MELHORES_ATE: ${{ vars.TELEGRAM_MELHORES_ATE || '2027-01-10' }}
+      BALANCO_ATIVO: ${{ vars.BALANCO_ATIVO || 'true' }}
       TOP5_ATIVO: ${{ vars.TOP5_ATIVO || 'false' }}
       TOP5_HORAS: ${{ vars.TOP5_HORAS || '12,19' }}
       STORIES_OFERTAS_ATIVO: ${{ vars.STORIES_OFERTAS_ATIVO || 'false' }}

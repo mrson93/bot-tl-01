@@ -2,6 +2,7 @@ import {authorized,json,readJsonLimited,safeUrl} from '../_lib.js';
 import {notifyIndexNow} from '../_indexnow.js';
 import {notifyOfferAlerts} from '../_telegram_alerts.js';
 import {normalizeCategory,offerPath,slugify} from '../_site.js';
+import {levarAoSite} from '../_caderno_precos.js';
 
 export const CAMPANHAS=new Set(['black_friday']);
 
@@ -31,6 +32,7 @@ export async function onRequestPost(context) {
   if(CAMPANHAS.has(body.campaign)) await env.DB.prepare('UPDATE offers SET campaign=?,campaign_at=? WHERE id=?').bind(body.campaign,now,id).run();
   // Quem pediu alerta da palavra recebe a oferta no privado, sem atrasar a resposta.
   context.waitUntil(notifyOfferAlerts(env,{id,title,price,discount}).catch(error=>console.error(JSON.stringify({event:'telegram_alert',result:'failed',reason:String(error?.message||error).slice(0,80)}))));
+  context.waitUntil(levarAoSite(env,id).catch(error=>console.error(JSON.stringify({event:'caderno_precos',result:'failed',reason:String(error?.message||error).slice(0,80)}))));
   context.waitUntil(notifyIndexNow([offerPath({id,title}),`/categorias/${slugify(category)}`,shop?`/lojas/${slugify(shop)}`:'/']));
   return json({ok:true},201);
 }

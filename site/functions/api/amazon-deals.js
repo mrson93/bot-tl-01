@@ -1,5 +1,6 @@
 import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
 import {conferirPublicadas} from '../_daily_prices.js';
+import {anotarSemFalhar} from '../_caderno_precos.js';
 
 // Ofertas do Dia da Amazon lidas pela extensão "Lista de Ofertas" no navegador
 // do dono do canal (busca automática, ligada no ícone). O bot lê esta cópia e
@@ -119,7 +120,9 @@ export async function onRequestPost({request,env}){
     .bind(JSON.stringify(juntas),now).run();
   await registrarLeitura(env,body?.leitura,deals.length,now);
   const refreshed=await conferirAmazon(env,deals,now);
-  return json({ok:true,deals:deals.length,refreshed,captured_at:now},201);
+  // Preço só para membros Prime não é o preço de todo mundo: fica fora do caderno.
+  const anotados=await anotarSemFalhar(env,deals.filter(d=>!d.prime).map(d=>({id:`amazon_${d.asin}`,price:d.price,original_price:d.original_price})),now);
+  return json({ok:true,deals:deals.length,refreshed,anotados,captured_at:now},201);
 }
 
 // O bot lê com o mesmo token que já usa para publicar no site.

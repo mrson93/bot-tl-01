@@ -53,6 +53,7 @@ def _criar_esquema(con):
     con.execute("CREATE INDEX IF NOT EXISTS idx_eventos_periodo ON eventos(ocorrido_em,tipo)")
     con.execute("CREATE TABLE IF NOT EXISTS vendas_produto_diarias (data TEXT NOT NULL, fonte TEXT NOT NULL, oferta_id TEXT NOT NULL, vendas INTEGER NOT NULL, observado_em INTEGER NOT NULL, PRIMARY KEY(data,fonte,oferta_id))")
     con.execute("CREATE INDEX IF NOT EXISTS idx_vendas_produto_historico ON vendas_produto_diarias(fonte,oferta_id,data)")
+    con.execute("CREATE TABLE IF NOT EXISTS historico_site (oferta_id TEXT PRIMARY KEY, consultado_em TEXT NOT NULL, precos TEXT NOT NULL)")
     con.execute("CREATE TABLE IF NOT EXISTS precos_produto_diarios (data TEXT NOT NULL, fonte TEXT NOT NULL, oferta_id TEXT NOT NULL, preco REAL NOT NULL, PRIMARY KEY(fonte,oferta_id,data))")
     con.commit()
 
@@ -796,8 +797,50 @@ def posts_da_reserva(inicio, fim):
         ).fetchone()
     return int(linha[0] or 0)
 
+
+def historicos_a_buscar(oferta_ids, agora=None):
+    """Os que ainda não foram perguntados ao site hoje. Dia passado não muda:
+    uma pergunta por produto por dia basta."""
+    hoje = datetime.datetime.fromtimestamp(int(agora or time.time())).date().isoformat()
+    with _conn() as con:
+        feitos = {linha[0] for linha in con.execute(
+            "SELECT oferta_id FROM historico_site WHERE consultado_em=?", (hoje,))}
+    return [i for i in dict.fromkeys(str(i or "") for i in oferta_ids) if i and i not in feitos]
+
+
+def guardar_historicos_site(oferta_ids, historicos, agora=None):
+    """Guarda a resposta do site; quem não tem histórico fica marcado também."""
+    hoje = datetime.datetime.fromtimestamp(int(agora or time.time())).date()
+    with _conn() as con:
+        con.executemany(
+            "INSERT INTO historico_site(oferta_id,consultado_em,precos) VALUES(?,?,?) "
+            "ON CONFLICT(oferta_id) DO UPDATE SET consultado_em=excluded.consultado_em,"
+            "precos=excluded.precos",
+            [(i, hoje.isoformat(), str(historicos.get(i) or "")) for i in oferta_ids])
+        con.execute("DELETE FROM historico_site WHERE consultado_em<?",
+                    ((hoje - datetime.timedelta(days=3)).isoformat(),))
+
+
+def _precos_do_site(texto, inicio, fim):
+    """{dia: menor preço} de "2026-12-27=31;2026-12-28=29.99", de inicio até antes de fim."""
+    dias = {}
+    for parte in str(texto or "").split(";"):
+        dia, _, valor = parte.partition("=")
+        try:
+            preco = float(valor)
+            datetime.date.fromisoformat(dia)
+        except ValueError:
+            continue
+        if preco > 0 and inicio <= dia < fim:
+            dias[dia] = min(preco, dias.get(dia, preco))
+    return dias
+
+
 def historico_preco(fonte, oferta_id, agora=None):
-    """Dias anteriores observados e o menor preço deles (exclui o dia atual)."""
+    """Dias anteriores observados e o menor preço deles (exclui o dia atual).
+
+    Junta o que o bot anotou com o caderno e o histórico do site, dia a dia.
+    """
     momento = int(agora or time.time())
     hoje = datetime.datetime.fromtimestamp(momento).date()
     inicio = (hoje - datetime.timedelta(days=DIAS_HISTORICO_PRECO)).isoformat()
@@ -807,12 +850,17 @@ def historico_preco(fonte, oferta_id, agora=None):
             "WHERE fonte=? AND oferta_id=? AND data>=? AND data<? ORDER BY data",
             (str(fonte), str(oferta_id), inicio, hoje.isoformat()),
         ).fetchall()
-    if not linhas:
+        do_site = con.execute("SELECT precos FROM historico_site WHERE oferta_id=?",
+                              (str(oferta_id),)).fetchone()
+    dias = _precos_do_site(do_site and do_site[0], inicio, hoje.isoformat())
+    for dia, preco in linhas:
+        dias[dia] = min(float(preco), dias.get(dia, float(preco)))
+    if not dias:
         return None
-    precos = sorted(float(preco) for _, preco in linhas)
+    precos = sorted(dias.values())
     meio = len(precos) // 2
     mediana = precos[meio] if len(precos) % 2 else (precos[meio - 1] + precos[meio]) / 2
-    primeiro = datetime.date.fromisoformat(linhas[0][0])
+    primeiro = datetime.date.fromisoformat(min(dias))
     return {"dias_observados": len(precos), "minimo_anterior": precos[0],
             "mediana": round(mediana, 2), "desde_dias": (hoje - primeiro).days}
 

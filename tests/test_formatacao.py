@@ -47,14 +47,15 @@ class FormatacaoTest(unittest.TestCase):
         texto, _ = bluesky.montar_texto(oferta, "https://shope.ee/x")
         self.assertIn("📉 Menor preço", texto)
 
-    def test_bluesky_tira_historico_antes_do_titulo_quando_falta_espaco(self):
+    def test_bluesky_encurta_o_titulo_antes_de_tirar_o_historico(self):
         titulo = " ".join(f"palavra{i}" for i in range(40))
         oferta = self._oferta_historico(productName=titulo, shopName="Loja",
                                         cupom="CUPOMLONGO2026",
                                         cupomCondicao="Válido para compras acima de R$ 99 no app " * 2)
         texto, _ = bluesky.montar_texto(oferta, "https://shope.ee/x")
         self.assertLessEqual(len(texto), 300)
-        self.assertNotIn("📉", texto)
+        self.assertIn("📉", texto)          # a marca do canal (28/12/2026)
+        self.assertGreaterEqual(len(texto.split("\n")[0]), 45)
 
     def test_chamada_humana_fica_desligada_por_padrao(self):
         oferta = {

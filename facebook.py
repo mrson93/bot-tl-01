@@ -127,7 +127,7 @@ def montar_texto(oferta: dict, link_afiliado: str) -> str:
     return texto_natural.arejar((
         texto_curto.titulo_com_preco(oferta),
         f"💰 Preço anterior na loja: R$ {fmt._preco(anterior)}" if anterior else "",
-        fmt.linha_cupom_pagina(oferta), fato, fmt.linha_prazo(oferta),
+        fmt.linha_cupom_pagina(oferta), fmt.linha_medido(oferta), fato, fmt.linha_prazo(oferta),
         *como_pagar,
         f"🛒 {fmt.chamada_compra(oferta)}: {link_afiliado}",
         "" if historico == fato else historico, fmt.linha_parcelas(oferta), fmt.linha_preco_unidade(oferta),

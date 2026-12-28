@@ -1,6 +1,7 @@
 import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
 import {conferirPublicadas} from '../_daily_prices.js';
 import {limparCupomMl} from '../_ml_cupom.js';
+import {anotarSemFalhar} from '../_caderno_precos.js';
 
 // A extensão "Tá Barato · Mercado Livre" lê os mais vendidos no navegador do
 // dono do canal (o Mercado Livre recusa preço de catálogo à API e pede
@@ -113,7 +114,9 @@ export async function onRequestPost({request,env}){
     'INSERT INTO ml_list(id,items,categories,captured_at) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET items=excluded.items,categories=excluded.categories,captured_at=excluded.captured_at'
   ).bind(JSON.stringify(juntos),JSON.stringify(todasCategorias),now).run();
   const refreshed=await refreshPublished(env,items,now);
-  return json({ok:true,items:items.length,refreshed,captured_at:now},201);
+  // O mesmo código que o bot usa para a oferta (o do catálogo, quando há).
+  const anotados=await anotarSemFalhar(env,items.map(i=>({id:`mercadolivre_${i.product_id||i.id}`,price:i.price,original_price:i.original_price})),now);
+  return json({ok:true,items:items.length,refreshed,anotados,captured_at:now},201);
 }
 
 // O bot lê com o mesmo token que já usa para publicar no site.
