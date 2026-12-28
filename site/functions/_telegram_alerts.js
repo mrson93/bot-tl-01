@@ -1,5 +1,5 @@
 import {SITE,html,money,offerPath} from './_site.js';
-import {MENU,MENU_AJUDA,MENU_BUSCA,MENU_LISTA,MENU_NOVO,deleteStatements,formatPriceAlertList,handleCallback,handlePriceAlert,handlePriceChoice,handleStartProduct,listPriceAlerts,listaComBotoes,maxPorPessoa,removePriceAlert,resumoLigado,textoDaLista} from './_price_alerts.js';
+import {DO_ESPERE,MENU,MENU_AJUDA,MENU_BUSCA,MENU_LISTA,MENU_NOVO,deleteStatements,formatPriceAlertList,handleCallback,handlePriceAlert,handlePriceChoice,handleStartProduct,listPriceAlerts,listaComBotoes,maxPorPessoa,removePriceAlert,resumoLigado,textoDaLista} from './_price_alerts.js';
 import {limitePessoa} from './_referral.js';
 import {mensagemConvite,registrarIndicacao} from './_referral.js';
 import {PERGUNTA_BUSCA,amazonNoCatalogo,buscarProdutos,formatarResultados,lerShopee,perguntaBusca,termoBusca} from './_product_search.js';
@@ -83,7 +83,7 @@ const BOTOES_CANAIS=[{text:'🔥 Ofertas',url:'https://t.me/CanalTaBarato'},{tex
 
 // Duas mensagens porque o menu fixo (teclado) e os botões não cabem na mesma.
 // De qual convite a pessoa veio: só a contagem por dia, sem guardar quem foi.
-const ORIGENS=new Set(['bluesky','canal','site_alertas','comecar']);
+const ORIGENS=new Set(['bluesky','canal','site_alertas','comecar','espere']);
 async function contarInicio(env,origem,now) {
   if(!ORIGENS.has(origem)) return;
   try{await env.DB.prepare('INSERT INTO alerta_inicios(dia,origem,total) VALUES(?,?,1) ON CONFLICT(dia,origem) DO UPDATE SET total=total+1')
@@ -160,6 +160,7 @@ export async function handleUpdate(env,update,now=Math.floor(Date.now()/1000)) {
   if(escolha) return escolha;
   const {command,argument}=texto===MENU_LISTA?{command:'meusalertas',argument:''}:parseCommand(texto);
   if(command==='start'&&argument){
+    if(DO_ESPERE.test(argument)) await contarInicio(env,'espere',now);
     const produto=await handleStartProduct(env,chatId,argument,now);
     if(produto) return produto;
   }

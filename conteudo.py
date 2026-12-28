@@ -38,6 +38,7 @@ _MOTIVOS = {
     "avaliacao": "a nota está abaixo do mínimo", "vendas": "tem poucas vendas",
     "comissao": "a comissão por venda é baixa", "replica": "o nome parece de réplica",
     "modelo_antigo": "parece um modelo antigo",
+    "espere": "saiu há pouco no \"Espere um pouco\" e ainda não voltou ao preço normal",
 }
 
 

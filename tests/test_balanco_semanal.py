@@ -87,6 +87,9 @@ class PublicacaoTest(unittest.TestCase):
                                return_value=[[str(i), 80, 50, precos(100)] for i in range(120)])
         self.ler = remendo.start()
         self.addCleanup(remendo.stop)
+        remendo = patch.object(balanco.site_publisher, "guardar_raio_x")
+        self.guardar = remendo.start()
+        self.addCleanup(remendo.stop)
 
     def rodar(self, dia=3, hora=18, **config):
         with patch.multiple(balanco.config, **{"BALANCO_ATIVO": True, **config}), patch("builtins.print"):
@@ -101,6 +104,16 @@ class PublicacaoTest(unittest.TestCase):
         self.assertFalse(self.rodar(hora=19))
         self.assertEqual([("Telegram", 120), ("Bluesky", 120)], [s[:2] for s in self.saiu])
         self.assertEqual("balanco_descontos_2027-01-03", self.saiu[0][3])
+
+    def test_numeros_ficam_no_site_uma_vez_e_tentam_de_novo_se_falhar(self):
+        self.guardar.side_effect = [RuntimeError("fora do ar"), None]
+        self.assertTrue(self.rodar())
+        self.assertFalse(self.rodar(hora=19))      # já saiu nas redes: só guarda os números
+        self.assertFalse(self.rodar(hora=20))
+        self.assertEqual(2, self.guardar.call_count)
+        dia, numeros = self.guardar.call_args.args
+        self.assertEqual(("2027-01-03", 120, 120), (dia, numeros["total"], numeros["caiu"]))
+        self.assertEqual((2, 1), (len(self.saiu), self.ler.call_count))
 
     def test_falha_em_uma_rede_tenta_de_novo_sem_repetir_a_outra_nem_a_consulta(self):
         self.falhas["Telegram"] = 1

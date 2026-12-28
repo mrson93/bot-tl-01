@@ -42,6 +42,7 @@ import mercadolivre_api
 import store
 import telegram_poster
 import balanco_semanal
+import espere
 import bluesky
 import bluesky_fila
 import telegram_ritmo
@@ -312,7 +313,8 @@ def publicar_assinaturas_se_preciso(agora=None, alertas_cupom=0):
             + int(publicar_carrossel_se_preciso(agora))
             + int(publicar_top5_se_preciso(agora))
             + int(publicar_thread_se_preciso(agora))
-            + int(balanco_semanal.publicar_se_preciso(agora or datetime.now(FUSO_BRASILIA))))
+            + int(balanco_semanal.publicar_se_preciso(agora or datetime.now(FUSO_BRASILIA)))
+            + int(espere.publicar_se_preciso(agora or datetime.now(FUSO_BRASILIA))))
 
 
 def publicar_thread_se_preciso(agora=None):
@@ -1906,6 +1908,8 @@ def motivo_rejeicao_filtro(oferta: dict):
     if (config.MIN_GANHO and oferta.get("comissao") is not None
             and ganho_por_venda(oferta) < config.MIN_GANHO):
         return "comissao"
+    if oferta.get("fonte") == "Shopee" and espere.em_espera(oferta):
+        return "espere"
     return None
 
 
@@ -2301,7 +2305,7 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
         "sem_id": 0, "preco": 0, "desconto": 0,
         "desconto_preferido": 0, "avaliacao": 0, "vendas": 0,
         "comissao": 0, "repetida": 0, "replica": 0, "modelo_antigo": 0,
-        "repescagem_sem_cliques": 0, "botize": 0,
+        "repescagem_sem_cliques": 0, "botize": 0, "espere": 0,
     }
     if fonte.NOME == "Shopee":
         aplicar_desconto_medido(ofertas)

@@ -39,10 +39,31 @@ export function consultaBalanco(){
     WHERE o.availability='active' AND o.last_checked_at>=?1
       AND MAX(COALESCE(o.discount,0),CASE WHEN o.original_price>o.price THEN (1-o.price/o.original_price)*100 ELSE 0 END)>=${ANUNCIADO_MIN}`;
 }
+
+// Para o post "Espere um pouco": produtos conhecidos da Shopee (a única loja que
+// o bot confere ao vivo e tem alerta) hoje acima da média de 30 dias. A média
+// pronta (offer_stats) escolhe os finalistas; só deles sai o histórico inteiro.
+//  GET ?espere=1: {candidatas:[{id,title,price,image_url,category,sales,rating,precos}]}
+const FINALISTAS=60;
+export async function candidatasEspere(env,now){
+  const {results=[]}=await env.DB.prepare(`SELECT o.id,o.title,o.price,o.image_url,o.category,o.sales,o.rating
+    FROM offers o JOIN offer_stats s ON s.offer_id=o.id
+    WHERE o.source='Shopee' AND o.availability='active' AND o.last_checked_at>=?1
+      AND o.sales>=1000 AND o.rating>=4.7 AND o.price>=30 AND s.dias>=20 AND o.price>=s.media*1.05
+    ORDER BY o.sales DESC LIMIT ${FINALISTAS}`).bind(now-2*86400).all();
+  if(!results.length) return [];
+  const {results:dias=[]}=await env.DB.prepare(`SELECT offer_id id,${JUNTOS} precos FROM offer_prices
+    WHERE offer_id IN (SELECT value FROM json_each(?1)) AND observed_on>=?2 GROUP BY offer_id`)
+    .bind(JSON.stringify(results.map(r=>r.id)),diaBrasilia(now-DIAS_GUARDADOS*86400)).all();
+  const precos=new Map(dias.map(d=>[d.id,d.precos]));
+  return results.map(r=>({...r,precos:precos.get(r.id)||''}));
+}
+
 export async function onRequestGet({request,env}){
   if(!await authorized(request,env.PUBLISH_TOKEN)) return json({error:'unauthorized'},401);
-  if(new URL(request.url).searchParams.get('balanco')!=='1') return json({error:'invalid_query'},400);
-  const now=Math.floor(Date.now()/1000),semana=now-7*86400;
+  const pedido=new URL(request.url).searchParams,now=Math.floor(Date.now()/1000),semana=now-7*86400;
+  if(pedido.get('espere')==='1') return json({candidatas:await candidatasEspere(env,now)});
+  if(pedido.get('balanco')!=='1') return json({error:'invalid_query'},400);
   const [site,caderno]=await env.DB.batch([
     env.DB.prepare(consultaBalanco()).bind(semana,diaBrasilia(now-DIAS_GUARDADOS*86400)),
     // Do caderno, só o que não é oferta publicada (já contada acima); o preço é o do último dia.

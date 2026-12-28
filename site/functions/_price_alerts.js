@@ -4,6 +4,7 @@ import {graficoPng} from './_price_chart.js';
 import {VALIDADE_COMPARACAO,comparacao,sugestaoMaisBarata} from './_compare_stores.js';
 import {contarIndicacao,limitePessoa,maxComBonus,mensagemConvite} from './_referral.js';
 import {gerarLinkShopee} from './_product_search.js';
+import {precoNormalDaOferta} from './_preco_normal.js';
 
 // Alertas de preço por produto do bot público (@TaBaratoAlertaDePrecoBot).
 // A pessoa cola o link do produto (ou toca em "Avisar quando baixar" num post
@@ -293,8 +294,11 @@ export async function handlePriceAlert(env,chatId,texto,now=Math.floor(Date.now(
 
 // Botão "Avisar quando baixar" dos posts do canal: /start ml_MLB123, sp_LOJA_ITEM ou ae_ITEM.
 // A busca pelo nome usa o mesmo caminho (origem 'busca'), às vezes já com nome e preço.
+// Post "Espere um pouco": e_sp_LOJA_ITEM, com aviso quando voltar ao preço normal.
+export const DO_ESPERE=/^e_(?=(?:ml|sp|ae)_)/;
 export async function handleStartProduct(env,chatId,payload,now=Math.floor(Date.now()/1000),origem='canal',extra=null) {
-  const achado=String(payload||'').match(/^(ml|sp|ae)_([A-Za-z0-9_]{3,60})$/);
+  const espere=DO_ESPERE.test(String(payload||''));
+  const achado=String(payload||'').replace(DO_ESPERE,'').match(/^(ml|sp|ae)_([A-Za-z0-9_]{3,60})$/);
   if(!achado) return null;
   const produto=achado[1]==='ml'
     ?(/^MLB\d+$/i.test(achado[2])?{loja:'mercadolivre',id_produto:achado[2].toUpperCase(),tipo:null}:null)
@@ -304,7 +308,14 @@ export async function handleStartProduct(env,chatId,payload,now=Math.floor(Date.
   if(!produto) return null;
   const dados=extra&&extra.loja===produto.loja&&extra.id_produto===produto.id_produto
     ?{...produto,nome:extra.nome||null,preco:Number(extra.preco)>0?Number(extra.preco):null}:produto;
-  return cadastrarAlerta(env,chatId,dados,null,now,origem);
+  if(!espere) return cadastrarAlerta(env,chatId,dados,null,now,origem);
+  // Quem já acompanha o produto fica com os avisos que escolheu.
+  const meu=await env.DB.prepare(`SELECT a.id FROM alerta_precos a JOIN monitor_produtos p ON p.id=a.produto_id
+    WHERE a.chat_id=? AND p.loja=? AND p.id_produto=? AND a.ativo=1 AND a.expira_em>?`)
+    .bind(chatId,produto.loja,produto.id_produto,now).first();
+  if(meu) return cartao(env,chatId,meu.id,now,'👀 Você já acompanha este produto.');
+  const normal=await precoNormalDaOferta(env,PREFIXO_OFERTA[produto.loja]+produto.id_produto,now);
+  return cadastrarAlerta(env,chatId,dados,normal,now,'espere');
 }
 
 async function cadastrarAlerta(env,chatId,produto,alvo,now,origem) {

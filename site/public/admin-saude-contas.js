@@ -120,7 +120,7 @@ export function daAgenda(bot,agora) {
 
 const MOTIVOS={repetida:'Já postada',repescagem_sem_cliques:'Já postada e sem cliques',preco:'Preço fora da faixa',replica:'Parece réplica',vendas:'Poucas vendas',
   desconto_preferido:'Desconto abaixo do preferido',desconto:'Desconto baixo',semelhante:'Parecida com outra recente',mesmo_tipo:'Mesmo tipo de produto',avaliacao:'Nota baixa',
-  limite_loja:'Vendedor já no limite do dia',desconto_inflado:'Desconto inflado',abaixo_normal:'Preço normal, sem queda'};
+  limite_loja:'Vendedor já no limite do dia',desconto_inflado:'Desconto inflado',abaixo_normal:'Preço normal, sem queda',espere:'Está no "Espere um pouco"'};
 export const motivos=bot=>(bot?.rejeicoes||[]).map(([motivo,total])=>({nome:MOTIVOS[motivo]||motivo.replaceAll('_',' '),total}));
 
 // Frase do topo: o pior estado de todos e o que precisa de atenção.

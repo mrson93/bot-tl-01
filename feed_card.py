@@ -49,12 +49,13 @@ def _fatos(oferta, livre):
     return texto
 
 
-def rodape(canvas, aviso):
-    """Aviso de publicidade à esquerda e logo à direita."""
+def rodape(canvas, aviso, com_ad=True):
+    """Aviso à esquerda (com "#ad" quando há link de afiliado) e logo à direita."""
     linha = canvas.height - 52
     draw = ImageDraw.Draw(canvas)
-    design.ad(draw, design.escrever_junto(draw, MARGEM, linha, aviso, design.fonte(AVISO, "inter"),
-                                          design.CINZA_TEXTO, -0.01), linha)
+    fim = design.escrever_junto(draw, MARGEM, linha, aviso, design.fonte(AVISO, "inter"), design.CINZA_TEXTO, -0.01)
+    if com_ad:
+        design.ad(draw, fim, linha)
     logo = design._logo(design.BRANCO, (170, 60))
     canvas.paste(logo, (LARGURA - MARGEM - logo.width, linha - 10 - logo.height // 2))
 

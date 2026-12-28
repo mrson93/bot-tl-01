@@ -249,6 +249,9 @@ CAROSSEL_HASHTAGS = " ".join((_get("CAROSSEL_HASHTAGS")
 BALANCO_ATIVO = _bool("BALANCO_ATIVO", True)
 BALANCO_DIAS = _dias("BALANCO_DIAS", "6")
 BALANCO_HORAS = _horas("BALANCO_HORAS", "18,19,20")
+# "Espere um pouco": um produto conhecido acima do preço normal, com o botão do alerta.
+ESPERE_ATIVO = _bool("ESPERE_ATIVO", True)
+ESPERE_HORAS = _horas("ESPERE_HORAS", "9,10,11")
 TOP5_ATIVO = _bool("TOP5_ATIVO", False)
 TOP5_HORAS = _horas("TOP5_HORAS", "12,19")
 # Com o Top 5 ligado, volta também o Story de cada oferta, só junto com o post

@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {anotar,anotarNoCaderno,anotarSemFalhar,diaBrasilia,levarAoSite} from '../functions/_caderno_precos.js';
 import {onRequestGet,onRequestPost} from '../functions/api/historico-precos.js';
+import {onRequestPost as guardarRaioX} from '../functions/api/raio-x.js';
 import {onRequestPost as enviarMl} from '../functions/api/ml-list.js';
 import {onRequestPost as enviarAmazon} from '../functions/api/amazon-deals.js';
 
@@ -110,4 +111,40 @@ test('oferta que estreia no site leva os dias que o caderno já tinha, sem mexer
   assert.deepEqual(s.b.prepare('SELECT observed_on,price FROM offer_prices ORDER BY 1').all().map(r=>[r.observed_on,r.price]),[[diaBrasilia(AGORA-2*DIA),80],[diaBrasilia(AGORA),75]]);
   assert.equal(await levarAoSite(s.env,am(9)),0);
   assert.equal(await levarAoSite(s.env,'shopee_1_2'),0);
+});
+
+test('espere: só produto conhecido da Shopee acima da média, com o histórico junto',async()=>{
+  const s=banco();
+  s.b.exec(`ALTER TABLE offers ADD COLUMN title TEXT;ALTER TABLE offers ADD COLUMN image_url TEXT;ALTER TABLE offers ADD COLUMN category TEXT;ALTER TABLE offers ADD COLUMN source TEXT;
+    CREATE TABLE offer_stats(offer_id TEXT PRIMARY KEY,dias INTEGER,minimo REAL,media REAL);`);
+  const oferta=(n,{price=140,source='Shopee',sales=5000,rating=4.9,dias=30,media=100,lida=AGORA,situacao='active'}={})=>{
+    const id=`shopee_1_${n}`;
+    s.b.prepare('INSERT INTO offers(id,title,price,image_url,category,source,sales,rating,last_checked_at,availability) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(id,`Produto ${n}`,price,'https://cf.shopee.com.br/file/x','casa',source,sales,rating,lida,situacao);
+    s.b.prepare('INSERT INTO offer_stats VALUES(?,?,?,?)').run(id,dias,90,media);
+    s.b.prepare('INSERT INTO offer_prices VALUES(?,?,?,?)').run(id,diaBrasilia(AGORA-DIA),100,AGORA-DIA);
+  };
+  oferta(10);oferta(11,{sales:9000});oferta(12,{price:104});oferta(13,{sales:900});oferta(14,{rating:4.6});oferta(15,{dias:19});
+  oferta(16,{lida:AGORA-3*DIA});oferta(17,{situacao:'unavailable'});oferta(18,{source:'Mercado Livre'});oferta(19,{price:29,media:20});
+  const url='https://x/api/historico-precos?espere=1';
+  const {candidatas}=await (await onRequestGet({env:s.env,request:pedir(BOT,null,url)})).json();
+  assert.deepEqual(candidatas.map(c=>c.id),['shopee_1_11','shopee_1_10']);
+  assert.deepEqual([candidatas[0].title,candidatas[0].precos],['Produto 11',`${diaBrasilia(AGORA-DIA)}=100.0`]);
+  assert.equal((await onRequestGet({env:s.env,request:pedir(EXT,null,url)})).status,401);
+  s.b.exec('DELETE FROM offers');
+  assert.deepEqual((await (await onRequestGet({env:s.env,request:pedir(BOT,null,url)})).json()).candidatas,[]);
+});
+
+test('raio-x: guarda os números da semana, sem aceitar conta que não fecha',async()=>{
+  const s=banco();s.b.exec(readFileSync(new URL('../migrations/0045_raio_x.sql',import.meta.url),'utf8'));
+  const n={total:1346,caiu:117,igual:981,caro:248,anunciado:48,medido:0},url='https://x/api/raio-x';
+  const enviar=(corpo,token=BOT)=>guardarRaioX({env:s.env,request:pedir(token,corpo,url)}).then(r=>r.status);
+  assert.equal(await enviar({dia:'2027-01-03',numeros:n}),201);
+  assert.equal(await enviar({dia:'2027-01-03',numeros:{...n,total:1347,caro:249,medido:-2,x:'<b>'}}),201);
+  assert.deepEqual(s.b.prepare('SELECT dia,numeros FROM raio_x').all().map(r=>[r.dia,JSON.parse(r.numeros)]),
+    [['2027-01-03',{total:1347,caiu:117,igual:981,caro:249,anunciado:48,medido:-2}]]);
+  for(const numeros of [null,{...n,caiu:1},{...n,total:0,caiu:0,igual:0,caro:0},{...n,anunciado:'x'},{...n,medido:400}])
+    assert.equal(await enviar({dia:'2027-01-10',numeros}),400);
+  assert.equal(await enviar({dia:'ontem',numeros:n}),400);
+  assert.equal(await enviar({dia:'2027-01-10',numeros:n},EXT),401);
 });

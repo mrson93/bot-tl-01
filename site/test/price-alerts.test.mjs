@@ -117,6 +117,33 @@ test('botão do canal cria o alerta e copia o histórico do site',async()=>{
   assert.equal(await handleStartProduct({DB:db},'55','xx_123',1000),null);
 });
 
+test('post "Espere um pouco": alerta já nasce com o preço normal e não mexe em quem já acompanha',async()=>{
+  const regras={
+    'SELECT title FROM offers':{title:'Kit de Potes'},
+    'SELECT price FROM offer_prices':[50,44,45,44,44.5,60,40,44.02].map(price=>({price})),
+    'INSERT INTO monitor_produtos':{id:21,nome:'Kit de Potes'},
+    'COUNT(*) AS total FROM alerta_precos WHERE chat_id':{total:0},
+    'COUNT(DISTINCT produto_id)':{total:0},
+    'INSERT INTO alerta_precos':{id:9},
+    'SELECT a.*,p.loja':{...ALERTA,id:9,loja:'shopee',avisar_menor:0,preco_alvo:44.26},
+  };
+  const criado=db=>db.executados.find(([sql])=>sql.includes('INSERT INTO alerta_precos'));
+  let db=fakeDb(regras);
+  const update=texto=>({message:{chat:{id:55,type:'private'},text:texto}});
+  const resposta=await handleUpdate({DB:db},update('/start e_sp_1791562791_23894195354'),1000);
+  assert.match(resposta.text,/Alerta criado/);assert.match(resposta.text,/Chegar a R\$\s?44,26 ou menos/);
+  assert.deepEqual([criado(db)[1][2],criado(db)[1][3],criado(db)[1][5]],[44.26,0,'espere']);
+  assert.deepEqual(db.executados.find(([sql])=>sql.includes('alerta_inicios'))[1].at(-1),'espere');
+  // Pouco histórico: vale o aviso padrão, de menor preço.
+  db=fakeDb({...regras,'SELECT price FROM offer_prices':[{price:50}]});
+  await handleStartProduct({DB:db},'55','e_sp_1_234',1000);
+  assert.deepEqual([criado(db)[1][2],criado(db)[1][3]],[null,1]);
+  db=fakeDb({...regras,'SELECT a.id FROM alerta_precos a JOIN':{id:9}});
+  assert.match((await handleStartProduct({DB:db},'55','e_sp_1_234',1000)).text,/Você já acompanha este produto/);
+  assert.equal(criado(db),undefined);
+  assert.equal(await handleStartProduct({DB:db},'55','e_xx_123',1000),null);
+});
+
 test('botões do cartão ligam avisos, escolhem queda, prazo e apagam',async()=>{
   const db=fakeDb({'SELECT a.*,p.loja':ALERTA,...HISTORICO});
   const menor=await handleCallback({DB:db},'55','a:7:m',1000);

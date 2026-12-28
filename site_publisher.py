@@ -321,6 +321,29 @@ def ler_balanco():
     return [o for o in (resposta.json() or {}).get("ofertas") or [] if isinstance(o, list) and len(o) == 4]
 
 
+def guardar_raio_x(dia, numeros):
+    """Guarda no site os números do Raio-X da semana."""
+    resposta = requests.post(
+        _api_path("/api/raio-x"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        json={"dia": str(dia), "numeros": numeros}, timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou os números do Raio-X ({resposta.status_code})")
+
+
+def ler_espere():
+    """Produtos conhecidos da Shopee acima da média, com o histórico, do mais ao menos vendido."""
+    resposta = requests.get(
+        _api_path("/api/historico-precos"),
+        headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        params={"espere": 1}, timeout=30, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou os produtos do Espere um pouco ({resposta.status_code})")
+    return [c for c in (resposta.json() or {}).get("candidatas") or [] if isinstance(c, dict) and c.get("id")]
+
+
 def resumo_landing(dia):
     """Funil da landing page (/entrar) e entradas/saídas do canal num dia (YYYY-MM-DD)."""
     resposta = requests.get(

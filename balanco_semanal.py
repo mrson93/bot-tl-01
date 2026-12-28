@@ -9,16 +9,12 @@ import statistics
 from datetime import timedelta
 from io import BytesIO
 
-import requests
 from PIL import Image, ImageDraw
 
-import bluesky
-import buffer_facebook
-import buffer_x
 import carrossel
 import config
 import design
-import observabilidade
+import post_com_arte
 import seguranca
 import site_publisher
 import store
@@ -28,11 +24,11 @@ CAMPANHA = "balanco_descontos"
 MIN_DIAS = 7           # dias de preço para existir um "normal"
 MARGEM = 0.05          # menos de 5% de diferença é o preço de sempre
 MIN_OFERTAS = 100      # abaixo disso o número não diz nada: a semana fica sem post
-TENTATIVAS = 3
 LADO = 1080
 PAGINA = "/quedas-de-hoje"
 CINZA_BARRA = "#C7C7CC"
 _CHAVE_NUMEROS = "balanco_descontos_numeros"
+_CHAVE_GUARDADO = "balanco_descontos_no_site"
 
 
 def calcular(linhas, hoje):
@@ -145,38 +141,23 @@ def cartao(n, hoje):
 
 
 def _no_telegram(n, url, chave):
-    base = config.SITE_PUBLICO_URL.rstrip("/")
-    corpo = requests.post(fmt.API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="sendPhoto"), json={
-        "chat_id": config.TELEGRAM_CHANNEL, "photo": url, "caption": texto_completo(n),
-        "reply_markup": {"inline_keyboard": [
-            [{"text": "📉 O que caiu de verdade hoje", "url": f"{base}{PAGINA}"}],
-            [{"text": "🔔 Criar alerta de preço", "url": config.ALERTA_BOT_URL}]]},
-    }, timeout=30).json()
-    if not corpo.get("ok"):
-        raise RuntimeError(f"Telegram recusou o balanço: {corpo}")
+    post_com_arte.no_telegram(texto_completo(n), url, [
+        ("📉 O que caiu de verdade hoje", f"{config.SITE_PUBLICO_URL.rstrip('/')}{PAGINA}"),
+        ("🔔 Criar alerta de preço", config.ALERTA_BOT_URL)])
 
 
 def _no_bluesky(n, url, chave):
     link = f"{config.SITE_PUBLICO_URL.rstrip('/')}{PAGINA}"
     exibido = link.removeprefix("https://")
-    bluesky.postar_thread([(texto_curto(n, exibido), [(exibido, link)], [(url, descricao(n))])], [], lambda _: None)
+    post_com_arte.no_bluesky(texto_curto(n, exibido), url, descricao(n), exibido, link)
 
 
 def _no_x(n, url, chave):
-    texto = texto_curto(n, f"{config.SITE_PUBLICO_URL.rstrip('/')}{PAGINA}")
-    buffer_facebook.publicar_confirmado(chave, buffer_x.NOME, lambda: buffer_facebook.publicar_no_canal(
-        buffer_x._com_hashtag(texto), None, url, buffer_x._canal(), api_key=buffer_x._chave()),
-        api_key=buffer_x._chave())
+    post_com_arte.no_x(texto_curto(n, f"{config.SITE_PUBLICO_URL.rstrip('/')}{PAGINA}"), url, chave)
 
 
 def _redes():
-    """Sem Facebook: por decisão do dono, a página fica só com o Top 5."""
-    todas = (
-        (fmt.NOME, _no_telegram, fmt.esta_configurada()),
-        (bluesky.NOME, _no_bluesky, bluesky.esta_configurada()),
-        (buffer_x.NOME, _no_x, buffer_x.esta_configurada()),
-    )
-    return [rede[:2] for rede in todas if rede[2]]
+    return post_com_arte.redes(_no_telegram, _no_bluesky, _no_x)
 
 
 def _numeros(agora):
@@ -189,40 +170,36 @@ def _numeros(agora):
     return guardado["numeros"]
 
 
+def _guardar_no_site(data, n):
+    """Os números de cada semana ficam no site; falhou, tenta na próxima rodada."""
+    if store._estado(_CHAVE_GUARDADO) == data:
+        return
+    try:
+        site_publisher.guardar_raio_x(data, n)
+        store._definir_estado(_CHAVE_GUARDADO, data)
+    except Exception as erro:
+        print(f"   ⚠️  Números do Raio-X não guardados no site: {seguranca.redigir_segredos(erro)}")
+
+
 def publicar_se_preciso(agora) -> bool:
     """Uma vez por semana em cada rede; uma falha não segura as outras."""
     if (not config.BALANCO_ATIVO or agora.weekday() not in config.BALANCO_DIAS
             or agora.hour not in config.BALANCO_HORAS):
         return False
     data = agora.date().isoformat()
-    faltam = [r for r in _redes() if not store.campanha_enviada(data, CAMPANHA, r[0])]
-    if not faltam:
+    pendentes = post_com_arte.faltam(data, CAMPANHA, _redes())
+    if not pendentes and store._estado(_CHAVE_GUARDADO) == data:
         return False
     try:
         n = _numeros(agora)
         if not n or n["total"] < MIN_OFERTAS:
             print(f"   · Raio-X dos descontos: só {n['total'] if n else 0} oferta(s) com histórico; sem post.")
             return False
+        _guardar_no_site(data, n)
+        if not pendentes:
+            return False
         url = carrossel._hospedar([cartao(n, agora.date())])[0]
     except Exception as erro:
         print(f"   ⚠️  Raio-X dos descontos adiado: {seguranca.redigir_segredos(erro)}")
         return False
-    saiu = False
-    for rede, publicar in faltam:
-        chave = f"{CAMPANHA}_{data}"
-        tentativas = f"{chave}:{rede}"
-        try:
-            publicar(n, url, chave)
-        except Exception as erro:
-            vezes = int(store._estado(tentativas) or 0) + 1
-            store._definir_estado(tentativas, str(vezes))
-            print(f"   ⚠️  Raio-X no {rede} não saiu ({vezes}/{TENTATIVAS}): {seguranca.redigir_segredos(erro)}")
-            observabilidade.evento("campanha_falha", canal=rede, fonte="Raio-X", motivo="erro_canal_automatico")
-            if vezes >= TENTATIVAS:
-                store.marcar_campanha_enviada(data, CAMPANHA, rede)
-            continue
-        store.marcar_campanha_enviada(data, CAMPANHA, rede)
-        observabilidade.evento("campanha_publicada", canal=rede, fonte="Raio-X", motivo="automatica")
-        print(f"🔎 Raio-X dos descontos publicado no {rede} ({n['total']} ofertas).")
-        saiu = True
-    return saiu
+    return bool(post_com_arte.publicar(data, CAMPANHA, "Raio-X dos descontos", pendentes, n, url))
