@@ -134,11 +134,13 @@ test('Amazon: a escolha vale o dia todo e só produto novo conta',async()=>{
 test('cupom da página do Mercado Livre: rótulo e regra; sem cupom é null, sem o bloco não diz nada',()=>{
   const pagina=beneficios=>`<div class="ui-pdp-price__second-line"><meta itemProp="price" content="194.92"/></div><button>Comprar agora</button>`+
     (beneficios?`<script>x={"benefits":${JSON.stringify(beneficios)},"y":1}</script>`:'');
-  const pix={source:'pix',status:'applied',label:'Desconto no Pix',discount:{mode:'fixed',value:61.23}};
+  const pix={source:'pix',status:'applied',resolution:'price_decrement',label:'Desconto no Pix',discount:{mode:'fixed',value:61.23}};
   const cupom=(label,status,discount)=>({source:'meli_coupon',status,label,discount});
   const vinte={mode:'percentage',value:20,cap:{value:15}};
   assert.deepEqual(lerProdutoMl(pagina({coupons:[pix,cupom('R$ 183 com Cupom','applied',vinte)]})),
-    {preco:194.92,disponivel:true,cupom:{price:183,percent:20,cap:15}});
+    {preco:194.92,disponivel:true,pix:true,com_cupom:false,cupom:{price:183,percent:20,cap:15}});
+  const dentro=lerProdutoMl(pagina({coupons:[{source:'seller_coupon',status:'applied',resolution:'price_decrement',label:'Cupom da loja'}]}));
+  assert.deepEqual([dentro.pix,dentro.com_cupom,dentro.cupom],[false,true,null]);
   assert.deepEqual(lerProdutoMl(pagina({coupons:[cupom('R$ 1.375,50 com Cupom','available',{mode:'fixed',value:12})]})).cupom,{price:1375.5,fixed:12});
   assert.equal(lerProdutoMl(pagina({coupons:[pix]})).cupom,null);
   assert.equal(lerProdutoMl(pagina({coupons:[cupom('R$ 133 com Cupom por seguir a loja','available',vinte)]})).cupom,null);
@@ -152,5 +154,6 @@ test('a conferência guarda o cupom só do Mercado Livre, e guarda também que n
     {id:ml,preco:194.92,disponivel:true,cupom:{price:183,percent:20,cap:15}});
   assert.equal(limparLeitura({id:ml,preco:194.92,disponivel:true,cupom:null}).cupom,null);
   assert.ok(!('cupom' in limparLeitura({id:ml,preco:194.92,disponivel:true})));
+  assert.deepEqual(limparLeitura({id:ml,preco:10,disponivel:true,pix:true,com_cupom:'sim'}),{id:ml,preco:10,disponivel:true,pix:true});
   assert.ok(!('cupom' in limparLeitura({id:'amazon_'+A,preco:10,disponivel:true,cupom:{price:9}})));
 });

@@ -72,6 +72,16 @@ class ConferenciaTest(unittest.TestCase):
         self.lidas[oid].update(preco=80, cupom={"price": 70})   # outro vendedor na página
         self.assertEqual({"preco": 95.0}, self.de_novo(o)["cupomPagina"])
 
+    def test_pagina_diz_se_o_preco_depende_do_pix_ou_de_cupom(self):
+        oid = "mercadolivre_MLB1234567"
+        o = oferta(oid, fonte="Mercado Livre", precoAVista=True)
+        self.ler(100, oid=oid)
+        self.lidas[oid].update(pix=True, com_cupom=True)
+        nova = self.de_novo(o)
+        self.assertEqual((True, True, None), (nova["precoNoPix"], nova["precoComCupom"], nova.get("precoAVista")))
+        self.lidas[oid]["preco"] = 90                # outro vendedor: fica o do cartão
+        self.assertNotIn("precoNoPix", self.de_novo(o))
+
     def de_novo(self, o):
         conferencia._memo.update(em=None, leituras={})
         return conferencia.aplicar(o)[0]

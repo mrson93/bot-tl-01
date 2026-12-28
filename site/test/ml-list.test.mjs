@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {cleanItem,onRequestGet,onRequestPost,refreshPublished} from '../functions/api/ml-list.js';
+import {cleanItem,onRequestGet,onRequestPost,refreshPublished,rotuloDoPreco} from '../functions/api/ml-list.js';
 import {limparCupomMl} from '../functions/_ml_cupom.js';
-import {cupomDoCartao,extrairObjeto,lerPagina,pediuVerificacao} from '../../extensao/mercadolivre/leitura.js';
+import {cupomDoCartao,extrairObjeto,lerCartao,lerPagina,pediuVerificacao} from '../../extensao/mercadolivre/leitura.js';
 import {categoriasDaRodada} from '../../extensao/mercadolivre/rotinas.js';
 
 // --- Extensão: leitura da página "Mais vendidos" ---
@@ -39,7 +39,7 @@ test('extensão: tira id, título, preço, foto e link de cada cartão, na ordem
     id:'MLB5410852112',product_id:'MLB24028629',title:'Fone Soundcore P20i',price:118.75,original_price:149.9,
     image:'https://http2.mlstatic.com/D_Q_NP_2X_730568-MLA99983575997_112025-AB.webp',
     url:'https://www.mercadolivre.com.br/produto-MLB5410852112/p/MLB24028629',
-    category:'MLB1000',position:1,pix:true,official_store:null,installments:null,cash:false,coupon:null,
+    category:'MLB1000',position:1,pix:true,official_store:null,installments:null,cash:false,with_coupon:false,coupon:null,
   });
   assert.equal(produtos[1].original_price,null);
   assert.equal(produtos[1].position,2);
@@ -182,4 +182,19 @@ test('site guarda o cupom só quando ele faz sentido perto do preço',()=>{
   assert.equal(limparCupomMl({price:200},194.92),null);
   assert.equal(limparCupomMl('R$ 183',194.92),null);
   assert.equal(limparCupomMl(null,194.92),null);
+});
+
+test('cartão diz de que o preço depende: Pix na página de Ofertas e cupom já contado',()=>{
+  const ler=preco=>lerCartao({metadata:{id:'MLB1234567',url:'www.mercadolivre.com.br/x/p/MLB1234567'},pictures:{pictures:[{id:'730568-MLA99983575997_112025'}]},
+    components:[{type:'title',title:{text:'Câmera'}},{type:'price',price:{current_price:{value:194.92},...preco}}]});
+  const ofertas=ler({unit_description:{text:'no Pix'}});
+  assert.deepEqual([ofertas.pix,ofertas.with_coupon],[true,false]);
+  const cupom=ler({discount_complement:{values:[{key:'discount_complement',type:'label',label:{text:'com Cupom'}}]}});
+  assert.deepEqual([cupom.pix,cupom.with_coupon],[false,true]);
+  assert.deepEqual([ler({}).pix,ler({}).with_coupon],[false,false]);
+  assert.equal(rotuloDoPreco({pix:true}),'Preço no Pix');
+  assert.equal(rotuloDoPreco({pix:true,with_coupon:true}),'Preço no Pix com cupom');
+  assert.equal(rotuloDoPreco({cash:true}),'Preço à vista');
+  assert.equal(rotuloDoPreco({with_coupon:true}),'Preço com cupom');
+  assert.equal(rotuloDoPreco({}),null);
 });

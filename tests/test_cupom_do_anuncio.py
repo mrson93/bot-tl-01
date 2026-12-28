@@ -31,6 +31,16 @@ class CupomDoAnuncioTest(unittest.TestCase):
         self.assertEqual("", fmt.linha_cupom_pagina(camera(cupomPagina=None)))
         self.assertEqual("", fmt.linha_cupom_pagina(camera(cupom="LOJA10")))
 
+    def test_preco_que_ja_conta_com_cupom_avisa_do_lado(self):
+        kit = camera(productName="Kit 2 Travesseiros 70x50", price=23.39, precoOriginal=63.2, priceDiscountRate=62,
+                     precoNoPix=False, precoComCupom=True, cupomPagina=None)
+        self.assertEqual(" com cupom", fmt.sufixo_preco(kit))
+        self.assertEqual("Preço com cupom", fmt.rotulo_pagamento(kit))
+        self.assertEqual(" no Pix com cupom", fmt.sufixo_preco({**kit, "precoNoPix": True}))
+        self.assertIn("R$ 23,39</b> com cupom", fmt.montar_legenda(kit, LINK))
+        self.assertIn("R$ 23,39 com cupom", buffer_x.montar_texto(kit, LINK))
+        self.assertEqual(LINHA, fmt.linha_cupom_pagina(camera(precoComCupom=True)))
+
     def test_sai_em_todas_as_redes_e_o_preco_continua_o_sem_cupom(self):
         textos = {"telegram": fmt.montar_legenda(camera(), LINK), "facebook": facebook.montar_texto(camera(), LINK),
                   "x": buffer_x.montar_texto(camera(), LINK), "bluesky": bluesky.montar_texto(camera(), LINK)[0]}

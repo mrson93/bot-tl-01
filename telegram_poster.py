@@ -22,7 +22,12 @@ TRACKING_ID = config.TELEGRAM_TRACKING_ID  # vazio = usa o padrao da loja
 
 
 def sufixo_preco(oferta) -> str:
-    """Onde vale o preço mostrado: " no app" (AliExpress), " no Pix" ou " à vista" (Mercado Livre)."""
+    """De que o preço mostrado depende: onde ele vale e, no Mercado Livre, se já conta com cupom."""
+    return _onde_vale(oferta) + (" com cupom" if oferta.get("precoComCupom") else "")
+
+
+def _onde_vale(oferta) -> str:
+    """" no app" (AliExpress), " no Pix" ou " à vista" (Mercado Livre)."""
     if oferta.get("precoNoApp"):
         return " no app"
     if oferta.get("precoNoPix"):
@@ -55,7 +60,7 @@ def linha_cupom_pagina(oferta) -> str:
     cupom = oferta.get("cupomPagina") or {}
     if oferta.get("cupom") or not (cupom.get("preco") or cupom.get("tira")):
         return ""
-    quanto = (f"{_reais(cupom['preco'])}{sufixo_preco(oferta)}" if cupom.get("preco")
+    quanto = (f"{_reais(cupom['preco'])}{_onde_vale(oferta)}" if cupom.get("preco")
               else f"Mais {_reais(cupom['tira'])} OFF")
     qual = "cupom"
     if cupom.get("percentual"):
@@ -305,6 +310,8 @@ def passos_para_o_valor(oferta: dict) -> list:
         passos.append(f"Use o cupom {cupom}")
     elif oferta.get("cupomResgate"):
         passos.append("Resgate o cupom do anúncio")
+    elif oferta.get("precoComCupom"):
+        passos.append("Use o cupom do anúncio")
     if oferta.get("precoNoPix"):
         passos.append("Pague no Pix")
     if oferta.get("precoNoApp"):

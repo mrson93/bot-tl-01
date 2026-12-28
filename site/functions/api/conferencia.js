@@ -4,8 +4,9 @@ import {limparCupomMl} from '../_ml_cupom.js';
 // Conferência de preço ao vivo, pouco antes do post.
 //  POST (token do bot):      {pedidos:[ids]} — as próximas ofertas prováveis.
 //  GET  (token da extensão): os pedidos ainda sem leitura recente.
-//  POST (token da extensão): {leituras:[{id,preco,disponivel,cupom?}]}; cupom null
-//       diz que a página foi lida e não tem cupom.
+//  POST (token da extensão): {leituras:[{id,preco,disponivel,cupom?,pix?,com_cupom?}]}.
+//       Só no Mercado Livre: cupom de ativar (null = a página não tem) e se o
+//       preço já conta com o Pix ou com um cupom.
 //  GET  (token do bot):      as leituras da última hora.
 // Uma linha só no banco, para gastar pouco: a extensão pergunta a cada 5 min.
 const MAX_REQUEST_BYTES=10_000;
@@ -21,8 +22,12 @@ export function limparLeitura(raw){
   if(!raw.disponivel) return {id,preco:null,disponivel:false};
   const n=Number(raw.preco);
   if(!(Number.isFinite(n)&&n>0&&n<1_000_000)) return null;
-  const cupom=id.startsWith('mercadolivre_')&&raw.cupom!==undefined?{cupom:limparCupomMl(raw.cupom,n)}:{};
-  return {id,preco:Math.round(n*100)/100,disponivel:true,...cupom};
+  const condicoes={};
+  if(id.startsWith('mercadolivre_')){
+    if(raw.cupom!==undefined) condicoes.cupom=limparCupomMl(raw.cupom,n);
+    for(const campo of ['pix','com_cupom']) if(typeof raw[campo]==='boolean') condicoes[campo]=raw[campo];
+  }
+  return {id,preco:Math.round(n*100)/100,disponivel:true,...condicoes};
 }
 
 async function estado(db){

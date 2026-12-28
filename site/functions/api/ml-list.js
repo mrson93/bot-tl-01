@@ -40,6 +40,7 @@ export function cleanItem(raw){
     installments:(()=>{const n=Number(raw?.installments?.n),v=price(raw?.installments?.value);return Number.isInteger(n)&&n>=2&&n<=48&&v?{n,value:v}:null;})(),
     cash:raw?.cash===true,
     official_store:(()=>{const t=String(raw?.official_store||'').replace(/[{}<>]/g,'').replace(/\s+/g,' ').trim();return t?t.slice(0,60):null;})(),
+    with_coupon:raw?.with_coupon===true,
     coupon:limparCupomMl(raw?.coupon,price(raw?.price)),
   };
   if(item.original_price&&!(item.original_price>item.price)) item.original_price=null;
@@ -51,10 +52,15 @@ export function cleanItem(raw){
 // API não deixa mais o site reler o catálogo). A extensão lê cada produto de 75
 // em 75 min: preço igual só é regravado depois de quase 3 h.
 const RECONFERIR_SEGUNDOS=170*60;
+// O mesmo texto do bot (telegram_poster.rotulo_pagamento).
+export function rotuloDoPreco({pix,cash,with_coupon}){
+  const onde=pix?' no Pix':cash?' à vista':'';
+  return onde||with_coupon?`Preço${onde}${with_coupon?' com cupom':''}`:null;
+}
 export async function refreshPublished(env,items,now){
   const porId=new Map();
   for(const item of items){
-    const leitura={price:item.price,original_price:item.original_price,rotulo:item.pix?'Preço no Pix':null};
+    const leitura={price:item.price,original_price:item.original_price,rotulo:rotuloDoPreco(item)};
     for(const id of [item.product_id,item.id]) if(id&&!porId.has(`mercadolivre_${id}`)) porId.set(`mercadolivre_${id}`,leitura);
   }
   return conferirPublicadas(env,porId,now,RECONFERIR_SEGUNDOS);

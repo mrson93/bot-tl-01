@@ -40,6 +40,8 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
 - Desde a 2.9.0, também o cupom de ativar que o anúncio mostra ("R$ 183 com
   Cupom"), no cartão da página de Ofertas e na página do produto lida antes do
   post. Ele não tem código. Cupom por seguir a loja não entra.
+- Desde a 2.9.1, diz também quando o preço da página de Ofertas é o do Pix e
+  quando o preço mostrado já conta com um cupom ("com Cupom" ao lado do preço).
 - Dos cupons, só os públicos de campanha. Os de seguidor, de loja e da aba
   "Meus cupons" são pessoais e ficam de fora.
 

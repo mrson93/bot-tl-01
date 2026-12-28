@@ -459,6 +459,8 @@ def _ofertas_da_extensao() -> list:
                 item.get("position"))
             # O preço do cartão de mais vendidos é o do Pix quando a página diz.
             oferta["precoNoPix"] = bool(item.get("pix"))
+            # "com Cupom" ao lado do preço: ele já conta com um cupom do anúncio.
+            oferta["precoComCupom"] = item.get("with_coupon") is True
             # Parcelas sem juros e preço à vista, como o próprio cartão mostra.
             parcelas = item.get("installments") or {}
             try:

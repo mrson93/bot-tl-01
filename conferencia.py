@@ -38,16 +38,24 @@ def _leituras() -> dict:
             if float(lida.get("lido_em") or 0) >= limite}
 
 
-def _com_cupom_ao_vivo(oferta: dict, lida: dict) -> dict:
-    """O cupom que a página mostra agora vale mais que o do cartão. Só com o
-    preço igual: senão a página está com outro vendedor, e o cupom é dele."""
-    if oferta.get("fonte") != "Mercado Livre" or "cupom" not in lida:
+def _com_condicoes_ao_vivo(oferta: dict, lida: dict) -> dict:
+    """Pix e cupons como a página mostra agora, no lugar do que o cartão disse. Só
+    com o preço igual: senão a página está com outro vendedor, e valem para ele."""
+    if oferta.get("fonte") != "Mercado Livre":
         return oferta
-    nova = {chave: valor for chave, valor in oferta.items() if chave != "cupomPagina"}
-    cupom = mercadolivre.cupom_da_pagina(lida["cupom"], nova.get("price"))
-    if cupom:
-        nova["cupomPagina"] = cupom
-        print("   🎟 Cupom do anúncio conferido ao vivo.")
+    nova = dict(oferta)
+    if "pix" in lida:
+        nova["precoNoPix"] = lida["pix"] is True
+        if nova["precoNoPix"]:
+            nova.pop("precoAVista", None)
+    if "com_cupom" in lida:
+        nova["precoComCupom"] = lida["com_cupom"] is True
+    if "cupom" in lida:
+        nova.pop("cupomPagina", None)
+        cupom = mercadolivre.cupom_da_pagina(lida["cupom"], nova.get("price"))
+        if cupom:
+            nova["cupomPagina"] = cupom
+            print("   🎟 Cupom do anúncio conferido ao vivo.")
     return nova
 
 
@@ -64,7 +72,7 @@ def aplicar(oferta: dict):
     if abs(agora - preco) <= preco * _TOLERANCIA:
         print("   🔎 Preço conferido ao vivo: igual ao da lista.")
         observabilidade.evento("preco_ao_vivo", fonte=oferta.get("fonte"), motivo="igual")
-        return _com_cupom_ao_vivo(oferta, lida), ""
+        return _com_condicoes_ao_vivo(oferta, lida), ""
     if oferta.get("fonte") != "Amazon":
         # No Mercado Livre a página pode estar com outro vendedor: mais barato,
         # fica o preço da lista; mais caro, não sai agora.
