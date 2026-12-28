@@ -130,3 +130,27 @@ test('Amazon: a escolha vale o dia todo e só produto novo conta',async()=>{
   assert.equal((await buscasDeHoje(t+86400_000)).filter(p=>hoje.includes(p)).length,5);
   assert.equal(contarNovas(['A'],{A:t},t+8*86400_000).novas,1);
 });
+
+test('cupom da página do Mercado Livre: rótulo e regra; sem cupom é null, sem o bloco não diz nada',()=>{
+  const pagina=beneficios=>`<div class="ui-pdp-price__second-line"><meta itemProp="price" content="194.92"/></div><button>Comprar agora</button>`+
+    (beneficios?`<script>x={"benefits":${JSON.stringify(beneficios)},"y":1}</script>`:'');
+  const pix={source:'pix',status:'applied',label:'Desconto no Pix',discount:{mode:'fixed',value:61.23}};
+  const cupom=(label,status,discount)=>({source:'meli_coupon',status,label,discount});
+  const vinte={mode:'percentage',value:20,cap:{value:15}};
+  assert.deepEqual(lerProdutoMl(pagina({coupons:[pix,cupom('R$ 183 com Cupom','applied',vinte)]})),
+    {preco:194.92,disponivel:true,cupom:{price:183,percent:20,cap:15}});
+  assert.deepEqual(lerProdutoMl(pagina({coupons:[cupom('R$ 1.375,50 com Cupom','available',{mode:'fixed',value:12})]})).cupom,{price:1375.5,fixed:12});
+  assert.equal(lerProdutoMl(pagina({coupons:[pix]})).cupom,null);
+  assert.equal(lerProdutoMl(pagina({coupons:[cupom('R$ 133 com Cupom por seguir a loja','available',vinte)]})).cupom,null);
+  assert.equal(lerProdutoMl(pagina({coupons:[cupom('Compre R$ 160 e ganhe R$ 12 OFF por seguir a loja','not_applicable',vinte)]})).cupom,null);
+  assert.ok(!('cupom' in lerProdutoMl(pagina(null))));
+});
+
+test('a conferência guarda o cupom só do Mercado Livre, e guarda também que não há',()=>{
+  const ml='mercadolivre_MLB22569962';
+  assert.deepEqual(limparLeitura({id:ml,preco:194.92,disponivel:true,cupom:{price:183,percent:20,cap:15}}),
+    {id:ml,preco:194.92,disponivel:true,cupom:{price:183,percent:20,cap:15}});
+  assert.equal(limparLeitura({id:ml,preco:194.92,disponivel:true,cupom:null}).cupom,null);
+  assert.ok(!('cupom' in limparLeitura({id:ml,preco:194.92,disponivel:true})));
+  assert.ok(!('cupom' in limparLeitura({id:'amazon_'+A,preco:10,disponivel:true,cupom:{price:9}})));
+});

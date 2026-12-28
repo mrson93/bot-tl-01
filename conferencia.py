@@ -7,6 +7,7 @@ leitura. Sem leitura, ou com a extensão desligada, tudo segue como antes.
 import time
 
 import config
+import mercadolivre
 import observabilidade
 import seguranca
 import site_publisher
@@ -37,6 +38,19 @@ def _leituras() -> dict:
             if float(lida.get("lido_em") or 0) >= limite}
 
 
+def _com_cupom_ao_vivo(oferta: dict, lida: dict) -> dict:
+    """O cupom que a página mostra agora vale mais que o do cartão. Só com o
+    preço igual: senão a página está com outro vendedor, e o cupom é dele."""
+    if oferta.get("fonte") != "Mercado Livre" or "cupom" not in lida:
+        return oferta
+    nova = {chave: valor for chave, valor in oferta.items() if chave != "cupomPagina"}
+    cupom = mercadolivre.cupom_da_pagina(lida["cupom"], nova.get("price"))
+    if cupom:
+        nova["cupomPagina"] = cupom
+        print("   🎟 Cupom do anúncio conferido ao vivo.")
+    return nova
+
+
 def aplicar(oferta: dict):
     """(oferta com o preço da página, "") ou (None, motivo) se não deve sair."""
     lida = _leituras().get(str(oferta.get("oferta_id") or ""))
@@ -50,7 +64,7 @@ def aplicar(oferta: dict):
     if abs(agora - preco) <= preco * _TOLERANCIA:
         print("   🔎 Preço conferido ao vivo: igual ao da lista.")
         observabilidade.evento("preco_ao_vivo", fonte=oferta.get("fonte"), motivo="igual")
-        return oferta, ""
+        return _com_cupom_ao_vivo(oferta, lida), ""
     if oferta.get("fonte") != "Amazon":
         # No Mercado Livre a página pode estar com outro vendedor: mais barato,
         # fica o preço da lista; mais caro, não sai agora.

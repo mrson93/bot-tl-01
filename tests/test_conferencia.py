@@ -60,6 +60,22 @@ class ConferenciaTest(unittest.TestCase):
         self.ler(110, oid=oid)
         self.assertEqual((None, "preco_subiu_ao_vivo"), conferencia.aplicar(o))
 
+    def test_cupom_da_pagina_vale_mais_que_o_do_cartao(self):
+        oid = "mercadolivre_MLB1234567"
+        o = oferta(oid, fonte="Mercado Livre", cupomPagina={"preco": 95.0})
+        self.ler(100, oid=oid)                       # extensão antiga: nada muda
+        self.assertEqual({"preco": 95.0}, conferencia.aplicar(o)[0]["cupomPagina"])
+        self.lidas[oid]["cupom"] = {"price": 90, "percent": 20, "cap": 10}
+        self.assertEqual({"preco": 90, "percentual": 20, "teto": 10}, self.de_novo(o)["cupomPagina"])
+        self.lidas[oid]["cupom"] = None              # o cupom acabou
+        self.assertNotIn("cupomPagina", self.de_novo(o))
+        self.lidas[oid].update(preco=80, cupom={"price": 70})   # outro vendedor na página
+        self.assertEqual({"preco": 95.0}, self.de_novo(o)["cupomPagina"])
+
+    def de_novo(self, o):
+        conferencia._memo.update(em=None, leituras={})
+        return conferencia.aplicar(o)[0]
+
     def test_preco_velho_espera_so_com_extensao_ativa_e_no_maximo_cinco(self):
         self.ler(50, oid="amazon_B000000009")
         self.assertTrue(conferencia.deve_esperar(oferta(), 0))

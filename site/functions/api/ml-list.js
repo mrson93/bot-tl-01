@@ -1,5 +1,6 @@
 import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
 import {conferirPublicadas} from '../_daily_prices.js';
+import {limparCupomMl} from '../_ml_cupom.js';
 
 // A extensão "Tá Barato · Mercado Livre" lê os mais vendidos no navegador do
 // dono do canal (o Mercado Livre recusa preço de catálogo à API e pede
@@ -39,6 +40,7 @@ export function cleanItem(raw){
     installments:(()=>{const n=Number(raw?.installments?.n),v=price(raw?.installments?.value);return Number.isInteger(n)&&n>=2&&n<=48&&v?{n,value:v}:null;})(),
     cash:raw?.cash===true,
     official_store:(()=>{const t=String(raw?.official_store||'').replace(/[{}<>]/g,'').replace(/\s+/g,' ').trim();return t?t.slice(0,60):null;})(),
+    coupon:limparCupomMl(raw?.coupon,price(raw?.price)),
   };
   if(item.original_price&&!(item.original_price>item.price)) item.original_price=null;
   if(!ID.test(item.id)||!item.title||!item.price||!item.image||!item.url) return null;

@@ -37,6 +37,9 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
 - Lê 4 categorias por vez, com pausa de 4 s entre elas, dentro de uma aba do
   Mercado Livre (a sua ou uma em segundo plano, fechada no fim).
 - Envia só dados do produto: nome, preços, foto, link, parcelas e loja.
+- Desde a 2.9.0, também o cupom de ativar que o anúncio mostra ("R$ 183 com
+  Cupom"), no cartão da página de Ofertas e na página do produto lida antes do
+  post. Ele não tem código. Cupom por seguir a loja não entra.
 - Dos cupons, só os públicos de campanha. Os de seguidor, de loja e da aba
   "Meus cupons" são pessoais e ficam de fora.
 

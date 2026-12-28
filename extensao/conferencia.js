@@ -6,6 +6,7 @@
 import { baixar } from "./amazon/rotinas.js";
 import { precoBR } from "./amazon/escolha.js";
 import { baixarConferido, comAbaDoMl, mlEmPausa, pausarMl } from "./mercadolivre/rotinas.js";
+import { extrairObjeto } from "./mercadolivre/leitura.js";
 import { paginaDoProduto } from "./mercadolivre/monitor.js";
 import { SITE, comTrava, enviarAoSite, esperar, tokenDoSite } from "./comum.js";
 
@@ -65,6 +66,30 @@ export function lerProdutoAmazon(texto, asin) {
   return { preco: validos[0], disponivel: true };
 }
 
+// Cupom de ativar que a página do produto mostra ("R$ 183 com Cupom"), com a
+// regra dele (20%, até R$ 15). null = a página não tem cupom; undefined = não
+// deu para saber (fica o que o cartão disse). Cupom por seguir a loja ou que
+// pede compra maior fica de fora: o rótulo dele é outro.
+export function lerCupomMl(html) {
+  const marca = '"benefits":';
+  const inicio = html.indexOf(`${marca}{`);
+  if (inicio < 0) return undefined;
+  let cupons;
+  try { cupons = JSON.parse(extrairObjeto(html, inicio + marca.length)).coupons; } catch { return undefined; }
+  for (const cupom of Array.isArray(cupons) ? cupons : []) {
+    const rotulo = String(cupom?.label || "").trim().match(/^R\$\s*([\d.]+(?:,\d{1,2})?)( OFF)? com cupom$/i);
+    if (!rotulo || !["available", "applied"].includes(cupom.status)) continue;
+    const valor = Number(rotulo[1].replace(/\./g, "").replace(",", "."));
+    const regra = cupom.discount || {};
+    return {
+      [rotulo[2] ? "off" : "price"]: valor,
+      ...(regra.mode === "percentage" ? { percent: Number(regra.value) || null, cap: Number(regra.cap?.value) || null } : {}),
+      ...(regra.mode === "fixed" ? { fixed: Number(regra.value) || null } : {}),
+    };
+  }
+  return null;
+}
+
 // Preço em destaque da página do produto no Mercado Livre (o mesmo do cartão).
 export function lerProdutoMl(texto) {
   const html = String(texto || "");
@@ -73,7 +98,8 @@ export function lerProdutoMl(texto) {
     return /(?:produto|an[úu]ncio)[^<]{0,40}(?:indispon[íi]vel|pausado|finalizado)|sem estoque/i.test(html) ? INDISPONIVEL : null;
   }
   const preco = Number(trecho(html, "ui-pdp-price__second-line", 1500).match(/itemprop="price"[^>]*content="([\d.]+)"/i)?.[1]);
-  return valorOk(preco) ? { preco, disponivel: true } : null;
+  const cupom = lerCupomMl(html);
+  return valorOk(preco) ? { preco, disponivel: true, ...(cupom === undefined ? {} : { cupom }) } : null;
 }
 
 const ENTIDADES = { amp: "&", quot: '"', lt: "<", gt: ">", nbsp: " ", "#39": "'", "#x27": "'" };

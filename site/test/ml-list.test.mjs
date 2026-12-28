@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {cleanItem,onRequestGet,onRequestPost,refreshPublished} from '../functions/api/ml-list.js';
-import {extrairObjeto,lerPagina,pediuVerificacao} from '../../extensao/mercadolivre/leitura.js';
+import {limparCupomMl} from '../functions/_ml_cupom.js';
+import {cupomDoCartao,extrairObjeto,lerPagina,pediuVerificacao} from '../../extensao/mercadolivre/leitura.js';
 import {categoriasDaRodada} from '../../extensao/mercadolivre/rotinas.js';
 
 // --- Extensão: leitura da página "Mais vendidos" ---
@@ -38,7 +39,7 @@ test('extensão: tira id, título, preço, foto e link de cada cartão, na ordem
     id:'MLB5410852112',product_id:'MLB24028629',title:'Fone Soundcore P20i',price:118.75,original_price:149.9,
     image:'https://http2.mlstatic.com/D_Q_NP_2X_730568-MLA99983575997_112025-AB.webp',
     url:'https://www.mercadolivre.com.br/produto-MLB5410852112/p/MLB24028629',
-    category:'MLB1000',position:1,pix:true,official_store:null,installments:null,cash:false,
+    category:'MLB1000',position:1,pix:true,official_store:null,installments:null,cash:false,coupon:null,
   });
   assert.equal(produtos[1].original_price,null);
   assert.equal(produtos[1].position,2);
@@ -165,4 +166,20 @@ test('extensão: parcela sem juros e preço à vista, como o cartão mostra', ()
   assert.deepEqual(condicoesDePagamento({installments:{text:'ou {price_total} em outros meios',no_interest:false,values:[{key:'price_total',price:{value:109.9}}]}}),
     {installments:null,cash:true});
   assert.deepEqual(condicoesDePagamento({}),{installments:null,cash:false});
+});
+
+test('cupom do cartão: preço já com ele ou quanto tira; por seguir a loja não entra',()=>{
+  const cartaoCom=(text,value)=>[{type:'title'},{type:'promotions',promotions:[{type:'coupon',text,values:[{key:'1',type:'price',price:{value}}]}]}];
+  assert.deepEqual(cupomDoCartao(cartaoCom('{1} com Cupom',183)),{price:183});
+  assert.deepEqual(cupomDoCartao(cartaoCom('{amount} OFF com Cupom',8)),{off:8});
+  assert.equal(cupomDoCartao(cartaoCom('{1} com Cupom por seguir a loja',133)),null);
+  assert.equal(cupomDoCartao([{type:'promotions'}]),null);
+});
+
+test('site guarda o cupom só quando ele faz sentido perto do preço',()=>{
+  assert.deepEqual(limparCupomMl({price:183,percent:20,cap:15,campaign:'1',code:'x'},194.92),{price:183,percent:20,cap:15});
+  assert.deepEqual(limparCupomMl({off:8},50),{off:8});
+  assert.equal(limparCupomMl({price:200},194.92),null);
+  assert.equal(limparCupomMl('R$ 183',194.92),null);
+  assert.equal(limparCupomMl(null,194.92),null);
 });

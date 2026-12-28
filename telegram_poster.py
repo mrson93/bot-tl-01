@@ -44,6 +44,31 @@ def linha_parcelas(oferta) -> str:
     return f"💳 ou {vezes}x de R$ {_preco(valor)} sem juros"
 
 
+def _reais(valor) -> str:
+    """R$ 183 (sem centavos quando é redondo, como a loja escreve no cupom)."""
+    valor = float(valor)
+    return f"R$ {_preco(valor)[:-3] if valor == int(valor) else _preco(valor)}"
+
+
+def linha_cupom_pagina(oferta) -> str:
+    """Cupom sem código do Mercado Livre: quanto fica e onde ativar."""
+    cupom = oferta.get("cupomPagina") or {}
+    if oferta.get("cupom") or not (cupom.get("preco") or cupom.get("tira")):
+        return ""
+    quanto = (f"{_reais(cupom['preco'])}{sufixo_preco(oferta)}" if cupom.get("preco")
+              else f"Mais {_reais(cupom['tira'])} OFF")
+    qual = "cupom"
+    if cupom.get("percentual"):
+        percentual, teto = cupom["percentual"], cupom.get("teto") or 0
+        qual = f"o cupom de {percentual:g}%".replace(".", ",")
+        # O limite só aparece quando é ele que manda no desconto.
+        if 0 < teto < _numero(oferta.get("price")) * percentual / 100:
+            qual += f" (até {_reais(teto)})"
+    elif cupom.get("valor") and cupom.get("preco"):
+        qual = f"o cupom de {_reais(cupom['valor'])}"
+    return f"🎟 {quanto} com {qual}: ative na página do produto"
+
+
 def rotulo_pagamento(oferta):
     """Rótulo do site para o mesmo caso: "Preço no app" ou "Preço no Pix"."""
     sufixo = sufixo_preco(oferta)
@@ -530,6 +555,9 @@ def montar_legenda(oferta: dict, link_afiliado: str) -> str:
     elif preco:
         sufixo = sufixo_preco(oferta)
         linhas.append(f"💰 <b>R$ {_preco(preco)}</b>{sufixo}" + (f" · {int(round(desconto))}% OFF" if desconto else ""))
+    cupom_pagina = linha_cupom_pagina(oferta)
+    if cupom_pagina:
+        linhas.append(html.escape(cupom_pagina))
     historico = linha_historico(oferta)
     if historico:
         linhas.append(f"<b>{historico}</b>")

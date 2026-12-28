@@ -1,9 +1,11 @@
 import {authorized,extensaoAutorizada,json,readJsonLimited} from '../_lib.js';
+import {limparCupomMl} from '../_ml_cupom.js';
 
 // Conferência de preço ao vivo, pouco antes do post.
 //  POST (token do bot):      {pedidos:[ids]} — as próximas ofertas prováveis.
 //  GET  (token da extensão): os pedidos ainda sem leitura recente.
-//  POST (token da extensão): {leituras:[{id,preco,disponivel}]}.
+//  POST (token da extensão): {leituras:[{id,preco,disponivel,cupom?}]}; cupom null
+//       diz que a página foi lida e não tem cupom.
 //  GET  (token do bot):      as leituras da última hora.
 // Uma linha só no banco, para gastar pouco: a extensão pergunta a cada 5 min.
 const MAX_REQUEST_BYTES=10_000;
@@ -18,7 +20,9 @@ export function limparLeitura(raw){
   if(!ID.test(id)||typeof raw?.disponivel!=='boolean') return null;
   if(!raw.disponivel) return {id,preco:null,disponivel:false};
   const n=Number(raw.preco);
-  return Number.isFinite(n)&&n>0&&n<1_000_000?{id,preco:Math.round(n*100)/100,disponivel:true}:null;
+  if(!(Number.isFinite(n)&&n>0&&n<1_000_000)) return null;
+  const cupom=id.startsWith('mercadolivre_')&&raw.cupom!==undefined?{cupom:limparCupomMl(raw.cupom,n)}:{};
+  return {id,preco:Math.round(n*100)/100,disponivel:true,...cupom};
 }
 
 async function estado(db){

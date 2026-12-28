@@ -16,8 +16,8 @@ TITULO_MINIMO = 45
 
 # Do primeiro ao último item a sair. "titulo" encurta o nome até o mínimo;
 # "prime" troca o convite do teste pelo aviso curto; "condicao" vira aviso curto.
-ORDEM_X = ("frase", "loja", "vendas", "nota", "prime", "motivo", "titulo", "prazo", "condicao")
-ORDEM_BLUESKY = ("link", "frase", "loja", "vendas", "motivo", "titulo", "nota", "prazo", "condicao")
+ORDEM_X = ("frase", "loja", "vendas", "nota", "prime", "motivo", "titulo", "cupom_pagina", "prazo", "condicao")
+ORDEM_BLUESKY = ("link", "frase", "loja", "vendas", "motivo", "titulo", "nota", "cupom_pagina", "prazo", "condicao")
 
 _UNIDADE = re.compile(r"(?:kg|g|mg|ml|l|litros?|w|v|gb|tb|cm|mm|m|metros?|polegadas|unidades|un|"
                       r"peças|pçs|cápsulas|velocidades|bocas|portas|em|x)\b", re.I)
@@ -92,6 +92,7 @@ def montar(oferta: dict, link: str, limite: int, medir, ordem,
                    else cortar_palavras(fmt.limpar_titulo(oferta.get("productName") or "Oferta", 0),
                                         config.TITULO_MAX_CARACTERES)).rstrip(" .…") or "Oferta",
         "historico": "" if historico == abertura else historico,
+        "cupom_pagina": fmt.linha_cupom_pagina(oferta),
         "prazo": fmt.linha_prazo(oferta),
         "prime": fmt.linha_prime(oferta) if prime_com_link else prime_curto,
         "nota": f"⭐ {float(oferta['ratingStar']):.1f}" if oferta.get("ratingStar") else "",
@@ -102,7 +103,7 @@ def montar(oferta: dict, link: str, limite: int, medir, ordem,
     }
 
     def texto():
-        preco = [linha_preco(oferta), itens["prime"], itens["prazo"], itens["historico"]]
+        preco = [linha_preco(oferta), itens["cupom_pagina"], itens["prime"], itens["prazo"], itens["historico"]]
         desconto = [f"🎟 Cupom: {cupom}" if cupom else "", itens["condicao"]]
         if cupom_com_preco:
             preco[1:1], desconto = desconto, []

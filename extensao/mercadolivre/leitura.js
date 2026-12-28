@@ -103,6 +103,17 @@ export function condicoesDePagamento(preco = {}) {
   };
 }
 
+// Cupom que o próprio cartão mostra (página de Ofertas): "R$ 183 com Cupom" é o
+// preço já com ele; "R$ 8 OFF com Cupom", quanto ele tira. Não há código: a
+// pessoa ativa na página do produto. "por seguir a loja" fica de fora.
+export function cupomDoCartao(partes) {
+  const promocoes = partes.flatMap((p) => (p?.type === "promotions" && Array.isArray(p.promotions) ? p.promotions : []));
+  const cupom = promocoes.find((p) => p?.type === "coupon" && /^\{\w+\}( OFF)? com cupom$/i.test(String(p.text || "").trim()));
+  const valor = numero(cupom?.values?.[0]?.price?.value);
+  if (!valor) return null;
+  return / OFF /i.test(cupom.text) ? { off: valor } : { price: valor };
+}
+
 export function lerCartao(cartao, contexto = {}) {
   const meta = cartao?.metadata || {};
   const partes = Array.isArray(cartao?.components) ? cartao.components : [];
@@ -128,6 +139,7 @@ export function lerCartao(cartao, contexto = {}) {
     url: endereco(meta, contexto),
     pix: /\bpix\b/i.test(complemento),
     official_store: lojaOficial(partes),
+    coupon: cupomDoCartao(partes),
     ...condicoesDePagamento(preco),
   };
   if (!ID.test(produto.id) || !produto.title || !produto.price || !produto.image || !produto.url) return null;

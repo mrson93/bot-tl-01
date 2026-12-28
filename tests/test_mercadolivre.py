@@ -233,6 +233,15 @@ class MercadoLivreTest(unittest.TestCase):
         self.assertIn("pdp_filters=item_id%3AMLB3392895409", link)
         self.assertIn("matt_tool=71195511", link)
 
+    def test_cupom_do_anuncio_so_quando_o_desconto_vale_a_linha(self):
+        ler = mercadolivre.cupom_da_pagina
+        self.assertEqual({"preco": 183, "percentual": 20, "teto": 15},
+                         ler({"price": 183, "percent": 20, "cap": 15}, 194.92))
+        self.assertEqual({"tira": 8}, ler({"off": 8}, 50))
+        for bruto, preco in ((None, 100), ({"price": 99}, 100), ({"price": 20}, 100), ({"off": 1}, 100),
+                             ({"off": 90}, 100), ({"price": "x"}, 100), ("183", 100), ({}, 0)):
+            self.assertEqual({}, ler(bruto, preco), (bruto, preco))
+
     def test_patrocinado_vira_link_direto_do_produto(self):
         import time
         ruim = "https://click1.mercadolivre.com.br/mclics/clicks/external/MLB/count"

@@ -396,6 +396,31 @@ def _link_direto(url, produto_id):
     return url
 
 
+def cupom_da_pagina(bruto, preco) -> dict:
+    """Cupom de ativar do anúncio ("R$ 183 com Cupom"), ou {} se não servir.
+
+    `preco`: a oferta já com ele; `tira`: quanto ele desconta. Não tem código:
+    a pessoa ativa na página do produto."""
+    def numero(chave):
+        try:
+            return max(0.0, float((bruto or {}).get(chave) or 0))
+        except (TypeError, ValueError, AttributeError):
+            return 0.0
+    preco = float(preco or 0)
+    com, tira = numero("price"), numero("off")
+    # Desconto de menos de 2% não vale a linha; mais de 70% parece leitura errada.
+    if com and not preco * 0.3 <= com <= preco * 0.98:
+        return {}
+    if not com and not preco * 0.02 <= tira <= preco * 0.7:
+        return {}
+    cupom = {"preco": com} if com else {"tira": tira}
+    if not cupom.get("preco") and not cupom.get("tira"):
+        return {}
+    cupom.update({destino: numero(origem) for origem, destino in
+                  (("percent", "percentual"), ("cap", "teto"), ("fixed", "valor")) if numero(origem)})
+    return cupom
+
+
 def _ofertas_da_extensao() -> list:
     """Mais vendidos lidos pela extensão do navegador (cópia no site).
 
@@ -448,6 +473,9 @@ def _ofertas_da_extensao() -> list:
             loja = " ".join(str(item.get("official_store") or "").split())[:60]
             if loja:
                 oferta["lojaOficial"] = loja
+            cupom = cupom_da_pagina(item.get("coupon"), oferta["price"])
+            if cupom:
+                oferta["cupomPagina"] = cupom
             ofertas.append(oferta)
         except (KeyError, TypeError, ValueError):
             descartados += 1
