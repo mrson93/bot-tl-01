@@ -375,7 +375,7 @@ _HASHTAGS = {
     "casa": "#Casa", "cozinha": "#Cozinha", "eletronicos": "#Eletronicos", "beleza": "#Beleza",
     "moda": "#Moda", "esporte": "#Esporte", "pet": "#Pet", "infantil": "#Infantil",
     "ferramentas": "#Ferramentas", "automotivo": "#Automotivo", "mercado": "#Mercado",
-    "livros": "#Livros", "hidratacao": "#Beleza",
+    "livros": "#Livros", "hidratacao": "#Cozinha",   # garrafas e copos térmicos
 }
 
 
@@ -400,7 +400,8 @@ def hashtag_categoria(oferta: dict) -> str:
         categoria, confianca = desempenho.classificar_produto(oferta)
     except Exception:
         return ""
-    return _HASHTAGS.get(categoria, "") if confianca >= 0.6 else ""
+    certa = confianca >= 0.6 or desempenho.comeca_pelo_produto(oferta.get("productName"), categoria)
+    return _HASHTAGS.get(categoria, "") if certa else ""
 
 
 def titulo_post(oferta: dict) -> str:

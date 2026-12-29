@@ -343,6 +343,26 @@ class ClarezaDoPostTest(unittest.TestCase):
 
 
 class LojaParcelasTest(unittest.TestCase):
+    def test_hashtag_de_categoria_em_produtos_reais(self):
+        # O caminho do bot: guarda a categoria do título e monta o post depois.
+        for titulo, esperada in (
+            ("Garrafa Térmica Cabo Madeira Para Café 1l", "#Cozinha"),
+            ("Pistola Fixação Finca Pino Grampeador E Pregador Para Concreto Aço Drywal Gesso Parede "
+             "Com Maleta Com Acessorios E Oculos Epi", "#Ferramentas"),
+            ("Relógio De Parede Grande Led Digital P/ Academia Hospital", "#Casa"),
+            ("Bolsa de Ferramentas Profissional 14/20 Polegadas Multiuso", "#Ferramentas"),
+            ("Kit Shampoo V-Floc Cera Tok Final Sintra Fast Intense Vonixx", ""),
+            ("Piscina inflável Intex Jungle Slide Game Center", ""),
+            ("Short Masculino Tactel Estampado Bermuda Moda Praia Piscina Verão", "#Moda"),
+            ("Relógio Casio Masculino Digital Preto De Resina", "#Moda"),
+            # Empate no título: fica se ele começa pelo produto, some se não.
+            ("Frigideira Cerâmica Antiaderente Cabo Seguro", "#Cozinha"),
+            ("La Roche-Posay Effaclar Gel Alta Tolerância. Limpeza Facial. Limpa a Pele Suavemente", ""),
+        ):
+            with self.subTest(titulo=titulo):
+                oferta = {"productName": titulo, "categoria": desempenho.categoria_produto(titulo)}
+                self.assertEqual(esperada, telegram.hashtag_categoria(oferta))
+
     def test_hashtag_da_loja_e_parcelas_sem_juros(self):
         oferta = {"fonte": "Mercado Livre", "price": 109.9, "precoOriginal": 199.9,
                   "productName": "Air Fryer Mondial 4L", "precoAVista": True,

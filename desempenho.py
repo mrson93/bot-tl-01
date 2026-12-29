@@ -75,7 +75,8 @@ _REGRAS = (
       "soquete", "soquetes", "jogo de chaves", "lavadora de alta pressao", "disco flap",
       "epi", "botina", "trena", "nivel a laser", "esmerilhadeira", "lixadeira",
       "chave combinada", "boca e estrela", "adesivo de rosca", "manta asfaltica",
-      "rocadeira", "aparador de grama", "cortador de grama")),
+      "rocadeira", "aparador de grama", "cortador de grama",
+      "finca pino", "fincapino", "drywall")),
     ("casa", (
      "Pra deixar a casa mais prática e organizada 🏠",
      "Um detalhe que ajuda a deixar o lar mais gostoso 🏠",
@@ -102,7 +103,8 @@ _REGRAS = (
       "ventiladores", "ventilado", "maquina de costura", "saco de lixo", "sacos de lixo",
       "varal", "pano de chao", "limpadores de ambientes", "pulverizador",
       "mata mosquito", "filtro de barro", "purificador", "suporte tv", "split",
-      "btu", "painel ripado", "percarbonato", "desincrustante")),
+      "btu", "painel ripado", "percarbonato", "desincrustante",
+      "relogio de parede", "sapateira")),
     ("eletronicos", (
      "Tecnologia útil sem precisar pagar caro ⚡",
      "Um upgrade prático para a rotina digital ⚡",
@@ -262,7 +264,11 @@ _REGRAS = (
 _EXCLUSOES = {
     "cozinha": ("lustre", "luminaria", "lampada", "plafon", "pendente led"),
     "beleza": ("casa limpa", "produto de limpeza", "limpador", "detergente",
-               "amaciante", "desinfetante"),
+               "amaciante", "desinfetante", "vonixx", "vintex", "automotivo", "automotiva",
+               "escova eletrica de limpeza", "escova eletrica giratoria", "escova eletrica rotativa para limpeza"),
+    # Relógio de parede, piscina "Slide", lanterna para boné e bolsa de ferramentas não são roupa.
+    "moda": ("relogio de parede", "relogio de mesa", "piscina inflavel", "lanterna", "ferramenta", "sapateira"),
+    "ferramentas": ("pesca",),
 }
 
 
@@ -393,11 +399,14 @@ def classificar_produto(produto) -> tuple:
     if isinstance(produto, dict):
         categoria_pronta = str(produto.get("categoria") or "")
         if categoria_pronta in {regra[0] for regra in _REGRAS}:
-            return categoria_pronta, 1.0
-        texto = produto.get("productName")
-    else:
-        texto = produto
-    normalizado = _normalizar(texto)
+            # A categoria guardada quase sempre saiu daqui mesmo: se o título
+            # empatou, a dúvida continua e não pode virar certeza.
+            return categoria_pronta, 0.5 if _pelas_palavras(normalizado) == (categoria_pronta, 0.5) else 1.0
+        normalizado = _normalizar(produto.get("productName"))
+    return _pelas_palavras(normalizado)
+
+
+def _pelas_palavras(normalizado: str) -> tuple:
     candidatas = []
     for categoria, _, palavras in _REGRAS:
         if categoria == "livros":
@@ -428,6 +437,24 @@ def classificar_produto(produto) -> tuple:
 def categoria_produto(produto) -> str:
     """Classifica por título; recebe texto ou dicionário da oferta."""
     return classificar_produto(produto)[0]
+
+
+def comeca_pelo_produto(titulo, categoria: str) -> bool:
+    """O termo da categoria está entre as primeiras palavras do título?
+
+    "Philips Walita Cafeteira ..." diz o que é; "Pistola ... e Óculos EPI", não.
+    """
+    normalizado = _normalizar(titulo)
+    for nome, _, palavras in _REGRAS:
+        if nome != categoria:
+            continue
+        for palavra in palavras:
+            posicao = _posicao_termo(normalizado, palavra)
+            if posicao is not None and sum(
+                    p not in _PALAVRAS_FRACAS and not p.isdigit()
+                    for p in normalizado[:posicao].split()) <= 2:
+                return True
+    return False
 
 
 def chamadas_categoria(categoria: str) -> tuple:

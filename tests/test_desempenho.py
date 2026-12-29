@@ -63,6 +63,19 @@ class DesempenhoTest(unittest.TestCase):
         self.assertEqual(("cozinha", 0.5), desempenho.classificar_produto(oferta))
         self.assertEqual("", desempenho.chamada_humana(oferta))
 
+    def test_categoria_guardada_nao_apaga_a_duvida_do_titulo(self):
+        # O bot guarda a categoria e classifica de novo na hora do post.
+        titulo = "Capacete Com Viseira Para Obra Epi E Oculos"
+        categoria, confianca = desempenho.classificar_produto(titulo)
+        self.assertEqual(0.5, confianca)
+        guardada = {"productName": titulo, "categoria": categoria}
+        self.assertEqual((categoria, 0.5), desempenho.classificar_produto(guardada))
+        self.assertEqual("", desempenho.chamada_humana(guardada))
+        # Sem dúvida no título, ou com a categoria vinda de outro lugar, ela vale.
+        self.assertEqual(("cozinha", 1.0), desempenho.classificar_produto(
+            {"productName": "Panela de pressão", "categoria": "cozinha"}))
+        self.assertEqual(("casa", 1.0), desempenho.classificar_produto({"productName": "Xyzw", "categoria": "casa"}))
+
     def test_chave_metaforica_nao_e_ferramenta(self):
         oferta = {"productName": "O Poder do Autocontrole: A Chave para a Grandeza Pessoal"}
         self.assertEqual("outros", desempenho.categoria_produto(oferta))
