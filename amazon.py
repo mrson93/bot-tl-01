@@ -420,6 +420,11 @@ def _ofertas_das_paginas(parser, paginas, lida_em) -> list:
     return list(ofertas.values())
 
 
+def vistas_na_rodada() -> list:
+    """Tudo o que esta execução já leu, com a hora em "_lidaEm" (sem ela, não vale como nova)."""
+    return [dict(o) for memo in (_cache_lista, _memo_automaticas, _memo_api) for o in memo["ofertas"] or []]
+
+
 def _lista_recente():
     """Leitura bem-sucedida desta execução, se ainda estiver dentro da validade."""
     if (_cache_lista["ofertas"] is None

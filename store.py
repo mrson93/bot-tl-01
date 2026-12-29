@@ -49,6 +49,8 @@ def _criar_esquema(con):
     # Onde cada cupom foi publicado (mensagem do Telegram, Site), para avisar
     # "encerrado" quando ele vencer ou sumir da página da loja.
     con.execute("CREATE TABLE IF NOT EXISTS mensagens_cupom (id TEXT NOT NULL, canal TEXT NOT NULL, mensagem_id TEXT NOT NULL DEFAULT '', publicado_em INTEGER NOT NULL, encerrado_em INTEGER, PRIMARY KEY(id,canal))")
+    # Ofertas no ar no canal, para avisar no post se o preço subir ou o produto acabar.
+    con.execute("CREATE TABLE IF NOT EXISTS posts_telegram (mensagem_id INTEGER PRIMARY KEY, oferta_id TEXT NOT NULL, fonte TEXT NOT NULL, preco REAL NOT NULL, condicao TEXT NOT NULL DEFAULT '', anuncio TEXT NOT NULL DEFAULT '', pagina INTEGER NOT NULL DEFAULT 0, legenda TEXT NOT NULL, botoes TEXT NOT NULL, publicado_em INTEGER NOT NULL, lido_em INTEGER NOT NULL DEFAULT 0, pedido_em INTEGER NOT NULL DEFAULT 0, suspeita TEXT NOT NULL DEFAULT '', suspeita_em INTEGER NOT NULL DEFAULT 0, situacao TEXT NOT NULL DEFAULT '', preco_aviso REAL, recusas INTEGER NOT NULL DEFAULT 0)")
     con.execute("CREATE TABLE IF NOT EXISTS eventos (id INTEGER PRIMARY KEY AUTOINCREMENT, ocorrido_em INTEGER NOT NULL, execucao_id TEXT NOT NULL, tipo TEXT NOT NULL, oferta_id TEXT, canal TEXT, fonte TEXT, motivo TEXT, quantidade INTEGER NOT NULL DEFAULT 1)")
     con.execute("CREATE INDEX IF NOT EXISTS idx_eventos_periodo ON eventos(ocorrido_em,tipo)")
     con.execute("CREATE TABLE IF NOT EXISTS vendas_produto_diarias (data TEXT NOT NULL, fonte TEXT NOT NULL, oferta_id TEXT NOT NULL, vendas INTEGER NOT NULL, observado_em INTEGER NOT NULL, PRIMARY KEY(data,fonte,oferta_id))")
@@ -459,6 +461,32 @@ def registrar_entrega_cupom(cupom_id, canal, sucesso, agora=None):
             "ON CONFLICT(id,canal) DO UPDATE SET sucesso=excluded.sucesso,entregue_em=excluded.entregue_em",
             (str(cupom_id), str(canal), int(bool(sucesso)), int(agora or time.time())),
         )
+
+
+def guardar_post_telegram(post: dict):
+    campos = ("mensagem_id", "oferta_id", "fonte", "preco", "condicao", "anuncio", "pagina", "legenda",
+              "botoes", "publicado_em")
+    with _conn() as con:
+        con.execute(f"INSERT OR REPLACE INTO posts_telegram({','.join(campos)}) "
+                    f"VALUES({','.join('?' * len(campos))})", [post[c] for c in campos])
+
+
+def posts_telegram_desde(inicio) -> list:
+    with _conn() as con:
+        con.row_factory = sqlite3.Row
+        return [dict(linha) for linha in con.execute(
+            "SELECT * FROM posts_telegram WHERE publicado_em>=? ORDER BY publicado_em", (int(inicio),))]
+
+
+_CAMPOS_POST = {"lido_em", "pedido_em", "suspeita", "suspeita_em", "situacao", "preco_aviso", "recusas"}
+
+
+def atualizar_post_telegram(mensagem_id, **campos):
+    if not campos or set(campos) - _CAMPOS_POST:
+        raise ValueError("Campo de post inválido")
+    with _conn() as con:
+        con.execute(f"UPDATE posts_telegram SET {','.join(f'{c}=?' for c in campos)} WHERE mensagem_id=?",
+                    [*campos.values(), int(mensagem_id)])
 
 
 def registrar_mensagem_cupom(cupom_id, canal, mensagem_id="", agora=None):

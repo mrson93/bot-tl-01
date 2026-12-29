@@ -459,6 +459,7 @@ def _ofertas_da_extensao() -> list:
                 item.get("position"))
             # O preço do cartão de mais vendidos é o do Pix quando a página diz.
             oferta["precoNoPix"] = bool(item.get("pix"))
+            oferta["_vistoEm"] = _lido_em(item, capturada)
             # "com Cupom" ao lado do preço: ele já conta com um cupom do anúncio.
             oferta["precoComCupom"] = item.get("with_coupon") is True
             # Parcelas sem juros e preço à vista, como o próprio cartão mostra.
@@ -487,6 +488,11 @@ def _ofertas_da_extensao() -> list:
           + (f", {velhos} lido(s) há mais de {config.MERCADOLIVRE_ITEM_MAX_MINUTOS} min" if velhos else "")
           + ".")
     return validas
+
+
+def vistas_na_rodada() -> list:
+    """Tudo o que esta execução já leu da lista, com a hora em "_vistoEm"."""
+    return [dict(oferta) for oferta in _ultima_leitura["ofertas"] or []]
 
 
 def _leitura_recente():

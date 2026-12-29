@@ -688,8 +688,10 @@ def _sem_confirmacao(item, erro) -> RuntimeError:
         f"Telegram sem confirmacao ao enviar {item}: {erro}"))
 
 
-def postar(oferta: dict, link_afiliado: str) -> None:
-    """Envia a oferta para o canal, com foto, texto e botao de compra."""
+def postar(oferta: dict, link_afiliado: str) -> dict:
+    """Envia a oferta para o canal, com foto, texto e botao de compra.
+
+    Devolve o que foi ao ar ({mensagem, legenda, botoes}), para editar depois."""
     link_afiliado = seguranca.validar_url_https_publica(
         link_afiliado, "Link de afiliado"
     )
@@ -714,7 +716,7 @@ def postar(oferta: dict, link_afiliado: str) -> None:
             resp = requests.post(url, json=dados, timeout=30)
             corpo = resp.json()
             if corpo.get("ok"):
-                return
+                return _enviado(corpo, legenda, botao)
             ultimo = RuntimeError(f"Telegram recusou a foto: {corpo}")
             break
         except requests.RequestException as exc:
@@ -746,6 +748,33 @@ def postar(oferta: dict, link_afiliado: str) -> None:
         "fallback", oferta_id=oferta.get("oferta_id"), canal=NOME,
         fonte=oferta.get("fonte"), motivo="telegram_foto_para_texto",
     )
+    return _enviado(corpo, legenda, botao)
+
+
+def _enviado(corpo, legenda, botoes) -> dict:
+    return {"mensagem": (corpo.get("result") or {}).get("message_id"), "legenda": legenda, "botoes": botoes}
+
+
+class PostNaoExiste(RuntimeError):
+    """A mensagem foi apagada do canal ou não pode mais ser editada."""
+
+
+def editar_oferta(mensagem_id, texto, botoes) -> None:
+    """Troca o texto de uma oferta já postada (legenda da foto ou, sem foto, o texto)."""
+    dados = {"chat_id": config.TELEGRAM_CHANNEL, "message_id": int(mensagem_id),
+             "parse_mode": "HTML", "reply_markup": botoes}
+    erro = ""
+    for metodo, campo in (("editMessageCaption", "caption"), ("editMessageText", "text")):
+        corpo = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN, metodo=metodo),
+                              json={**dados, campo: texto}, timeout=30).json()
+        erro = str(corpo.get("description") or "")
+        if corpo.get("ok") or "not modified" in erro:
+            return
+        if re.search(r"message to edit not found|message can't be edited|MESSAGE_ID_INVALID", erro):
+            raise PostNaoExiste("Telegram: a mensagem não existe mais")
+        if "no caption" not in erro:       # só o post sem foto pede o outro método
+            break
+    raise RuntimeError(seguranca.redigir_segredos(f"Telegram recusou editar a oferta: {erro}"))
 
 
 def postar_bom_dia(mensagem: str) -> None:

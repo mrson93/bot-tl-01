@@ -27,6 +27,7 @@ except (AttributeError, ValueError):
 import re
 import requests
 
+import acompanha_post
 import catalogo_chamadas
 import conferencia
 import config
@@ -1068,6 +1069,31 @@ def _liberar_reserva(oid, canal, fonte, erro):
               f"{seguranca.redigir_segredos(erro_diario)}")
 
 
+def _acompanhar_post(oferta, enviado) -> None:
+    """O post já saiu: uma falha aqui não pode virar "Telegram recusou"."""
+    try:
+        acompanha_post.guardar(oferta, enviado)
+    except Exception as erro:
+        print(f"   ⚠️  Post sem acompanhamento de preço: {seguranca.redigir_segredos(erro)}")
+
+
+def conferir_posts_do_telegram() -> int:
+    """Aviso no post que subiu de preço ou acabou; nunca atrapalha a rodada."""
+    try:
+        return acompanha_post.conferir()
+    except Exception as erro:
+        print(f"   ⚠️  Conferência dos posts do Telegram adiada: {seguranca.redigir_segredos(erro)}")
+        return 0
+
+
+def _paginas_dos_posts() -> list:
+    try:
+        return acompanha_post.paginas_para_abrir()
+    except Exception as erro:
+        print(f"   ⚠️  Posts do Telegram fora da conferência ao vivo: {seguranca.redigir_segredos(erro)}")
+        return []
+
+
 def publicar(fonte, oferta: dict, somente=None) -> int:
     """Publica em todos os canais ativos, cada um com seu link rastreado.
     Com `somente` (nome do canal), publica só nele: é a oferta que esperou
@@ -1142,12 +1168,14 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                 print(f"   🛡️  {canal.NOME}: repetição evitada pelo diário remoto.")
                 continue
             reservado = True
-            canal.postar(oferta, link)
+            enviado = canal.postar(oferta, link)
             store.registrar_entrega(oid, canal.NOME, True, preco, fonte.NOME)
             observabilidade.evento("publicacao_sucesso", oferta_id=oid,
                                     canal=canal.NOME, fonte=fonte.NOME)
             ok += 1
             resultados[canal.NOME] = "✅ publicado"
+            if canal is telegram_poster:
+                _acompanhar_post({**oferta, "fonte": fonte.NOME}, enviado)
         except idempotencia.DiarioRemotoIndisponivel:
             raise
         except Exception as e:
@@ -2924,7 +2952,7 @@ def rodar_uma_vez() -> int:
         print(f"   ⚠️  Verificação de cupons encerrados falhou: {seguranca.redigir_segredos(erro)}")
     fila = _priorizar_campeao_no_pico(_ordenar_candidatos(candidatos))
     total = _publicar_fila(fila, limite)
-    conferencia.pedir(fila, _oferta_diversa_da_rodada)
+    conferencia.pedir(fila, _oferta_diversa_da_rodada, _paginas_dos_posts())
     vip = publicar_assinaturas_se_preciso(alertas_cupom=alertas_cupom)
     # Depois das ofertas: o guia do dia nunca atrasa a publicação nas redes.
     guias.gerar_guia_do_dia()
@@ -3151,6 +3179,7 @@ def main():
         total = rodar_uma_vez()
         liberar_fila_bluesky_seguro()
         agendar_proxima(tentativa_curta=total == 0)
+        conferir_posts_do_telegram()
         # O resumo administrativo pode consultar varias paginas do AliExpress.
         # Ele roda por ultimo para nunca atrasar a publicacao nem o agendamento.
         enviar_relatorio_seguro()

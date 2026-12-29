@@ -91,6 +91,7 @@ def _compactar_estado(caminho=DB, agora=None):
         "entregas_log": momento - 30 * 86400,
         "entregas_cupom": momento - 180 * 86400,
         "postadas": momento - 180 * 86400,
+        "posts_telegram": momento - 10 * 86400,
         "desempenho": momento - 180 * 86400,
     }
     cortes_data = {
@@ -107,6 +108,7 @@ def _compactar_estado(caminho=DB, agora=None):
             "eventos": "ocorrido_em", "entregas": "entregue_em",
             "entregas_log": "entregue_em", "entregas_cupom": "entregue_em",
             "postadas": "postada_em", "desempenho": "atualizado_em",
+            "posts_telegram": "publicado_em",
         }
         for tabela, corte in cortes_epoch.items():
             if tabela in tabelas:

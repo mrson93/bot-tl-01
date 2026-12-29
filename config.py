@@ -251,6 +251,9 @@ BALANCO_DIAS = _dias("BALANCO_DIAS", "6")
 BALANCO_HORAS = _horas("BALANCO_HORAS", "18,19,20")
 # "Espere um pouco": um produto conhecido acima do preço normal, com o botão do alerta.
 ESPERE_ATIVO = _bool("ESPERE_ATIVO", True)
+# Por quantos dias a oferta postada no Telegram é acompanhada, para avisar no próprio
+# post se o preço subir ou o produto acabar (acompanha_post.py). Zero desliga.
+AVISO_POST_DIAS = max(0, min(7, _int("AVISO_POST_DIAS", 3)))
 ESPERE_HORAS = _horas("ESPERE_HORAS", "9,10,11")
 TOP5_ATIVO = _bool("TOP5_ATIVO", False)
 TOP5_HORAS = _horas("TOP5_HORAS", "12,19")
