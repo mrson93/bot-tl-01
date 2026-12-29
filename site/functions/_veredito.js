@@ -24,6 +24,25 @@ export function ehInflado(preco,normal,dias,anunciado) {
   return Boolean(nivelDoPreco(preco,normal,dias))&&Number(anunciado)>=ANUNCIADO_MIN&&Number(preco)>Number(normal)*(1-FOLGA_INFLADO);
 }
 
+// A mesma regra para ordenar as listas (29/12/2026): 0 = abaixo do normal, 1 = no
+// normal ou ainda sem 7 dias de histórico, 2 = acima do normal ou inflado. Preço
+// sem leitura há 3 dias (o card avisa que pode ter mudado) não vai para a frente.
+const LEITURA_VELHA=3*DIA;
+export function sqlFaixaDoPreco({preco='o.price',normal='s.normal',dias='s.dias_normal',desconto='o.discount',original='o.original_price',
+  visto='COALESCE(o.last_seen_at,o.published_at)'}={}) {
+  return `CASE WHEN COALESCE(${normal},0)<=0 OR COALESCE(${dias},0)<${DIAS_NORMAL} THEN 1
+    WHEN ${preco}<=${normal}*${1-MARGEM} THEN CASE WHEN ${visto}>unixepoch()-${LEITURA_VELHA} THEN 0 ELSE 1 END
+    WHEN ${preco}>=${normal}*${1+MARGEM} OR (${preco}>${normal}*${1-FOLGA_INFLADO}
+      AND MAX(COALESCE(${desconto},0),CASE WHEN ${original}>${preco} THEN (1-${preco}/${original})*100 ELSE 0 END)>=${ANUNCIADO_MIN}) THEN 2
+    ELSE 1 END`;
+}
+export function faixaDoPreco(offer,now=Math.floor(Date.now()/1000)) {
+  if(offer?.price_level==='baixo') return Number(offer.last_seen_at||offer.published_at)>now-LEITURA_VELHA?0:1;
+  return ['alto','inflado'].includes(offer?.price_level)?2:1;
+}
+// Reordena uma página já lida, sem outra consulta; empate mantém a ordem que veio.
+export const porFaixa=(offers,now)=>[...offers].sort((a,b)=>faixaDoPreco(a,now)-faixaDoPreco(b,now));
+
 const reais=v=>money(v).replace(/\s/g,' ');
 function textoDoPreco(nivel,pct,normal,ehMenor,dias) {
   if(nivel==='baixo') return `Preço baixo: ${pct}% abaixo do normal (${reais(normal)})${ehMenor?`, o menor em ${dias} dias anotados`:''}`;

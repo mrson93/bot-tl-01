@@ -4,6 +4,7 @@ import {SITE,footer,head,header,html,label,notFound,offerCard,offerPath,
 import {indexableCollection,indexableStore} from './_indexing.js';
 import {categoryIntro} from './_category_intros.js';
 import {withPriceLevel} from './api/offers.js';
+import {porFaixa} from './_veredito.js';
 import {cachedJson} from './_cache_json.js';
 
 const CONFIG={
@@ -71,7 +72,8 @@ export async function collectionPage(env,kind,requestedSlug,pagina=1) {
   const base=`/${config.plural}/${slugify(selected.value)}`;
   const canonical=`${SITE}${base}${pagina>1?`?pagina=${pagina}`:''}`;
   const paginas=(pagina>1||temProxima)?`<nav class="pagination" aria-label="Páginas">${pagina>1?`<a href="${base}${pagina>2?`?pagina=${pagina-1}`:''}" rel="prev">← Anteriores</a>`:''}<span>Página ${pagina}</span>${temProxima?`<a href="${base}?pagina=${pagina+1}" rel="next">Mais ofertas →</a>`:''}</nav>`:'';
-  const rows=(offers.results||[]).map(withPriceLevel);
+  // As 100 da página saem do índice; só a ordem entre elas muda aqui.
+  const rows=porFaixa((offers.results||[]).map(withPriceLevel));
   const total=(pagina-1)*POR_PAGINA+rows.length;
   const indexable=kind==='shop'?indexableStore(total):indexableCollection(total);
   const structured=JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',

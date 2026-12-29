@@ -54,7 +54,7 @@ h1 em{font-family:Georgia,serif;font-weight:400;color:var(--orange)}
 .section-head{display:flex;justify-content:space-between;align-items:end;gap:30px}
 .section-head h2,.telegram-cta h2{font-size:clamp(32px,4vw,52px);line-height:1;letter-spacing:-.055em;margin:0}
 .browse-modes{display:flex;gap:8px;overflow:auto;padding:24px 0 10px;scrollbar-width:thin}
-.browse-mode{border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:99px;padding:11px 17px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;white-space:nowrap}
+.browse-mode{border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:99px;padding:11px 16px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;white-space:nowrap}
 .browse-mode:hover,.browse-mode.active{background:var(--ink);color:white}
 .filters{display:flex;gap:8px;margin:4px 0 10px;overflow:auto;padding-bottom:3px}
 .filter{border:1px solid var(--line);background:white;border-radius:99px;padding:9px 16px;font:inherit;font-size:14px;font-weight:750;cursor:pointer;white-space:nowrap}

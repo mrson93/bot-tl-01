@@ -4,12 +4,17 @@ import {cachedJson} from '../_cache_json.js';
 import {COLUNAS_STATS,JOIN_STATS,statsProntos} from '../_offer_stats.js';
 import {condicaoTitulo,termosDeBusca} from '../_busca_texto.js';
 import {DIAS_NORMAL} from '../_preco_normal.js';
-import {ehInflado,nivelDoPreco} from '../_veredito.js';
+import {ehInflado,nivelDoPreco,sqlFaixaDoPreco} from '../_veredito.js';
 
 // Filtros e lojas mudam pouco e percorriam a tabela toda a cada visita.
 export const FACETAS_CACHE_S=1800;
 export const TOTAL_CACHE_S=600;
-const SORTS={recent:'o.published_at DESC',discount:'o.discount DESC,COALESCE(o.last_checked_at,o.published_at) DESC','price-asc':'o.price ASC,COALESCE(o.last_checked_at,o.published_at) DESC','price-desc':'o.price DESC,COALESCE(o.last_checked_at,o.published_at) DESC',rating:'o.rating DESC,COALESCE(o.last_checked_at,o.published_at) DESC',sales:'o.sales DESC,COALESCE(o.last_checked_at,o.published_at) DESC',trending:'(COALESCE(c.quantity,0)*20+o.discount*.7+COALESCE(o.rating,0)*5+MIN(COALESCE(o.sales,0),100000)/5000.0) DESC,COALESCE(o.last_checked_at,o.published_at) DESC'};
+// Onde o desconto da loja pesa na ordem, o preço medido vem antes: sem isto, 40 das
+// 48 primeiras de "Em alta" eram de desconto inflado (28/12/2026). "bons" é a ordem
+// de abertura: abaixo do normal, da queda mais nova para a mais velha. "Em alta"
+// continua pela procura; só manda para o fim o inflado e o acima do normal.
+const FAIXA=sqlFaixaDoPreco();
+const SORTS={bons:`${FAIXA},MAX(COALESCE(o.price_changed_at,0),o.published_at) DESC`,recent:'o.published_at DESC',discount:`${FAIXA},o.discount DESC,COALESCE(o.last_checked_at,o.published_at) DESC`,'price-asc':'o.price ASC,COALESCE(o.last_checked_at,o.published_at) DESC','price-desc':'o.price DESC,COALESCE(o.last_checked_at,o.published_at) DESC',rating:'o.rating DESC,COALESCE(o.last_checked_at,o.published_at) DESC',sales:'o.sales DESC,COALESCE(o.last_checked_at,o.published_at) DESC',trending:`(${FAIXA})=2,(COALESCE(c.quantity,0)*20+o.discount*.7+COALESCE(o.rating,0)*5+MIN(COALESCE(o.sales,0),100000)/5000.0) DESC,COALESCE(o.last_checked_at,o.published_at) DESC`};
 export const titleSearchTerms=value=>termosDeBusca(value);
 // Selo de preço do card: a regra única de _veredito.js, com o preço normal que
 // _offer_stats.js deixa pronto. Sem 7 dias de histórico não há selo.

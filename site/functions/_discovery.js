@@ -2,6 +2,11 @@ import {SITE,footer,head,header,html,offerCard,offerPath,responseHtml,shorten,sq
 import {descontoAnunciado,priceLevel} from './api/offers.js';
 import {cachedJson} from './_cache_json.js';
 import {JOIN_STATS,statsProntos} from './_offer_stats.js';
+import {sqlFaixaDoPreco} from './_veredito.js';
+
+// Nas quedas, nos menores preços e nas faixas, quem está abaixo do normal vem antes.
+const FAIXA=sqlFaixaDoPreco({preco:'price',normal:'normal_price',dias:'normal_days',desconto:'discount',original:'original_price',
+  visto:'COALESCE(last_seen_at,published_at)'});
 
 const OFFER_COLUMNS=`o.id,o.title,o.price,o.original_price,o.discount,o.rating,o.sales,
   o.shop,o.image_url,o.source,o.category,o.published_at,o.cataloged_at,o.last_checked_at,o.last_seen_at,
@@ -65,8 +70,8 @@ async function queryDiscovery(env,kind,limit,now) {
   const since7d=now-7*86400;
   await statsProntos(env);
   let sql=`SELECT * FROM (${baseQuery(Math.floor(now),kind==='drops')}) ranked`,bindings=[since7d];
-  if(kind==='drops') {sql+=' WHERE previous_price IS NOT NULL AND previous_price>price AND price_changed_at>=? ORDER BY ((previous_price-price)/previous_price) DESC,price_changed_at DESC';bindings.push(since7d);}
-  if(kind==='lows') sql+=' WHERE observations>=2 AND price<=min_price+0.005 ORDER BY observations DESC,discount DESC';
+  if(kind==='drops') {sql+=' WHERE previous_price IS NOT NULL AND previous_price>price AND price_changed_at>=? ORDER BY '+FAIXA+',((previous_price-price)/previous_price) DESC,price_changed_at DESC';bindings.push(since7d);}
+  if(kind==='lows') sql+=' WHERE observations>=2 AND price<=min_price+0.005 ORDER BY '+FAIXA+',observations DESC,discount DESC';
   if(kind==='popular') sql+=' WHERE clicks_7d>0 ORDER BY clicks_7d DESC,discount DESC';
   if(kind==='sellers') sql+=' WHERE sales>0 ORDER BY sales DESC,discount DESC';
   sql+=` LIMIT ${Math.max(1,Math.min(100,Number(limit)||100))}`;
@@ -99,12 +104,12 @@ export async function priceRangePage(env,slug) {
   if(!range) return new Response('Not found',{status:404});
   const now=Math.floor(Date.now()/1000);
   // Mesma consulta pesada das listas (histórico de 30 dias): 2 h no cache.
-  const rows=await cachedJson(`faixa:${slug}`,DISCOVERY_CACHE_SECONDS,async()=>{
+  const rows=(await cachedJson(`faixa:${slug}`,DISCOVERY_CACHE_SECONDS,async()=>{
     await statsProntos(env);
-    const result=await env.DB.prepare(`SELECT * FROM (${baseQuery(Math.floor(now))}) ranked WHERE ${range.where} ORDER BY discount DESC,COALESCE(last_checked_at,published_at) DESC LIMIT 100`)
+    const result=await env.DB.prepare(`SELECT * FROM (${baseQuery(Math.floor(now))}) ranked WHERE ${range.where} ORDER BY ${FAIXA},discount DESC,COALESCE(last_checked_at,published_at) DESC LIMIT 100`)
       .bind(now-7*86400,...range.values).all();
     return result.results||[];
-  });
+  })).map(row=>decorate(row));
   const canonical=`${SITE}/faixas-de-preco/${slug}`;
   const structured=JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:range.title,
     description:range.description,url:canonical,mainEntity:{'@type':'ItemList',itemListElement:rows.map((offer,index)=>({
