@@ -40,6 +40,16 @@ def texto_compras(oferta: dict) -> str:
     return f"mais de {quanto} compras no último mês"
 
 
+def consertar_maiusculas(texto: str) -> str:
+    """"LouçA De Aço InoxidáVel" vira "Louça De Aço Inoxidável".
+
+    A Shopee põe maiúscula depois de letra com acento; o site faz a mesma conta
+    em tituloLimpo (_site.js). Nomes como "iPhone" e "CeraVe" não mudam.
+    """
+    return re.sub(r"([áéíóúâêôãõàç])([A-ZÁÉÍÓÚÂÊÔÃÕÀÇ])(?=[a-záéíóúâêôãõàç]|\b)",
+                  lambda m: m.group(1) + m.group(2).lower(), str(texto or ""))
+
+
 def nome_curto(titulo: str, limite: int = 70) -> str:
     """Nome do produto sem a fila de palavras-chave, com tamanho e voltagem."""
     import telegram_poster as fmt

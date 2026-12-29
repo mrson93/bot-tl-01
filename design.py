@@ -263,7 +263,7 @@ def titulo_legivel(texto):
     Inicial maiúscula em cada palavra, como as lojas escrevem: não há como saber
     quais são marcas, e "franciny ehlke" em minúsculas parece erro.
     """
-    texto = so_glifos(texto) or "Oferta"
+    texto = texto_natural.consertar_maiusculas(so_glifos(texto)) or "Oferta"
     texto = re.sub(r"(?:\.{3,}|…)+$", "", texto).rstrip() or "Oferta"
     letras = [c for c in texto if c.isalpha()]
     if len(letras) < 8 or sum(c.isupper() for c in letras) / len(letras) < 0.6:

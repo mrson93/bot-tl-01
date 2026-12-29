@@ -437,7 +437,7 @@ def limpar_titulo(titulo: str, limite: int = None) -> str:
     separador, que costuma ser o nome de verdade, e tiramos palavras repetidas
     ("Ampoule 30ml pdrn rosa creme 30ml").
     """
-    texto = " ".join((titulo or "Oferta").split())
+    texto = texto_natural.consertar_maiusculas(" ".join((titulo or "Oferta").split()))
     # Remove etiquetas promocionais que não identificam o produto.
     texto = re.sub(
         r"^\s*(?:[\[\{【](?:novo\s*\d{0,4}|original|promo(?:cao|ção)?)[\]\}】]\s*)+",

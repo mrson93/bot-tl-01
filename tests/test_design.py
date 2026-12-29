@@ -226,6 +226,18 @@ class TituloTest(unittest.TestCase):
             with self.subTest(bruto):
                 self.assertEqual(esperado, design.titulo_legivel(bruto))
 
+    def test_maiuscula_no_meio_da_palavra_e_consertada(self):
+        # Títulos reais da Shopee (29/12/2026); marcas com maiúscula no meio ficam.
+        for bruto, esperado in {
+            "Escorredor De LouçA De Aço InoxidáVel 2 Andares": "Escorredor De Louça De Aço Inoxidável 2 Andares",
+            "Spray Bucal HáLito Puro": "Spray Bucal Hálito Puro",
+            "Capa iPhone 15 e Loção CeraVe 5000mAh": "Capa iPhone 15 e Loção CeraVe 5000mAh",
+            "Café Água Óleo": "Café Água Óleo",
+        }.items():
+            with self.subTest(bruto):
+                self.assertEqual(esperado, design.titulo_legivel(bruto))
+                self.assertEqual(esperado, telegram_poster.limpar_titulo(bruto))
+
     def test_titulo_normal_fica_como_veio(self):
         titulo = "Air Fryer Philco 4L Preta PFR15PG"
         self.assertEqual(titulo, design.titulo_legivel(titulo))
