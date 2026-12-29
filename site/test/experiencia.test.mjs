@@ -28,7 +28,7 @@ function fakeDb(regras={}) {
 const AGORA=1_800_000_000;
 const BASE={id:7,chat_id:'55',produto_id:3,loja:'mercadolivre',id_produto:'MLB1',nome:'Air Fryer',avisar_menor:1,ativo:1,
   expira_em:AGORA+9e6,link_afiliado:'https://www.mercadolivre.com.br/p/MLB1',comparado_em:AGORA,criado_em:AGORA-86400};
-const DIAS=Array.from({length:20},(_,i)=>({dia:`2026-01-${String(i+1).padStart(2,'0')}`,preco:i<15?400:300}));
+const DIAS=Array.from({length:20},(_,i)=>({dia:`2026-12-${String(i+1).padStart(2,'0')}`,preco:i<15?400:300}));
 
 test('cartão em ordem de decisão e botões principais primeiro',async()=>{
   const db=fakeDb({'SELECT a.*,p.loja':BASE,'MIN(preco) AS minimo':{minimo:300,maximo:400,desde:AGORA-86400*20,atual:300,disponivel:1},'GROUP BY dia':DIAS});

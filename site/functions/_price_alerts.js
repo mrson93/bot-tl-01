@@ -3,8 +3,11 @@ import {resolveProductLink} from './_product_link.js';
 import {graficoPng} from './_price_chart.js';
 import {VALIDADE_COMPARACAO,comparacao,sugestaoMaisBarata} from './_compare_stores.js';
 import {contarIndicacao,limitePessoa,maxComBonus,mensagemConvite} from './_referral.js';
-import {gerarLinkShopee} from './_product_search.js';
+import {gerarLinkShopee,lerShopee} from './_product_search.js';
 import {precoNormalDaOferta} from './_preco_normal.js';
+import {diasDoCaderno} from './_caderno_precos.js';
+import {linhaMedido,veredito} from './_veredito.js';
+import {conferir,contarConferencia,respostaDaConferencia} from './_conferir.js';
 
 // Alertas de preço por produto do bot público (@TaBaratoAlertaDePrecoBot).
 // A pessoa cola o link do produto (ou toca em "Avisar quando baixar" num post
@@ -128,25 +131,6 @@ export function sparkline(valores) {
   return numeros.map(v=>BLOCOS[max===min?3:Math.round((v-min)/(max-min)*(BLOCOS.length-1))]).join('');
 }
 
-// Termômetro: compara o preço com o menor preço de cada dia do último ano.
-// Abaixo de 14 dias de histórico não dá selo (seria enganoso).
-export const DIAS_TERMOMETRO=14;
-export function termometro(atual,valores=[]) {
-  const dias=valores.map(Number).filter(v=>v>0);
-  const preco=Number(atual);
-  if(!(preco>0)) return null;
-  if(dias.length<DIAS_TERMOMETRO) return {nivel:'aprendendo',dias:dias.length,emoji:'⏳',
-    texto:`Termômetro: juntando histórico (${dias.length} de ${DIAS_TERMOMETRO} dias)`};
-  const maisCaros=dias.filter(v=>v>preco).length, iguais=dias.filter(v=>v===preco).length;
-  const posicao=(dias.length-maisCaros-iguais/2)/dias.length; // 0 = o mais barato, 1 = o mais caro
-  const periodo=`dos últimos ${dias.length} dias`;
-  if(posicao<=0.25) return {nivel:'baixo',dias:dias.length,emoji:'🟢',
-    texto:`Preço baixo: mais barato que em ${Math.round(maisCaros/dias.length*100)}% ${periodo}`};
-  if(posicao>=0.75) return {nivel:'caro',dias:dias.length,emoji:'🔴',
-    texto:`Preço alto: esteve mais barato em ${Math.round(dias.filter(v=>v<preco).length/dias.length*100)}% ${periodo}`};
-  return {nivel:'medio',dias:dias.length,emoji:'🟡',texto:`Preço na média ${periodo}`};
-}
-
 // Desconto maquiado (o golpe da Black Friday): o preço sobe nas semanas antes
 // e "cai" de volta para perto do que já era. Compara o pico das últimas 3
 // semanas com o preço típico (mediana) de 3 semanas a 3 meses atrás.
@@ -186,16 +170,18 @@ export async function historico(env,produtoId,now) {
   const resumo=await env.DB.prepare(
     `SELECT MIN(preco) AS minimo,MAX(preco) AS maximo,MIN(lido_em) AS desde,
        (SELECT preco FROM monitor_leituras WHERE produto_id=?1 ORDER BY lido_em DESC LIMIT 1) AS atual,
-       (SELECT disponivel FROM monitor_leituras WHERE produto_id=?1 ORDER BY lido_em DESC LIMIT 1) AS disponivel
+       (SELECT disponivel FROM monitor_leituras WHERE produto_id=?1 ORDER BY lido_em DESC LIMIT 1) AS disponivel,
+       (SELECT preco_antigo FROM monitor_leituras WHERE produto_id=?1 ORDER BY lido_em DESC LIMIT 1) AS antigo
      FROM monitor_leituras WHERE produto_id=?1 AND disponivel=1 AND preco>0 AND lido_em>=?2`,
   ).bind(produtoId,now-365*86400).first();
   const ano=await diarios(env,produtoId,now-365*86400);
   const corte=diaDe(now-30*86400);
-  const valores=ano.map(r=>Number(r.preco));
-  return {...(resumo||{}),valores,
-    maquiada:promocaoMaquiada(resumo?.atual,ano,now),
-    linha:sparkline(ano.filter(r=>!r.dia||r.dia>=corte).map(r=>Number(r.preco))),
-    termometro:termometro(resumo?.atual,valores)};
+  const atual=Number(resumo?.atual),antigo=Number(resumo?.antigo);
+  const termometro=veredito(atual,ano,{now,anunciado:antigo>atual?(1-atual/antigo)*100:0});
+  return {...(resumo||{}),ano,termometro,
+    // Uma regra só: preço baixo no veredito não ganha aviso de desconto maquiado.
+    maquiada:termometro?.nivel==='baixo'?null:promocaoMaquiada(resumo?.atual,ano,now),
+    linha:sparkline(ano.filter(r=>!r.dia||r.dia>=corte).map(r=>Number(r.preco)))};
 }
 
 // Sem nome ainda (ex.: link curto da Shopee): o nome chega na primeira leitura.
@@ -226,17 +212,22 @@ async function linkQueFalta(env,a) {
 
 // Cartão em ordem de decisão: preço → termômetro ("compro agora?") → histórico
 // → outra loja → avisos. Botões principais (loja e gráfico) primeiro.
-export async function cartao(env,chatId,alertaId,now=Math.floor(Date.now()/1000),titulo='') {
+// novo: alerta recém-criado; o veredito abre a mensagem, que é a resposta que a pessoa espera.
+export async function cartao(env,chatId,alertaId,now=Math.floor(Date.now()/1000),titulo='',{novo=false}={}) {
   const a=await lerAlerta(env,chatId,alertaId);
   if(!a) return {text:'Esse alerta não existe mais. Veja os seus em 📋 Meus alertas.'};
   const h=await historico(env,a.produto_id,now);
   const linhas=[];
+  const comEstoque=h.atual&&h.disponivel!==0;
+  const noTopo=novo&&comEstoque&&Boolean(h.termometro?.normal);
+  if(noTopo) linhas.push(`${h.termometro.emoji} <b>${h.termometro.texto}</b>`,'');
   if(titulo) linhas.push(titulo,'');
   linhas.push(`🔔 <b>${nomeDe(a)}</b>`,`🛒 ${LOJA[a.loja]||a.loja}`);
-  const comEstoque=h.atual&&h.disponivel!==0;
   if(h.atual){
     linhas.push(`💰 Agora: ${precoComVariacoes(h.atual,a.preco_max)}${h.disponivel===0?' · sem estoque':''}`);
-    if(comEstoque&&h.termometro) linhas.push(`${h.termometro.emoji} ${h.termometro.texto}`);
+    if(comEstoque&&h.termometro&&!noTopo) linhas.push(`${h.termometro.emoji} ${h.termometro.texto}`);
+    const medido=comEstoque?linhaMedido(h.termometro):'';
+    if(medido) linhas.push(medido);
     if(comEstoque&&h.maquiada) linhas.push(linhaMaquiada(h.maquiada));
   }else if(Number(a.criado_em)&&now-Number(a.criado_em)>HORAS_SEM_LEITURA*3600){
     linhas.push('⚠️ Ainda não consegui ler o preço deste produto na loja.',
@@ -247,8 +238,8 @@ export async function cartao(env,chatId,alertaId,now=Math.floor(Date.now()/1000)
   const cupom=linhaCupom(a,now);
   if(cupom) linhas.push(cupom);
   if(h.minimo){
-    const dias=Math.max(1,Math.round((now-h.desde)/86400));
-    linhas.push(`📊 Em ${dias} dia(s): menor ${html(money(h.minimo))} · maior ${html(money(h.maximo))}`);
+    const dias=Math.max(1,h.ano.length);  // dias anotados, não dias corridos
+    linhas.push(`📊 Em ${dias} ${dias===1?'dia anotado':'dias anotados'}: menor ${html(money(h.minimo))} · maior ${html(money(h.maximo))}`);
   }
   // Mini gráfico só quando o preço mudou (linha reta não diz nada).
   if(h.linha&&new Set(h.linha).size>1) linhas.push(`📈 30 dias: ${h.linha}`);
@@ -286,10 +277,26 @@ export async function handlePriceAlert(env,chatId,texto,now=Math.floor(Date.now(
   const produto=await resolveProductLink(pedido.link,fetcher);
   if(produto?.erro==='perfil_afiliado') return 'Esse link abre a página de perfil de afiliado do Mercado Livre, não a do produto, e nele não dá para saber qual é o produto. Abra o produto e copie o link da barra de endereços (ele tem /p/MLB… ou MLB-…).';
   if(!produto) return 'Não reconheci esse produto. Mande o link da página do produto do <b>Mercado Livre</b>, da <b>Shopee</b> ou do <b>AliExpress</b>.';
-  if(produto.loja==='amazon'){
-    return 'Por enquanto os alertas de preço funcionam com produtos do <b>Mercado Livre</b>, da <b>Shopee</b> ou do <b>AliExpress</b>. A Amazon entra em breve.';
-  }
-  return cadastrarAlerta(env,chatId,produto,pedido.alvo,now,'link');
+  // A Amazon ainda não entra nos alertas, mas dá para dizer se o preço está bom.
+  if(produto.loja==='amazon') return {...await responderConferencia(env,chatId,{link:pedido.link,produto},now,fetcher),semAlerta:SEM_AMAZON};
+  // Shopee: preço e nome lidos na hora, para o veredito valer para agora.
+  const lido=produto.loja==='shopee'?await lerShopee(env,produto.id_produto,fetcher):null;
+  return cadastrarAlerta(env,chatId,lido?{...produto,nome:lido.nome||produto.nome,preco:lido.preco}:produto,pedido.alvo,now,'link');
+}
+
+const SEM_AMAZON='Os alertas funcionam com Mercado Livre, Shopee e AliExpress. A Amazon ainda não entra.';
+async function responderConferencia(env,chatId,pedido,now,fetcher) {
+  const r=await conferir(env,pedido,now,fetcher);
+  await contarConferencia(env,String(chatId).startsWith('-')?'grupo':'bot',r,now);
+  return respostaDaConferencia(r);
+}
+
+// /conferir link [preço que aparece na loja]: só o veredito, sem criar alerta.
+export async function handleConferir(env,chatId,texto,now=Math.floor(Date.now()/1000),fetcher=fetch) {
+  const pedido=parsePriceRequest(texto);
+  if(!pedido) return 'Mande o link do produto junto: <code>/conferir https://…</code>\nSe quiser, ponha no fim o preço que aparece para você: <code>/conferir https://… 199,90</code>';
+  if(pedido.precoInvalido) return 'Não entendi o preço. Mande assim: <code>/conferir https://… 199,90</code>';
+  return responderConferencia(env,chatId,{link:pedido.link,precoVisto:pedido.alvo},now,fetcher);
 }
 
 // Botão "Avisar quando baixar" dos posts do canal: /start ml_MLB123, sp_LOJA_ITEM ou ae_ITEM.
@@ -348,16 +355,21 @@ async function cadastrarAlerta(env,chatId,produto,alvo,now,origem) {
   }
   // Produto que já passou pelo canal: o histórico diário do site vira o ponto
   // de partida, para comparar com meses de preço desde o primeiro dia.
+  // O caderno (preços das listas) completa os dias que o site não tem.
+  const doCaderno=existente?[]:await diasDoCaderno(env,ofertaId);
   await env.DB.prepare(
     `INSERT INTO monitor_leituras(produto_id,preco,preco_antigo,disponivel,lido_em)
-     SELECT ?1,price,NULL,1,observed_at FROM offer_prices
-     WHERE offer_id=?2 AND observed_at>=?3 AND price>0 AND NOT EXISTS(SELECT 1 FROM monitor_leituras WHERE produto_id=?1)`,
-  ).bind(linha.id,ofertaId,now-365*86400).run();
-  // Veio da busca com preço lido agora: vira a primeira leitura (o cartão já mostra o preço).
+     SELECT ?1,preco,NULL,1,quando FROM (
+       SELECT price preco,observed_at quando FROM offer_prices WHERE offer_id=?2 AND observed_at>=?3 AND price>0
+       UNION ALL SELECT json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?4)
+         WHERE json_extract(value,'$[0]') NOT IN (SELECT date(observed_at-10800,'unixepoch') FROM offer_prices WHERE offer_id=?2))
+     WHERE NOT EXISTS(SELECT 1 FROM monitor_leituras WHERE produto_id=?1)`,
+  ).bind(linha.id,ofertaId,now-365*86400,JSON.stringify(doCaderno)).run();
+  // Preço lido agora (busca ou link da Shopee): entra se a última leitura tem mais de 2 h.
   if(produto.preco>0){
     await env.DB.prepare(
       `INSERT INTO monitor_leituras(produto_id,preco,preco_antigo,disponivel,lido_em)
-       SELECT ?1,?2,NULL,1,?3 WHERE NOT EXISTS(SELECT 1 FROM monitor_leituras WHERE produto_id=?1)`,
+       SELECT ?1,?2,NULL,1,?3 WHERE NOT EXISTS(SELECT 1 FROM monitor_leituras WHERE produto_id=?1 AND lido_em>?3-7200)`,
     ).bind(linha.id,produto.preco,now).run();
   }
   const ultima=await env.DB.prepare('SELECT preco FROM monitor_leituras WHERE produto_id=? AND disponivel=1 AND preco>0 ORDER BY lido_em DESC LIMIT 1')
@@ -370,7 +382,7 @@ async function cadastrarAlerta(env,chatId,produto,alvo,now,origem) {
   ).bind(chatId,linha.id,alvo,alvo?0:1,ultima?.preco||null,origem,now,now+diasValidade(env)*86400).first();
   try{ await contarIndicacao(env,chatId,now); }
   catch(error){ console.error(JSON.stringify({event:'indicacao',result:'failed',reason:String(error?.message||error).slice(0,60)})); }
-  return cartao(env,chatId,alerta.id,now,'✅ <b>Alerta criado!</b> Toque nos botões para escolher os avisos.');
+  return cartao(env,chatId,alerta.id,now,'✅ <b>Alerta criado!</b> Toque nos botões para escolher os avisos.',{novo:true});
 }
 
 // --- Lista e comandos de texto ----------------------------------------------------
@@ -392,9 +404,9 @@ export async function listPriceAlerts(env,chatId,now=Math.floor(Date.now()/1000)
   const porProduto=new Map();
   for(const d of dias){
     if(!porProduto.has(d.produto_id)) porProduto.set(d.produto_id,[]);
-    porProduto.get(d.produto_id).push(Number(d.preco));
+    porProduto.get(d.produto_id).push(d);
   }
-  return results.map(a=>({...a,termometro:a.atual?termometro(a.atual,porProduto.get(a.produto_id)||[]):null}));
+  return results.map(a=>({...a,termometro:a.atual?veredito(a.atual,porProduto.get(a.produto_id)||[],{now}):null}));
 }
 
 function resumoAvisos(a) {
@@ -514,7 +526,7 @@ async function grafico(env,a,dias,now,edit) {
     markup:{inline_keyboard:[[{text:'⚙️ Ajustar alerta',callback_data:`a:${a.id}:c`}]]}};
   const dia=n=>data(n*86400+43200);
   const ano=dias>=365?pontos:await diarios(env,a.produto_id,now-365*86400);
-  const selo=termometro(desenho.atual,ano.map(p=>Number(p.preco)));
+  const selo=veredito(desenho.atual,ano,{now});
   const periodo=PERIODOS_GRAFICO.find(([d])=>d===dias)[1];
   const desde=desenho.inicio*86400>now-(dias-2)*86400?` (acompanhado desde ${dia(desenho.inicio)})`:'';
   const legenda=[`📈 <b>${nomeDe(a,120)}</b>`,`Últimos ${periodo}${desde}`,'',
@@ -628,7 +640,7 @@ export function exemploDeAviso() {
     '💰 <b>R$ 189,90</b> (você pediu até R$ 199,90)',
     '📉 Caiu 24% desde que você criou o alerta',
     '📈 30 dias: ▇▇▆▆▇▅▅▄▃▂▁',
-    '🟢 Preço baixo: mais barato que em 92% dos últimos 120 dias','',
+    '🟢 Preço baixo: 24% abaixo do normal (R$ 249,00)','',
     'Para criar o seu, cole o link de um produto do Mercado Livre, da Shopee ou do AliExpress.',
   ].join('\n');
 }
@@ -690,7 +702,7 @@ export function formatPriceNotice(aviso,alerta={},extra={}) {
   else if(Number(aviso.abaixo)>=1) linhas.push(`📉 ${Math.round(Number(aviso.abaixo))}% abaixo da média`);
   if(extra.minimo) linhas.push(`📊 Menor já visto: ${html(money(extra.minimo))} · maior: ${html(money(extra.maximo))}`);
   if(extra.linha) linhas.push(`📈 30 dias: ${extra.linha}`);
-  const selo=extra.valores?termometro(preco,extra.valores):null;
+  const selo=extra.ano?veredito(preco,extra.ano,{now:extra.now}):null;
   if(selo) linhas.push(`${selo.emoji} ${selo.texto}`);
   if(extra.maquiada) linhas.push(linhaMaquiada(extra.maquiada));
   linhas.push('');

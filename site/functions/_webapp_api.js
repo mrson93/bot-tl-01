@@ -49,7 +49,7 @@ export async function adicionar(env,chatId,link,now,fetcher=fetch) {
   const r=await handlePriceAlert(env,chatId,texto,now,fetcher);
   if(!r) return {erro:'link_invalido'};
   if(typeof r!=='string'&&/Alerta criado!/.test(r.text||'')) return {ok:true,mensagem:'Alerta criado! Toque no produto para escolher os avisos.'};
-  return {erro:'nao_criado',mensagem:semHtml(typeof r==='string'?r:r.text).split('\n')[0].slice(0,300)};
+  return {erro:'nao_criado',mensagem:semHtml(typeof r==='string'?r:r.semAlerta||r.text).split('\n')[0].slice(0,300)};
 }
 
 export async function ajustar(env,chatId,pedido,now,fetcher=fetch) {

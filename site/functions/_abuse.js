@@ -84,6 +84,15 @@ export async function claimPublicAction({env,request,purpose,resource,windowSeco
   return {accepted,reason:accepted?'accepted':'duplicate'};
 }
 
+// Só o limite por minuto, sem gravar nada: para consultas públicas de leitura.
+// Sem o limitador configurado, deixa passar (quem chama tem o teto do dia).
+export async function dentroDoLimite({env,request,purpose,limiter}) {
+  const secret=String(env.ABUSE_HASH_SECRET||'');
+  if(!limiter?.limit||secret.length<MIN_SECRET_LENGTH) return true;
+  try{return (await limiter.limit({key:`${purpose}:${await hmac(secret,clientMaterial(request))}`})).success;}
+  catch{return true;}
+}
+
 export async function recordPublicMetric(context,purpose,resource,write) {
   if(!isLikelyPerson(context.request,context.env)) return {accepted:false,reason:'automated'};
   const result=await claimPublicAction({

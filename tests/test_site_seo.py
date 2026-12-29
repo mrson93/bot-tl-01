@@ -142,11 +142,11 @@ class SiteSeoTest(unittest.TestCase):
         styles = (PUBLIC / "styles.css").read_text()
         ficha = (ROOT / "site" / "functions" / "_price_sheet.js").read_text()
         self.assertIn("ORDER BY observed_at DESC LIMIT 400", detail)  # até 1 ano para as abas do gráfico
-        self.assertIn(".slice(-30)", detail)
+        self.assertIn("inicio=agora-JANELA_DIAS*86400", detail)  # os 90 dias do veredito
         self.assertIn("Menor observado", detail)
-        self.assertIn("Média observada", detail)
+        self.assertIn("Maior observado", detail)
         self.assertIn("Histórico em formação", detail)
-        self.assertIn("prices.length>=DIAS_SELO", detail)  # mesma regra do selo de preço
+        self.assertIn("com ${DIAS_SELO} dias", detail)  # mesma regra do selo de preço
         self.assertIn("Variação no período", detail)
         self.assertIn("price-line-chart", ficha)
         self.assertIn("line-path", ficha)

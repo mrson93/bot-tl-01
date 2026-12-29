@@ -34,8 +34,8 @@ Por isso o desconto em porcentagem diz pouco. O que diz muito é a comparação 
 
 ## Como conferir em 3 passos
 
-- **Olhe o histórico, não a etiqueta.** Em cada oferta do Tá Barato aparecem a média do período, o preço normal (mediana) e o menor preço observado. Se o preço de hoje está bem abaixo da média, é uma boa oportunidade.
-- **Veja o selo do preço.** Marcamos cada produto com histórico suficiente como preço baixo, na média, preço alto ou desconto inflado. "Desconto inflado" significa que o preço riscado está muito acima do que registramos.
+- **Olhe o histórico, não a etiqueta.** Em cada oferta do Tá Barato aparecem o preço normal (mediana) e o menor preço observado. Se o preço de hoje está bem abaixo do normal, é uma boa oportunidade.
+- **Veja o selo do preço.** Marcamos cada produto com histórico suficiente como preço baixo, preço normal, preço alto ou desconto inflado. "Desconto inflado" significa que a loja anuncia desconto, mas o preço é o de costume.
 - **Compare o preço final.** Frete, cupom, moedas do aplicativo e parcelamento mudam o valor no carrinho. Às vezes uma oferta sem desconto com frete grátis sai mais barata que uma com "-50%" e frete pago.
 
 ## Quando vale comprar mesmo sem grande desconto
@@ -58,12 +58,12 @@ Usamos apenas os registros de preço do próprio Tá Barato. O preço "de" e o d
   {
     id:'utilidade-historico-preco',slug:'como-funciona-historico-de-preco',
     title:'Como funciona o histórico de preço do Tá Barato',
-    excerpt:'Média, preço normal, menor preço e o selo "desconto inflado": o que cada número significa e como usamos o histórico para dizer se uma oferta vale a pena.',
-    meta_title:'Histórico de preço: como o Tá Barato calcula média e preço normal',
-    meta_description:'Entenda como acompanhamos preços na Amazon, no Mercado Livre e na Shopee, o que significam média, mediana e menor preço e quais são os limites do método.',
+    excerpt:'Preço normal, menor preço e o selo "desconto inflado": o que cada número significa e como usamos o histórico para dizer se uma oferta vale a pena.',
+    meta_title:'Histórico de preço: como o Tá Barato calcula o preço normal',
+    meta_description:'Entenda como acompanhamos preços na Amazon, no Mercado Livre e na Shopee, o que significam preço normal e menor preço e quais são os limites do método.',
     body_markdown:`## Resposta rápida
 
-O Tá Barato registra o preço de cada produto várias vezes por dia. Com esses registros calculamos a média do período, o preço normal (mediana) e o menor preço observado. Comparando o preço de hoje com esses números, marcamos a oferta como preço baixo, na média, preço alto ou desconto inflado.
+O Tá Barato registra o preço de cada produto várias vezes por dia. Com esses registros calculamos o preço normal (mediana) e o menor preço observado. Comparando o preço de hoje com o normal, marcamos a oferta como preço baixo, preço normal, preço alto ou desconto inflado.
 
 ## De onde vêm os preços
 
@@ -74,8 +74,7 @@ Cada página de oferta mostra quando o preço foi conferido pela última vez. Es
 ## Os números de cada produto
 
 - **Preço atual**: o último valor consultado na loja.
-- **Média do período**: a soma dos preços registrados dividida pelo número de registros, nos últimos 30 dias.
-- **Preço normal (mediana)**: o valor do meio quando ordenamos os preços dos dias anteriores. A mediana ignora picos isolados, como um dia em que o preço subiu muito ou caiu por erro.
+- **Preço normal (mediana)**: o valor do meio quando ordenamos os preços dos dias anteriores, em até 90 dias. A mediana ignora picos isolados, como um dia em que o preço subiu muito ou caiu por erro.
 - **Menor preço observado**: o valor mais baixo que registramos.
 - **Maior preço observado**: o mais alto, útil para ver a variação.
 
@@ -83,18 +82,18 @@ Cada página de oferta mostra quando o preço foi conferido pela última vez. Es
 
 Com histórico suficiente, cada oferta recebe um selo:
 
-- **Preço baixo**: o preço de hoje está bem abaixo do normal do produto.
-- **Na média**: o preço está próximo do que o produto costuma custar.
-- **Preço alto**: o preço está acima do normal.
-- **Desconto inflado**: o preço riscado pela loja está muito acima do que registramos. O desconto anunciado não reflete o preço praticado.
+- **Preço baixo**: o preço de hoje está 5% ou mais abaixo do normal do produto.
+- **Preço normal**: o preço está próximo do que o produto costuma custar.
+- **Preço alto**: o preço está 5% ou mais acima do normal.
+- **Desconto inflado**: a loja anuncia 20% ou mais de desconto, mas o preço de hoje é o de costume.
 
-Um produto que acabou de entrar no catálogo não recebe selo. Esperamos ter registros de vários dias antes de dizer se o preço está bom.
+Um produto que acabou de entrar no catálogo não recebe selo. Esperamos ter pelo menos 7 dias de registro antes de dizer se o preço está bom. Você pode conferir qualquer produto pelo link em [Conferir desconto](https://canaltabarato.com.br/conferir).
 
 ## Um exemplo
 
-Imagine um conjunto de roupa de treino acompanhado por 24 dias. A loja anuncia R$ 78,15 com 15% de desconto. No histórico, a média do período é R$ 80,33, o preço normal (mediana) é R$ 76,24 e o menor preço observado é R$ 71,47.
+Imagine um conjunto de roupa de treino acompanhado por 24 dias. A loja anuncia R$ 78,15 com 15% de desconto. No histórico, o preço normal (mediana) é R$ 76,24 e o menor preço observado é R$ 71,47.
 
-O preço de hoje está um pouco abaixo da média, mas acima do preço normal e cerca de 9% acima do menor valor já visto. O selo fica "na média": dá para comprar se precisar, mas não é o melhor momento. Se o produto voltar perto de R$ 71, aí sim é um preço baixo.
+O preço de hoje está perto do normal e cerca de 9% acima do menor valor já visto. O selo fica "preço normal": dá para comprar se precisar, mas não é o melhor momento. Se o produto voltar perto de R$ 71, aí sim é um preço baixo.
 
 ## Por que não usamos só o desconto da loja
 
@@ -109,7 +108,7 @@ O desconto anunciado compara o preço de hoje com um preço de referência defin
 
 ## Como usar o histórico na prática
 
-Se o preço está abaixo do normal e perto do menor já visto, é uma boa hora para comprar. Se está na média, compre se precisar agora; se puder esperar, crie um alerta de preço e receba um aviso no Telegram quando baixar.`
+Se o preço está abaixo do normal e perto do menor já visto, é uma boa hora para comprar. Se está no preço normal, compre se precisar agora; se puder esperar, crie um alerta de preço e receba um aviso no Telegram quando baixar.`
   },
   {
     id:'utilidade-cupons',slug:'como-usar-cupons-shopee-amazon-mercado-livre',

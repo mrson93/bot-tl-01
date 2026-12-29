@@ -41,7 +41,7 @@ export function montarResumo(alertas) {
   if(subiu) partes.push(`${subiu} subi${subiu>1?'ram':'u'}`);
   if(igual) partes.push(`${igual} sem mudança`);
   return ['📊 <b>Seu resumo da semana</b>',partes.join(' · '),'',...linhas,'',
-    '🟢 preço baixo · 🟡 na média · 🔴 alto, comparando com o último ano.'].join('\n');
+    '🟢 abaixo do preço normal · 🟡 normal · 🔴 acima, pelos dias que anotamos.'].join('\n');
 }
 
 async function dadosDaPessoa(env,chatId,now) {

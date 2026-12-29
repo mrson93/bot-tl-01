@@ -79,7 +79,11 @@ export function parseProductLink(valor, { catalogo: soCatalogo = false } = {}) {
   if (hostDe(url, HOSTS_ML)) {
     const params = new URLSearchParams(`${url.search.slice(1)}&${url.hash.slice(1)}`);
     const wid = params.get("wid") || "";
-    if (/^MLB\d+$/i.test(wid) && !(soCatalogo && /\/p\/MLB\d+/i.test(url.pathname))) return { loja: "mercadolivre", id_produto: wid.toUpperCase(), tipo: "anuncio" };
+    if (/^MLB\d+$/i.test(wid) && !(soCatalogo && /\/p\/MLB\d+/i.test(url.pathname))) {
+      // O histórico pode estar no catálogo (/p/MLB) em vez do anúncio do vendedor.
+      const pagina = url.pathname.match(/\/p\/(MLB\d+)/i);
+      return { loja: "mercadolivre", id_produto: wid.toUpperCase(), tipo: "anuncio", ...(pagina ? { catalogo: pagina[1].toUpperCase() } : {}) };
+    }
     const catalogo = url.pathname.match(/\/p\/(MLB\d+)/i);
     if (catalogo) return { loja: "mercadolivre", id_produto: catalogo[1].toUpperCase(), tipo: "catalogo", nome: nomeDoEndereco(url.pathname.split(/\/p\//i)[0]) };
     const anuncio = url.pathname.match(/\/MLB-?(\d+)(?:-([^/]+))?/i);

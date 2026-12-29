@@ -9,6 +9,7 @@ export const WEBHOOK_URL='https://canaltabarato.com.br/api/telegram-alerts';
 export const ATUALIZACOES=['message','callback_query','inline_query','my_chat_member'];
 export const COMANDOS=[
   {command:'start',description:'Começar'},
+  {command:'conferir',description:'Ver se o desconto é de verdade: /conferir link'},
   {command:'buscar',description:'Buscar um produto pelo nome'},
   {command:'meusalertas',description:'Ver e ajustar meus alertas'},
   {command:'convidar',description:'Convidar amigos e ganhar vagas'},
@@ -18,6 +19,7 @@ export const COMANDOS=[
 // Menu de comandos dentro dos grupos (lista de desejos do grupo).
 export const COMANDOS_GRUPO=[
   {command:'alerta',description:'Pôr um produto na lista: /alerta link'},
+  {command:'conferir',description:'Ver se o preço está bom: /conferir link'},
   {command:'lista',description:'Ver a lista do grupo'},
   {command:'buscar',description:'Buscar um produto pelo nome'},
   {command:'ajuda',description:'Como funciona no grupo'},

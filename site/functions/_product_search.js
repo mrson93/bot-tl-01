@@ -1,5 +1,5 @@
 import {html,money,sqlPrecoVivo} from './_site.js';
-import {termometro} from './_price_alerts.js';
+import {veredito} from './_veredito.js';
 import {condicaoTitulo,termosDeBusca} from './_busca_texto.js';
 
 // Busca pelo nome no bot público de alertas: catálogo do site (ofertas que o
@@ -143,7 +143,7 @@ async function historicoDosResultados(env,itens,now) {
   for(const r of results){
     const chave=`${r.loja}:${r.id_produto}`;
     const atual=mapa.get(chave)||{valores:[],desde:Infinity};
-    atual.valores.push(Number(r.preco)); atual.desde=Math.min(atual.desde,Number(r.desde));
+    atual.valores.push(r); atual.desde=Math.min(atual.desde,Number(r.desde));
     mapa.set(chave,atual);
   }
   return mapa;
@@ -163,7 +163,7 @@ export async function buscarProdutos(env,termo,fetcher=fetch,now=Math.floor(Date
   const historico=await historicoDosResultados(env,itens,now);
   return itens.map(item=>{
     const h=historico.get(`${item.loja}:${item.id_produto}`);
-    return h?{...item,dias:Math.max(1,Math.round((now-h.desde)/86400)),termometro:termometro(item.preco,h.valores)}:item;
+    return h?{...item,dias:Math.max(1,Math.round((now-h.desde)/86400)),termometro:veredito(item.preco,h.valores,{now})}:item;
   });
 }
 

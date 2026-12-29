@@ -29,6 +29,7 @@ export function paginaAlertas(bot=BOT_PADRAO) {
 <ol class="alerts-steps">${passos}</ol>
 <h2>Também dá para</h2>
 <div class="alerts-extras">${extras}</div>
+<p class="alerts-check">Só quer saber se o preço está bom agora? <a href="/conferir">Confira o desconto pelo link</a>.</p>
 <p class="alerts-note">Mercado Livre, Shopee e AliExpress. Grátis e sem cadastro: o bot guarda só o número da conversa, e /parar apaga tudo.</p>
 </main>${footer()}</body></html>`,200,'public, max-age=3600, stale-while-revalidate=86400');
 }

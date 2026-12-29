@@ -1,37 +1,31 @@
 import {html,money} from './_site.js';
 
 // Ficha de preço da página da oferta: resumo junto do preço, régua
-// menor · média · maior e gráfico com abas (30 dias, 90 dias, tudo).
-// Tudo em SVG/HTML com atributos: o site não aceita estilo embutido (CSP).
-const pct=v=>Math.abs(v).toLocaleString('pt-BR',{maximumFractionDigits:0});
-
-export function resumoPreco(valores,atual,minimoDias) {
-  const v=valores.map(Number).filter(x=>x>0);
-  const preco=Number(atual);
-  if(v.length<minimoDias||!(preco>0)) return {pronto:false,dias:v.length};
-  const media=v.reduce((s,x)=>s+x,0)/v.length, minimo=Math.min(...v), maximo=Math.max(...v);
-  return {pronto:true,dias:v.length,media,minimo,maximo,diferenca:(preco-media)/media*100};
-}
+// menor · normal · maior e gráfico com abas (30 dias, 90 dias, tudo). O resumo
+// vem de _veredito.js. Tudo em SVG/HTML com atributos: o site não aceita estilo
+// embutido (CSP).
 
 // Linha logo abaixo do preço.
-export function linhaResumo(r) {
-  if(!r.pronto) return `<p class="price-sheet forming">📊 Histórico em formação: ${r.dias} ${r.dias===1?'dia':'dias'} registrados.</p>`;
-  const abaixo=r.diferenca<=-1, acima=r.diferenca>=1;
-  const destaque=abaixo?`<strong class="sheet-good">🔥 ${pct(r.diferenca)}% abaixo da média</strong>`:acima?`<strong class="sheet-high">${pct(r.diferenca)}% acima da média</strong>`:'<strong>Na média</strong>';
-  return `<p class="price-sheet">Média de ${r.dias} dias: <b>${html(money(r.media))}</b> · ${destaque}</p>`;
+export function linhaResumo(v) {
+  if(!v?.normal) return `<p class="price-sheet forming">📊 Histórico em formação: ${v?.dias||0} ${v?.dias===1?'dia anotado':'dias anotados'}.</p>`;
+  const pct=Math.abs(v.pct);
+  const destaque=v.nivel==='baixo'?`<strong class="sheet-good">🔥 ${pct}% abaixo</strong>`:v.nivel==='alto'?`<strong class="sheet-high">${pct}% acima</strong>`:'<strong>é o de costume</strong>';
+  return `<p class="price-sheet">Preço normal: <b>${html(money(v.normal))}</b> · ${destaque}</p>`;
 }
 
-// Régua: barra do menor ao maior preço, com a média e o preço de agora marcados.
-export function regua(r,atual) {
-  if(!r.pronto||r.maximo-r.minimo<0.005) return '';
+// Régua: barra do menor ao maior preço, com o normal e o preço de agora marcados.
+export function regua(v,atual) {
+  if(!v?.normal) return '';
+  const r={normal:v.normal,minimo:Math.min(v.menor,Number(atual)),maximo:Math.max(v.maior,Number(atual))};
+  if(r.maximo-r.minimo<0.005) return '';
   const L=16,R=584,W=R-L, x=v=>L+Math.max(0,Math.min(1,(v-r.minimo)/(r.maximo-r.minimo)))*W;
-  const xa=x(Number(atual)).toFixed(1), xm=x(r.media).toFixed(1);
+  const xa=x(Number(atual)).toFixed(1), xm=x(r.normal).toFixed(1);
   return `<figure class="price-ruler"><svg viewBox="0 0 600 64" role="img" aria-label="Preço de agora ${html(money(atual))} entre o menor ${html(money(r.minimo))} e o maior ${html(money(r.maximo))}">
 <defs><linearGradient id="regua-cor" x1="0" x2="1"><stop offset="0" stop-color="#16865c"/><stop offset=".5" stop-color="#ffd84a"/><stop offset="1" stop-color="#e5484d"/></linearGradient></defs>
 <rect x="${L}" y="26" width="${W}" height="10" rx="5" fill="url(#regua-cor)"/>
 <line x1="${xm}" x2="${xm}" y1="20" y2="42" class="ruler-avg"/>
 <circle cx="${xa}" cy="31" r="10" class="ruler-now"/>
-</svg><figcaption><span>Menor<b>${html(money(r.minimo))}</b></span><span>Média<b>${html(money(r.media))}</b></span><span>Maior<b>${html(money(r.maximo))}</b></span></figcaption></figure>`;
+</svg><figcaption><span>Menor<b>${html(money(r.minimo))}</b></span><span>Normal<b>${html(money(r.normal))}</b></span><span>Maior<b>${html(money(r.maximo))}</b></span></figcaption></figure>`;
 }
 
 // Gráfico de linha (um ponto por dia). Compacto quando há muitos dias: só o

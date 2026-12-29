@@ -1,5 +1,5 @@
 import {html} from './_site.js';
-import {deleteStatements,handlePriceAlert,handlePriceChoice,listPriceAlerts,listaComBotoes,textoDaLista} from './_price_alerts.js';
+import {deleteStatements,handleConferir,handlePriceAlert,handlePriceChoice,listPriceAlerts,listaComBotoes,textoDaLista} from './_price_alerts.js';
 import {limiteGrupo} from './_referral.js';
 import {PERGUNTA_BUSCA,buscarProdutos,formatarResultados,perguntaBusca,termoBusca} from './_product_search.js';
 
@@ -33,6 +33,7 @@ export function ajudaGrupo(env) {
     'Eu acompanho o preço dos produtos que vocês quiserem e aviso aqui no grupo quando baixar de verdade.','',
     `➕ <code>/alerta@${bot} link</code>: qualquer pessoa põe um produto do Mercado Livre, da Shopee ou do AliExpress na lista.`,
     `🔎 <code>/buscar@${bot} air fryer</code>: busca pelo nome e adiciona pelos resultados.`,
+    `✅ <code>/conferir@${bot} link</code>: diz se o preço está bom, sem pôr na lista.`,
     `📋 <code>/lista@${bot}</code>: os produtos do grupo, com histórico e gráfico.`,
     '⚙️ Só admins do grupo apagam ou mudam os avisos (valor, queda, prazo).',
     `🗑 <code>/parar@${bot}</code> (admins): apaga a lista do grupo.`,'',
@@ -91,6 +92,7 @@ export async function handleGroupMessage(env,message,now=Math.floor(Date.now()/1
     if(!/https?:\/\//i.test(argumento)) return {text:`Mande junto o link do produto: <code>/alerta@${usuarioDoBot(env)} https://…</code>`};
     return paraGrupo(await handlePriceAlert(env,chatId,argumento,now));
   }
+  if(comando==='conferir') return paraGrupo(await handleConferir(env,chatId,argumento,now,fetcher));
   if(comando==='lista'||comando==='meusalertas') return listaDoGrupo(env,chatId,now);
   if(comando==='buscar') return argumento?buscarNoGrupo(env,argumento,now,fetcher):perguntaBusca();
   if(comando==='parar'){

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {inflateSync} from 'node:zlib';
-import {cartao,deliverPriceAlerts,formatPriceAlertList,handleCallback,listPriceAlerts,termometro} from '../functions/_price_alerts.js';
+import {cartao,deliverPriceAlerts,formatPriceAlertList,handleCallback,listPriceAlerts} from '../functions/_price_alerts.js';
+import {veredito} from '../functions/_veredito.js';
 import {graficoPng,precoCurto} from '../functions/_price_chart.js';
 import {responderBotao} from '../functions/api/telegram-alerts.js';
 
@@ -56,17 +57,17 @@ function lerPng(bytes) {
   return blocos;
 }
 
-test('termômetro: verde no preço baixo, vermelho no caro, amarelo no meio e espera com pouco histórico',()=>{
-  const ano=[...Array(30).fill(500),...Array(10).fill(400)];
-  assert.equal(termometro(400,ano).nivel,'baixo');
-  assert.match(termometro(400,ano).texto,/mais barato que em 75% dos últimos 40 dias/);
-  assert.equal(termometro(520,ano).nivel,'caro');
-  assert.match(termometro(520,ano).texto,/mais barato em 100%/);
-  assert.equal(termometro(450,[...Array(20).fill(400),...Array(20).fill(500)]).nivel,'medio');
-  assert.equal(termometro(300,Array(13).fill(500)).nivel,'aprendendo');
-  assert.equal(termometro(null,ano),null);
-  // Preço que nunca mudou fica "na média".
-  assert.equal(termometro(500,Array(30).fill(500)).nivel,'medio');
+test('veredito: verde abaixo do normal, vermelho acima, amarelo perto e espera com pouco histórico',()=>{
+  const dias=[...Array(30).fill(500),...Array(10).fill(400)];
+  assert.equal(veredito(400,dias).texto,'Preço baixo: 20% abaixo do normal (R$ 500,00), o menor em 40 dias anotados');
+  assert.equal(veredito(475,dias).texto,'Preço baixo: 5% abaixo do normal (R$ 500,00)');
+  assert.equal(veredito(476,dias).nivel,'medio');
+  assert.equal(veredito(525,dias).texto,'Preço alto: 5% acima do normal (R$ 500,00)');
+  assert.equal(veredito(300,Array(6).fill(500)).nivel,'aprendendo');
+  assert.equal(veredito(null,dias),null);
+  // Preço que nunca mudou é o normal, não "o menor".
+  const parado=veredito(500,Array(30).fill(500));
+  assert.deepEqual([parado.nivel,parado.ehMenor,parado.texto],['medio',false,'Preço normal: o de costume é R$ 500,00']);
 });
 
 test('gráfico vira um PNG válido e marca menor e maior',async()=>{
@@ -95,13 +96,13 @@ test('cartão mostra o termômetro e o botão de gráfico',async()=>{
 });
 
 test('lista mostra o selo do termômetro de cada produto',async()=>{
-  const db=fakeDb({'FROM alerta_precos a JOIN':[{...ALERTA,atual:520},{...ALERTA,id:8,produto_id:4,atual:90}],
+  const db=fakeDb({'FROM alerta_precos a JOIN':[{...ALERTA,atual:560},{...ALERTA,id:8,produto_id:4,atual:90}],
     'GROUP BY l.produto_id':[...DIAS.map(d=>({...d,produto_id:3})),{produto_id:4,dia:'2026-11-01',preco:90}]});
   const lista=await listPriceAlerts({DB:db},'55',AGORA);
-  assert.equal(lista[0].termometro.nivel,'caro');
+  assert.equal(lista[0].termometro.nivel,'alto');
   assert.equal(lista[1].termometro.nivel,'aprendendo');
   const texto=formatPriceAlertList(lista);
-  assert.match(texto,/agora R\$\s?520,00 🔴/);
+  assert.match(texto,/agora R\$\s?560,00 🔴/);
   assert.doesNotMatch(texto,/⏳/);
 });
 
@@ -109,7 +110,7 @@ test('aviso traz o termômetro e o botão de gráfico',async()=>{
   const {chamadas,fetcher}=enviar();
   const db=fakeDb({'SELECT a.*,p.nome,p.imagem':ALERTA,'MIN(preco) AS minimo':{minimo:400,maximo:500,desde:1,atual:400,disponivel:1},'GROUP BY dia':DIAS});
   await deliverPriceAlerts({DB:db,TELEGRAM_ALERTS_BOT_TOKEN:'t'},[{alerta_id:7,produto_id:3,preco:390,link:'https://meli.la/x',motivo:'menor_preco'}],AGORA,fetcher);
-  assert.match(chamadas[0].corpo.text,/🟢 Preço baixo: mais barato que em 100%/);
+  assert.match(chamadas[0].corpo.text,/🟢 Preço baixo: \d+% abaixo do normal/);
   assert.equal(chamadas[0].corpo.reply_markup.inline_keyboard[0][1].callback_data,'a:7:g');
 });
 

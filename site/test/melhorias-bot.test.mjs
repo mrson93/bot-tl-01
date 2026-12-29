@@ -145,12 +145,12 @@ test('página /alertas: três passos, botão para o bot e menu com Alertas ativo
 
 test('selo de preço da vitrine e dados do topo da página inicial',async()=>{
   const {priceLevel,withPriceLevel}=await import('../functions/api/offers.js');
-  assert.equal(priceLevel(90,10,90,100),'baixo');
-  assert.equal(priceLevel(100,10,90,100),'medio');
-  assert.equal(priceLevel(110,10,90,100),'alto');
-  assert.equal(priceLevel(90,6,90,100),null);   // menos de 7 dias: sem selo
-  assert.equal(priceLevel(90,7,90,100),'baixo');
-  assert.deepEqual(withPriceLevel({id:'x',price:90,history_days:10,history_min:90,history_avg:100}),{id:'x',price:90,price_level:'baixo'});
+  assert.equal(priceLevel(90,100,10),'baixo');
+  assert.equal(priceLevel(100,100,10),'medio');
+  assert.equal(priceLevel(110,100,10),'alto');
+  assert.equal(priceLevel(90,100,6),null);   // menos de 7 dias: sem selo
+  assert.equal(priceLevel(90,100,7),'baixo');
+  assert.deepEqual(withPriceLevel({id:'x',price:90,history_days:10,history_min:90,history_avg:100,history_normal:100,history_normal_days:9}),{id:'x',price:90,price_level:'baixo'});
   const {dadosInicio}=await import('../functions/api/inicio.js');
   const agora=Math.floor(Date.UTC(2026,10,22,15)/1000);
   const linha=(id,preco,antes,quando,extra={})=>({id,title:`Produto ${id}`,price:preco,previous_price:antes,price_changed_at:quando,source:'Shopee',observations:9,min_price:preco,discount:10,...extra});
@@ -290,7 +290,7 @@ test('faixa de categorias: em todas as páginas, sem "Outros", e a página da ca
   const {collectionPage}=await import('../functions/_collection.js');
   let binds;
   const DB={prepare(sql){return {bind(...a){if(sql.includes('FROM offers o'))binds=a;return this;},
-    async all(){return sql.includes('DISTINCT')?{results:[{value:'casa'}]}:{results:[{id:'shopee_1_2',title:'Panela',price:90,discount:10,source:'Shopee',image_url:'https://x/i.jpg',published_at:Math.floor(Date.now()/1000)-3600,history_days:7,history_min:90,history_avg:100}]};}};}};
+    async all(){return sql.includes('DISTINCT')?{results:[{value:'casa'}]}:{results:[{id:'shopee_1_2',title:'Panela',price:90,discount:10,source:'Shopee',image_url:'https://x/i.jpg',published_at:Math.floor(Date.now()/1000)-3600,history_normal:100,history_normal_days:7,history_days:7,history_min:90,history_avg:100}]};}};}};
   const pagina=await (await collectionPage({DB},'category','casa')).text();
   assert.match(pagina,/href="\/categorias\/casa" aria-current="page"/);
   assert.match(pagina,/🟢 Preço baixo/);
@@ -299,14 +299,17 @@ test('faixa de categorias: em todas as páginas, sem "Outros", e a página da ca
 
 test('ficha de preço: resumo junto do preço, régua e abas só com histórico longo',async()=>{
   const ficha=await import('../functions/_price_sheet.js');
-  const r=ficha.resumoPreco([100,110,90,100],92,4);
-  assert.match(ficha.linhaResumo(r),/Média de 4 dias: <b>R\$\s?100,00<\/b> · <strong class="sheet-good">🔥 8% abaixo da média/);
-  assert.match(ficha.linhaResumo(ficha.resumoPreco([100,100],92,4)),/Histórico em formação: 2 dias/);
-  assert.match(ficha.linhaResumo(ficha.resumoPreco([100,100,100,100],110,4)),/10% acima da média/);
+  const {veredito}=await import('../functions/_veredito.js');
+  const r=veredito(92,[100,110,90,100,100,100,100]);
+  assert.match(ficha.linhaResumo(r),/Preço normal: <b>R\$\s?100,00<\/b> · <strong class="sheet-good">🔥 8% abaixo/);
+  assert.match(ficha.linhaResumo(veredito(92,[100,100])),/Histórico em formação: 2 dias anotados/);
+  assert.match(ficha.linhaResumo(veredito(110,Array(7).fill(100))),/10% acima/);
+  assert.match(ficha.linhaResumo(null),/Histórico em formação: 0 dias/);
   const regua=ficha.regua(r,92);
   assert.match(regua,/<circle cx="72\.8" cy="31"/);   // 92 entre 90 e 110: 10% da barra
+  assert.match(regua,/Normal<b>R\$\s?100,00/);
   assert.doesNotMatch(regua,/style=/);
-  assert.equal(ficha.regua(ficha.resumoPreco([100,100,100,100],100,4),100),'');   // sem variação, sem régua
+  assert.equal(ficha.regua(veredito(100,Array(7).fill(100)),100),'');   // sem variação, sem régua
   const agora=1_800_000_000;
   const dia=n=>({price:100+n%7,observed_at:agora-n*86400});
   const curto=ficha.graficoComAbas(Array.from({length:10},(_,i)=>dia(10-i)),agora);

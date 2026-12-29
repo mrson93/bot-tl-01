@@ -91,11 +91,9 @@ test('cadastro cria produto só do público, alerta de 1 ano e mostra o cartão'
   assert.ok(botoes.includes('a:7:v')&&botoes.includes('a:7:p')&&botoes.includes('a:7:e'));
 });
 
-test('respeita o limite por pessoa e recusa a Amazon por enquanto',async()=>{
+test('respeita o limite por pessoa',async()=>{
   const cheio=fakeDb({'COUNT(*) AS total FROM alerta_precos WHERE chat_id':{total:10}});
   assert.match((await handlePriceAlert({DB:cheio},'55',LINK,1000,semRede)).text,/já tem 10 produtos/);
-  const amazon=await handlePriceAlert({DB:fakeDb()},'55','https://www.amazon.com.br/dp/B0C1234567',1000,semRede);
-  assert.match(amazon,/<b>Mercado Livre<\/b>, da <b>Shopee<\/b> ou do <b>AliExpress<\/b>\. A Amazon/);
 });
 
 test('botão do canal cria o alerta e copia o histórico do site',async()=>{

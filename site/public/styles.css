@@ -192,7 +192,7 @@ footer small{grid-column:1 / -1;grid-row:3;color:var(--muted);font-size:13px;bor
 .price-verdict.great,.price-verdict.good{border-color:var(--green);background:#e8f7f0}
 .price-verdict.high{border-color:#b54019;background:#fff0e9}
 .price-verdict.stable{border-color:#8a6500;background:#fff7d4}
-.price-verdict .below-normal{margin-top:8px;color:var(--green);font-weight:800}
+.price-verdict .measured{margin-top:8px;color:var(--ink);font-weight:700}
 .price-level.level-inflado{background:#fff0e9;color:#8a3a12}
 .history-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);margin-bottom:24px}
 .history-stats>div{padding:15px 17px;border-right:1px solid var(--line)}
@@ -621,6 +621,38 @@ footer{grid-template-columns:1fr;gap:20px}
 .alerts-extra strong{font-size:16px}
 .alerts-extra p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
 .alerts-note{color:var(--muted);font-size:13px;line-height:1.5;margin-top:28px}
+.alerts-check{margin:28px 0 0;font-size:16px}
+.alerts-check a{color:var(--ink);font-weight:800}
+.check-page .alerts-steps{margin-top:0}
+.check-form{display:grid;gap:8px;background:var(--white);border:1px solid var(--line);border-radius:18px;padding:20px}
+.check-form label{font-weight:800;font-size:15px}
+.check-form label span{color:var(--muted);font-weight:500}
+.check-form input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:8px}
+.check-form input:focus-visible{outline:3px solid var(--yellow);border-color:var(--ink)}
+.check-form .alerts-cta{border:0;font:inherit;font-weight:800;cursor:pointer;justify-self:start}
+.check-form .alerts-cta:disabled{opacity:.6;cursor:default}
+.check-result{margin:16px 0 40px}
+.check-card{background:var(--white);border:1px solid var(--line);border-radius:18px;padding:20px;display:grid;gap:16px}
+.check-verdict{border-left:4px solid var(--muted);background:var(--soft);padding:14px 16px;border-radius:0 12px 12px 0}
+.alerts-page .check-verdict h2{margin:0;font-size:22px}
+.check-verdict p{margin:6px 0 0;line-height:1.45}
+.check-measured{font-weight:700}
+.check-baixo .check-verdict{border-color:var(--green);background:#e8f7f0}
+.check-alto .check-verdict{border-color:#b54019;background:#fff0e9}
+.check-medio .check-verdict{border-color:#8a6500;background:#fff7d4}
+.check-product{display:flex;gap:14px;align-items:center}
+.check-product img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:10px;flex:none}
+.check-product strong{display:block;line-height:1.35;overflow-wrap:anywhere}
+.check-product span{color:var(--muted);font-size:14px}
+.check-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:0}
+.check-numbers div{background:var(--paper);border-radius:12px;padding:10px 12px}
+.check-numbers dt{color:var(--muted);font-size:13px}
+.check-numbers dd{margin:2px 0 0;font-weight:800;font-size:17px;white-space:nowrap}
+.check-base,.check-note{margin:0;font-size:14px;line-height:1.45}
+.check-base{color:var(--muted)}
+.check-actions{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.check-link{color:var(--ink);font-weight:800}
+.check-error{margin:0;background:#fff0e9;border-left:4px solid #b54019;border-radius:0 12px 12px 0;padding:14px 16px}
 @media (max-width:600px){.alerts-page{padding:32px 16px 56px}
 .alerts-extras{grid-template-columns:1fr}}
 /* Layout 2026-11: topo fixo com busca, "Caiu agora", bento e selos de preço */

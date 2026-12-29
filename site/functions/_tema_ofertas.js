@@ -4,10 +4,10 @@
 import {semAcento} from './_busca_texto.js';
 import {COLUNAS_STATS,JOIN_STATS} from './_offer_stats.js';
 import {html,money,offerPath,shorten,tituloLimpo} from './_site.js';
+import {nivelDoPreco} from './_veredito.js';
 
 const VALIDADE_S=12*3600;
 const PRECO_RECENTE_S=3*86400;
-const DIAS_HISTORICO=7;
 const MAXIMO_IDS=60;
 export const MINIMO_NO_BLOCO=3;
 const MAXIMO_NO_BLOCO=6;
@@ -82,14 +82,13 @@ export async function ofertasDoTema(env,slug,agora=Math.floor(Date.now()/1000)) 
 
 const pct=v=>Math.abs(v).toLocaleString('pt-BR',{maximumFractionDigits:0});
 const dia=s=>new Date(Number(s)*1000).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit'});
-const diferenca=o=>Number(o.history_days)>=DIAS_HISTORICO&&Number(o.history_avg)>0?(Number(o.price)-Number(o.history_avg))/Number(o.history_avg)*100:null;
 
+// Mesma regra do selo e da página da oferta (_veredito.js).
 export function textoHistorico(oferta) {
-  const d=diferenca(oferta),dias=Number(oferta.history_days);
-  if(d===null) return '';
-  if(d<=-3) return `${pct(d)}% abaixo da média de ${dias} dias`;
-  if(d>=3) return `${pct(d)}% acima da média de ${dias} dias`;
-  return `Na média de ${dias} dias`;
+  const nivel=nivelDoPreco(oferta.price,oferta.history_normal,oferta.history_normal_days);
+  if(!nivel) return '';
+  if(nivel==='medio') return 'No preço normal';
+  return `${pct((oferta.price/oferta.history_normal-1)*100)}% ${nivel==='baixo'?'abaixo':'acima'} do preço normal`;
 }
 
 const palavras=titulo=>new Set(normalizar(titulo).split(' ').filter(p=>p.length>2));
@@ -98,7 +97,9 @@ function parecido(a,b) {
   return iguais/Math.max(1,Math.min(x.size,y.size))>=.7;
 }
 
-/** Até 6, do melhor preço contra a própria média; revezando as lojas. */
+const diferenca=o=>nivelDoPreco(o.price,o.history_normal,o.history_normal_days)?o.price/o.history_normal-1:null;
+
+/** Até 6, do melhor preço contra o próprio normal; revezando as lojas. */
 export function melhoresDoTema(ofertas,limite=MAXIMO_NO_BLOCO) {
   const fila=[...ofertas].sort((a,b)=>(diferenca(a)??0)-(diferenca(b)??0)||Number(a.price)-Number(b.price));
   const escolhidas=[],porLoja={};

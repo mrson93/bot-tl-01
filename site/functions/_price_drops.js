@@ -1,5 +1,6 @@
 import {SITE,footer,head,header,html,miniatura,money,responseHtml} from './_site.js';
-import {HOSTS_IMAGEM,linhaCupom,termometro,urlPermitida} from './_price_alerts.js';
+import {HOSTS_IMAGEM,linhaCupom,urlPermitida} from './_price_alerts.js';
+import {veredito} from './_veredito.js';
 
 // "Maiores quedas de hoje": produtos monitorados (canal e público) cujo preço
 // caiu nas últimas 24 h. Nunca mostra quem monitora nem quantas pessoas.
@@ -35,7 +36,7 @@ export async function quedasDeHoje(env,now=Math.floor(Date.now()/1000),limite=10
   const porProduto=new Map();
   for(const d of dias){
     if(!porProduto.has(Number(d.produto_id))) porProduto.set(Number(d.produto_id),[]);
-    porProduto.get(Number(d.produto_id)).push(Number(d.preco));
+    porProduto.get(Number(d.produto_id)).push(d);
   }
   return itens.map(i=>({id:i.id,loja:i.loja,id_produto:i.id_produto,nome:String(i.nome).slice(0,160),
     imagem:urlPermitida(i.imagem,HOSTS_IMAGEM),link:i.link,
@@ -43,7 +44,7 @@ export async function quedasDeHoje(env,now=Math.floor(Date.now()/1000),limite=10
     preco_max:Number(i.preco_max)>i.agora*1.005?Number(i.preco_max):null,
     cupom:linhaCupom(i,now)?{codigo:i.cupom_codigo,condicao:i.cupom_condicao||null,expira_em:Number(i.cupom_expira_em)||null}:null,
     alerta:`https://t.me/${BOT_ALERTAS}?start=${PREFIXO[i.loja]}_${i.id_produto}`,
-    termometro:termometro(i.agora,porProduto.get(Number(i.id))||[])}));
+    termometro:veredito(i.agora,porProduto.get(Number(i.id))||[],{now})}));
 }
 
 function cartao(item) {

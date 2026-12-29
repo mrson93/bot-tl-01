@@ -12,7 +12,7 @@ function banco(){
   const db=new DatabaseSync(':memory:'),consultas=[];
   for(const m of ['0013_blog.sql'])db.exec(ler(`../migrations/${m}`));
   db.exec(`CREATE TABLE offers(id TEXT PRIMARY KEY,title TEXT,price REAL,original_price REAL,discount REAL,rating REAL,sales INTEGER,source TEXT,shop TEXT,image_url TEXT,availability TEXT DEFAULT 'active',published_at INTEGER,last_checked_at INTEGER,last_seen_at INTEGER);
-    CREATE TABLE offer_stats(offer_id TEXT PRIMARY KEY,dias INTEGER NOT NULL,minimo REAL,media REAL);
+    CREATE TABLE offer_stats(offer_id TEXT PRIMARY KEY,dias INTEGER NOT NULL,minimo REAL,media REAL,normal REAL,dias_normal INTEGER);
     INSERT INTO blog_posts(id,slug,title,excerpt,body_markdown,category,status,meta_title,published_at,created_at,updated_at) VALUES
     ('a','melhor-air-fryer-ate-600-reais','Melhor air fryer até R$ 600 em outubro de 2026: 3 opções comparadas','r','## Como escolher\n\ntexto','Guia de compra','published','Melhor air fryer até R$ 600 em outubro de 2026: 3 op',1,1,1),
     ('b','qual-melhor-celular-comprar-2026','Qual é o melhor celular para comprar em 2026?','r','x','Celulares','published','m',1,1,1),
@@ -72,13 +72,13 @@ test('sem a tabela, a matéria abre do mesmo jeito e sem marcas à mostra',async
   try{const h=await pagina(env,'melhor-air-fryer-ate-600-reais');assert.match(h,/fim/);assert.doesNotMatch(h,/\{\{/);}finally{console.error=erro;}
 });
 
-test('o bloco mostra de 3 a 6 ofertas, reveza lojas e compara com a média',()=>{
+test('o bloco mostra de 3 a 6 ofertas, reveza lojas e compara com o preço normal',()=>{
   const slug='melhor-ventilador-ate-300-reais',nomes=['Arno Turbo','Mondial Preto','Britânia Coluna','Wap Parede','Ventisol Mesa','Cadence Torre','Philco Torre'];
-  const lista=nomes.map((n,i)=>({id:`v${i}`,title:`Ventilador ${n}`,price:100+i,source:i<5?'Amazon':'Shopee',image_url:'https://e.com/a.jpg',visto_em:AGORA,history_days:i===6?20:2,history_avg:150}));
+  const lista=nomes.map((n,i)=>({id:`v${i}`,title:`Ventilador ${n}`,price:100+i,source:i<5?'Amazon':'Shopee',image_url:'https://e.com/a.jpg',visto_em:AGORA,history_normal_days:i===6?20:2,history_normal:150}));
   const melhores=melhoresDoTema(lista);
   assert.equal(melhores.length,6);assert.equal(melhores[0].id,'v6');
   assert.equal(new Set(melhores.slice(0,4).map(o=>o.source)).size,2);
-  assert.match(textoHistorico(lista[6]),/^29% abaixo da média de 20 dias$/);assert.equal(textoHistorico(lista[0]),'');
+  assert.match(textoHistorico(lista[6]),/^29% abaixo do preço normal$/);assert.equal(textoHistorico(lista[0]),'');
   const h=blocoDoTema(slug,lista);
   assert.match(h,/href="\/oferta\/ventilador/);assert.match(h,/nofollow sponsored noopener/);
   assert.equal(blocoDoTema(slug,lista.slice(0,2)),'');

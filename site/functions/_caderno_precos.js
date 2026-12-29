@@ -52,13 +52,21 @@ export async function anotarSemFalhar(env,produtos,now){
   catch(erro){console.error(JSON.stringify({event:'caderno_precos',result:'failed',reason:String(erro?.message||erro).slice(0,80)}));return null;}
 }
 
+// Dias de um produto no caderno: [['2026-12-28',29.99,epoch]]. Sem a tabela ou
+// sem o produto, lista vazia: o histórico do caderno é sempre um complemento.
+export const lerDias=texto=>String(texto||'').split(';').map(p=>[p.slice(0,10),Number(p.slice(11))])
+  .filter(([dia,preco])=>/^\d{4}-\d{2}-\d{2}$/.test(dia)&&preco>0).map(([dia,preco])=>[dia,preco,Math.floor(Date.parse(`${dia}T15:00:00Z`)/1000)]);
+export async function diasDoCaderno(env,id){
+  if(!ID.test(id)) return [];
+  try{return lerDias((await env.DB.prepare('SELECT precos FROM caderno_precos WHERE id=?').bind(id).first())?.precos);}
+  catch{return [];}
+}
+
 // Oferta que estreia no site leva os dias que o caderno já tem: o gráfico e o
 // selo de preço da página não começam do zero.
 export async function levarAoSite(env,id){
   if(!ID.test(id)) return 0;
-  const linha=await env.DB.prepare('SELECT precos FROM caderno_precos WHERE id=?').bind(id).first();
-  const dias=String(linha?.precos||'').split(';').map(p=>[p.slice(0,10),Number(p.slice(11))])
-    .filter(([dia,preco])=>/^\d{4}-\d{2}-\d{2}$/.test(dia)&&preco>0).map(([dia,preco])=>[dia,preco,Math.floor(Date.parse(`${dia}T15:00:00Z`)/1000)]);
+  const dias=lerDias((await env.DB.prepare('SELECT precos FROM caderno_precos WHERE id=?').bind(id).first())?.precos);
   if(!dias.length) return 0;
   const r=await env.DB.prepare(`INSERT INTO offer_prices(offer_id,observed_on,price,observed_at)
     SELECT ?1,json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?2) WHERE true

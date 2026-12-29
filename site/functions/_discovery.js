@@ -28,7 +28,7 @@ const ANTERIOR_ATE_S=7*86400;
 
 // O preço anterior custa uma busca no histórico por oferta: só a lista de quedas pede.
 function baseQuery(now,comAnterior=false) {
-  return `SELECT ${OFFER_COLUMNS},COALESCE(s.dias,0) observations,s.minimo min_price,s.media avg_price,
+  return `SELECT ${OFFER_COLUMNS},COALESCE(s.dias,0) observations,s.minimo min_price,s.media avg_price,s.normal normal_price,COALESCE(s.dias_normal,0) normal_days,
     COALESCE(c.clicks_7d,0) clicks_7d,
     ${comAnterior?`(SELECT previous.price FROM offer_prices previous WHERE previous.offer_id=o.id
       AND previous.observed_at<COALESCE(o.price_changed_at,0)
@@ -42,7 +42,7 @@ function baseQuery(now,comAnterior=false) {
 
 function decorate(row,kind) {
   const observations=Number(row.observations)||0;
-  row.price_level=priceLevel(row.price,observations,row.min_price,row.avg_price,descontoAnunciado(row));
+  row.price_level=priceLevel(row.price,row.normal_price,row.normal_days,descontoAnunciado(row));
   if(kind==='drops') {
     const drop=((Number(row.previous_price)-Number(row.price))/Number(row.previous_price))*100;
     row.insight_label=`Caiu ${drop.toLocaleString('pt-BR',{maximumFractionDigits:1})}% desde a medição anterior`;

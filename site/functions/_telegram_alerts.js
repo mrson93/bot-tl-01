@@ -1,5 +1,5 @@
 import {SITE,html,money,offerPath} from './_site.js';
-import {DO_ESPERE,MENU,MENU_AJUDA,MENU_BUSCA,MENU_LISTA,MENU_NOVO,deleteStatements,formatPriceAlertList,handleCallback,handlePriceAlert,handlePriceChoice,handleStartProduct,listPriceAlerts,listaComBotoes,maxPorPessoa,removePriceAlert,resumoLigado,textoDaLista} from './_price_alerts.js';
+import {DO_ESPERE,MENU,MENU_AJUDA,MENU_BUSCA,MENU_LISTA,MENU_NOVO,deleteStatements,formatPriceAlertList,handleCallback,handleConferir,handlePriceAlert,handlePriceChoice,handleStartProduct,listPriceAlerts,listaComBotoes,maxPorPessoa,removePriceAlert,resumoLigado,textoDaLista} from './_price_alerts.js';
 import {limitePessoa} from './_referral.js';
 import {mensagemConvite,registrarIndicacao} from './_referral.js';
 import {PERGUNTA_BUSCA,amazonNoCatalogo,buscarProdutos,formatarResultados,lerShopee,perguntaBusca,termoBusca} from './_product_search.js';
@@ -56,6 +56,7 @@ function ajuda(env) {
     'Pronto. Eu confiro o preço e aviso aqui quando baixar.',
     '',
     '<b>Mais jeitos de usar</b>',
+    '✅ Só quer saber se o preço está bom? <code>/conferir link</code>.',
     '🔎 Sem link? Mande o nome, como <code>air fryer</code>.',
     '📱 Veja e ajuste tudo no botão <b>Meus alertas</b>.',
     '👨‍👩‍👧 Em grupo: me adicione e use <code>/alerta link</code>.',
@@ -176,6 +177,7 @@ export async function handleUpdate(env,update,now=Math.floor(Date.now()/1000)) {
   if(command==='convidar'||command==='indicar') return mensagemConvite(env,chatId);
   if(command==='start'){await contarInicio(env,argument,now);return boasVindas();}
   if(command==='ajuda'||command==='help') return {text:ajuda(env),markup:MENU};
+  if(command==='conferir') return handleConferir(env,chatId,argument,now);
   if(command==='buscar') return argument?buscar(env,argument,now):perguntaBusca();
   if(command==='meusalertas'){
     const result=await env.DB.prepare('SELECT keyword FROM alert_subscriptions WHERE chat_id=? ORDER BY created_at').bind(chatId).all();

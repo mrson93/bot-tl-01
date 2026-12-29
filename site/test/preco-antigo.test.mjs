@@ -18,7 +18,7 @@ function site(){
       coupon_code TEXT,coupon_condition TEXT,coupon_expires_at INTEGER,payment_label TEXT,campaign TEXT,campaign_at INTEGER);
     CREATE TABLE clicks(offer_id TEXT,clicked_at INTEGER);
     CREATE TABLE offer_prices(offer_id TEXT,observed_on TEXT,price REAL,observed_at INTEGER,PRIMARY KEY(offer_id,observed_on));
-    CREATE TABLE offer_stats(offer_id TEXT PRIMARY KEY,dias INTEGER,minimo REAL,media REAL);`);
+    CREATE TABLE offer_stats(offer_id TEXT PRIMARY KEY,dias INTEGER,minimo REAL,media REAL,normal REAL,dias_normal INTEGER);`);
   const preparar=sql=>{let args=[];const st=()=>b.prepare(sql);return {bind(...a){args=a;return this;},
     async all(){return {results:st().all(...args)};},async first(){return st().get(...args)??null;},async run(){return st().run(...args);}};};
   const DB={prepare:preparar,async batch(l){const r=[];for(const s of l) r.push(await s.all());return r;}};

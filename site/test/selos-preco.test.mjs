@@ -4,16 +4,18 @@ import {descontoAnunciado,priceLevel,withPriceLevel} from '../functions/api/offe
 import {offerCard} from '../functions/_site.js';
 import {onRequestGet as offerPage} from '../functions/oferta/[id].js';
 
-test('selo: desconto anunciado alto com preço na média vira "inflado"',()=>{
+test('selo: desconto anunciado alto com preço normal vira "inflado"',()=>{
   assert.equal(descontoAnunciado({price:100,original_price:200,discount:10}),50);
   assert.equal(descontoAnunciado({price:100,discount:30}),30);
-  assert.equal(priceLevel(100,10,90,100,50),'inflado');
-  // Menor preço continua "baixo", mesmo com desconto anunciado.
-  assert.equal(priceLevel(90,10,90,100,50),'baixo');
+  assert.equal(priceLevel(100,100,10,50),'inflado');
+  // Queda de verdade continua "baixo", mesmo com desconto anunciado.
+  assert.equal(priceLevel(90,100,10,50),'baixo');
+  // Preço que nunca mudou não é mais "baixo" (era o selo de 586 dos 705 produtos).
+  assert.equal(priceLevel(100,100,30),'medio');
   // Sem 7 dias não há selo; com desconto pequeno, fica como antes.
-  assert.equal(priceLevel(100,5,90,100,50),null);
-  assert.equal(priceLevel(100,10,90,100,10),'medio');
-  assert.equal(withPriceLevel({price:100,original_price:200,history_days:10,history_min:90,history_avg:100}).price_level,'inflado');
+  assert.equal(priceLevel(100,100,5,50),null);
+  assert.equal(priceLevel(100,100,10,10),'medio');
+  assert.equal(withPriceLevel({price:100,original_price:200,history_normal:100,history_normal_days:10}).price_level,'inflado');
 });
 
 test('card com desconto inflado esconde o −X% e o preço riscado',()=>{
@@ -40,6 +42,7 @@ test('página: preço normal (mediana) e veredito de desconto inflado',async()=>
   const texto=await pagina({...oferta,price:100,original_price:200,discount:50},[95,100,101,99,100,102,100,100]);
   assert.match(texto,/Preço normal \(mediana\)/);
   assert.match(texto,/Desconto da loja inflado/);
+  assert.match(texto,/Desconto anunciado: 50% · medido por nós: 0%/);
   assert.doesNotMatch(texto,/class="was"/);
 });
 
