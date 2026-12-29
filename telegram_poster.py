@@ -1,5 +1,6 @@
 """Publica uma oferta, ja formatada, no seu canal do Telegram."""
 import html
+import json
 import re
 import time
 from datetime import datetime
@@ -710,11 +711,14 @@ def postar(oferta: dict, link_afiliado: str) -> dict:
         "reply_markup": botao,
     }
     url = API.format(token=config.TELEGRAM_BOT_TOKEN, metodo="sendPhoto")
+    import feed_card  # aqui dentro: a arte também usa este módulo
+    arte = feed_card.com_grafico(oferta, NOME)
     ultimo = None
     for tentativa in range(config.HTTP_MAX_TENTATIVAS):
         try:
-            resp = requests.post(url, json=dados, timeout=30)
-            corpo = resp.json()
+            corpo = _mandar_foto(url, dados, arte)
+            if arte and not corpo.get("ok"):
+                arte, corpo = None, _mandar_foto(url, dados)   # a foto da loja
             if corpo.get("ok"):
                 return _enviado(corpo, legenda, botao)
             ultimo = RuntimeError(f"Telegram recusou a foto: {corpo}")
@@ -749,6 +753,16 @@ def postar(oferta: dict, link_afiliado: str) -> dict:
         fonte=oferta.get("fonte"), motivo="telegram_foto_para_texto",
     )
     return _enviado(corpo, legenda, botao)
+
+
+def _mandar_foto(url, dados, arte=None) -> dict:
+    """A foto da loja vai pelo endereço dela; a arte, como arquivo."""
+    if not arte:
+        return requests.post(url, json=dados, timeout=30).json()
+    campos = {**dados, "reply_markup": json.dumps(dados["reply_markup"])}
+    campos.pop("photo", None)
+    return requests.post(url, data=campos, files={"photo": ("oferta.jpg", arte, "image/jpeg")},
+                         timeout=60).json()
 
 
 def _enviado(corpo, legenda, botoes) -> dict:

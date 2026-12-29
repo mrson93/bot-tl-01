@@ -11,6 +11,7 @@ import requests
 from PIL import Image
 
 import config
+import feed_card
 import seguranca
 import telegram_poster as fmt
 import texto_curto
@@ -91,7 +92,6 @@ def _upload_imagem(jwt: str, url_imagem: str, oferta=None, hosts=None):
         )
     except ValueError:
         return _imagem_omitida("URL da imagem rejeitada pela segurança", "seguranca", oferta)
-    pds = _pds()
     try:
         img = requests.get(
             url_imagem, timeout=30, stream=True, allow_redirects=False
@@ -129,11 +129,14 @@ def _upload_imagem(jwt: str, url_imagem: str, oferta=None, hosts=None):
             dados, tipo_envio = _comprimir(bytes(dados)), "image/jpeg"
         except (OSError, ValueError, Image.DecompressionBombError):
             return _imagem_omitida("não foi possível reduzir a imagem para 1 MB")
+    return _enviar_imagem(jwt, bytes(dados), tipo_envio)
 
+
+def _enviar_imagem(jwt: str, dados: bytes, tipo_envio="image/jpeg"):
     try:
         r = requests.post(
-            f"{pds}/xrpc/com.atproto.repo.uploadBlob",
-            data=bytes(dados),
+            f"{_pds()}/xrpc/com.atproto.repo.uploadBlob",
+            data=dados,
             headers={
                 "Authorization": f"Bearer {jwt}",
                 "Content-Type": tipo_envio,
@@ -149,7 +152,7 @@ def _upload_imagem(jwt: str, url_imagem: str, oferta=None, hosts=None):
     blob = r.json().get("blob")
     if not blob:
         return _imagem_omitida("Bluesky não retornou o identificador da imagem")
-    return {"image": blob, **_proporcao(bytes(dados))}
+    return {"image": blob, **_proporcao(dados)}
 
 
 def _proporcao(dados: bytes) -> dict:
@@ -220,11 +223,17 @@ def postar(oferta: dict, link_afiliado: str) -> None:
         }],
     }
 
-    imagem = _upload_imagem(jwt, oferta.get("imageUrl"), oferta)
+    alt = str(oferta.get("productName") or "Oferta")
+    arte = feed_card.com_grafico(oferta, NOME)
+    imagem = _enviar_imagem(jwt, arte) if arte else None
+    if imagem:
+        alt += f". Gráfico do preço dia a dia: hoje, R$ {fmt._preco(oferta['price'])}, abaixo do normal."
+    else:
+        imagem = _upload_imagem(jwt, oferta.get("imageUrl"), oferta)
     if imagem:
         record["embed"] = {
             "$type": "app.bsky.embed.images",
-            "images": [{"alt": oferta.get("productName", "Oferta"), **imagem}],
+            "images": [{"alt": alt, **imagem}],
         }
 
     pds = _pds()

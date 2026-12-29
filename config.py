@@ -254,6 +254,8 @@ ESPERE_ATIVO = _bool("ESPERE_ATIVO", True)
 # Por quantos dias a oferta postada no Telegram é acompanhada, para avisar no próprio
 # post se o preço subir ou o produto acabar (acompanha_post.py). Zero desliga.
 AVISO_POST_DIAS = max(0, min(7, _int("AVISO_POST_DIAS", 3)))
+# Mini gráfico do preço dia a dia na arte, só nas quedas comprovadas (grafico_preco.py).
+GRAFICO_PRECO_ATIVO = _bool("GRAFICO_PRECO_ATIVO", True)
 ESPERE_HORAS = _horas("ESPERE_HORAS", "9,10,11")
 TOP5_ATIVO = _bool("TOP5_ATIVO", False)
 TOP5_HORAS = _horas("TOP5_HORAS", "12,19")

@@ -864,13 +864,16 @@ def _precos_do_site(texto, inicio, fim):
     return dias
 
 
-def historico_preco(fonte, oferta_id, agora=None):
-    """Dias anteriores observados e o menor preço deles (exclui o dia atual).
+def dia_de(agora=None):
+    return datetime.datetime.fromtimestamp(int(agora or time.time())).date()
+
+
+def serie_precos(fonte, oferta_id, agora=None) -> list:
+    """[(data, menor preço do dia)] dos dias anteriores observados (exclui o dia atual).
 
     Junta o que o bot anotou com o caderno e o histórico do site, dia a dia.
     """
-    momento = int(agora or time.time())
-    hoje = datetime.datetime.fromtimestamp(momento).date()
+    hoje = dia_de(agora)
     inicio = (hoje - datetime.timedelta(days=DIAS_HISTORICO_PRECO)).isoformat()
     with _conn() as con:
         linhas = con.execute(
@@ -883,14 +886,22 @@ def historico_preco(fonte, oferta_id, agora=None):
     dias = _precos_do_site(do_site and do_site[0], inicio, hoje.isoformat())
     for dia, preco in linhas:
         dias[dia] = min(float(preco), dias.get(dia, float(preco)))
-    if not dias:
+    return [(datetime.date.fromisoformat(dia), dias[dia]) for dia in sorted(dias)]
+
+
+def resumo_precos(serie, agora=None):
+    """Quantos dias, o menor preço e o preço normal (mediana) de serie_precos."""
+    if not serie:
         return None
-    precos = sorted(dias.values())
+    precos = sorted(preco for _, preco in serie)
     meio = len(precos) // 2
     mediana = precos[meio] if len(precos) % 2 else (precos[meio - 1] + precos[meio]) / 2
-    primeiro = datetime.date.fromisoformat(min(dias))
     return {"dias_observados": len(precos), "minimo_anterior": precos[0],
-            "mediana": round(mediana, 2), "desde_dias": (hoje - primeiro).days}
+            "mediana": round(mediana, 2), "desde_dias": (dia_de(agora) - serie[0][0]).days}
+
+
+def historico_preco(fonte, oferta_id, agora=None):
+    return resumo_precos(serie_precos(fonte, oferta_id, agora), agora)
 
 
 def falhas_consecutivas(canal, limite=20):
