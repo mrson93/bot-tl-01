@@ -26,8 +26,10 @@ class BufferXTest(unittest.TestCase):
         with patch.object(buffer_x, "esta_configurada", return_value=True), \
              patch.object(buffer_x.turnos, "janela", return_value=("tarde", 100, 200)), \
              patch.object(buffer_x.store, "posts_canal_entre", return_value=14), \
-             patch.object(buffer_x.store, "posts_canal_desde", return_value=44):
+             patch.object(buffer_x.store, "posts_canal_desde", return_value=44), \
+             patch.object(buffer_x, "vagas_reservadas", return_value=0):   # em dia de thread são menos
             self.assertTrue(buffer_x.pode_publicar())
+
     def configuracao(self):
         return patch.dict(os.environ, {
             "BUFFER_X_API_KEY": "buffer-chave-secreta-comprida",
