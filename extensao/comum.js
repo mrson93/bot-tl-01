@@ -105,9 +105,50 @@ function anotarGuias(mudar) {
   return vez;
 }
 
+// --- Janela do bot -----------------------------------------------------------
+// As guias abrem numa janela só da extensão, minimizada, e não na que você está
+// usando. Ela fica aberta o tempo todo, segura por uma página fixa: criar e fechar
+// uma janela por leitura repetiria a animação de minimizar o dia inteiro.
+export const PAGINA_JANELA = "trabalho.html";
+let filaJanela = Promise.resolve();   // uma guia por vez: duas leituras juntas criariam duas janelas
+
+async function janelaDoBot() {
+  const url = chrome.runtime.getURL(PAGINA_JANELA);
+  const [fixa] = await chrome.tabs.query({ url });
+  if (fixa) {
+    const { guiasAbertas = {} } = await chrome.storage.local.get("guiasAbertas");
+    const guias = await chrome.tabs.query({ windowId: fixa.windowId });
+    if (guias.every(({ id }) => id === fixa.id || emUso.has(id) || guiasAbertas[id])) {
+      const janela = await chrome.windows.get(fixa.windowId);
+      // Reaberta pelo navegador ou por você: volta a minimizar, menos se estiver em uso agora.
+      if (janela.state !== "minimized" && !janela.focused) await minimizar(janela.id);
+      return janela.id;
+    }
+    // Tem guia sua ali (um link aberto nela, por exemplo): a janela passa a ser sua.
+    await chrome.tabs.remove(fixa.id);
+  }
+  const nova = await chrome.windows.create({ url, state: "minimized", focused: false });
+  if (nova.state !== "minimized") await minimizar(nova.id);
+  return nova.id;
+}
+
+const minimizar = (id) => chrome.windows.update(id, { state: "minimized" }).catch(() => {});
+
+// Sem a janela do bot, a guia abre em segundo plano na sua: a leitura não para.
+function criarGuia(url) {
+  const vez = filaJanela.then(async () => {
+    const windowId = await janelaDoBot().catch(() => null);
+    const naJanela = windowId && await chrome.tabs.create({ url, active: false, windowId }).catch(() => null);
+    const aba = naJanela || await chrome.tabs.create({ url, active: false });
+    emUso.add(aba.id);
+    return aba;
+  });
+  filaJanela = vez.catch(() => {});
+  return vez;
+}
+
 export async function abrirGuia(url) {
-  const aba = await chrome.tabs.create({ url, active: false });
-  emUso.add(aba.id);
+  const aba = await criarGuia(url);
   await anotarGuias((guias) => { guias[aba.id] = { origem: new URL(url).origin, em: Date.now() }; }).catch(() => {});
   return aba;
 }
@@ -128,6 +169,13 @@ export function reaproveitarGuia(id) {
   }).catch(() => false);
 }
 
+// Numa janela minimizada, a guia ativa não está na sua tela: é só a que sobrou nela.
+async function emPrimeiroPlano(aba) {
+  if (!aba.active) return false;
+  const janela = await chrome.windows.get(aba.windowId).catch(() => null);
+  return janela?.state !== "minimized";
+}
+
 export function fecharEsquecidas(agora = Date.now()) {
   return anotarGuias(async (guias) => {
     let fechadas = 0;
@@ -136,7 +184,7 @@ export function fecharEsquecidas(agora = Date.now()) {
       delete guias[id];
       const aba = await chrome.tabs.get(Number(id)).catch(() => null);
       // Conferir o endereço: depois de reabrir o navegador, o número pode ser de outra guia.
-      if (!aba || aba.active || !String(aba.url || aba.pendingUrl || "").startsWith(`${origem}/`)) continue;
+      if (!aba || await emPrimeiroPlano(aba) || !String(aba.url || aba.pendingUrl || "").startsWith(`${origem}/`)) continue;
       await chrome.tabs.remove(aba.id).catch(() => {});
       fechadas += 1;
     }

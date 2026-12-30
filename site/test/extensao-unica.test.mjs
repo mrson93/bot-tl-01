@@ -18,6 +18,7 @@ function chromeFalso(){
     alarms:{async get(nome){return alarmes.get(nome);},create(nome,info){alarmes.set(nome,info);},async clear(nome){alarmes.delete(nome);}},
     tabs:{async query(){return [];},async get(id){const a=abas.find(x=>x.id===id&&!removidas.includes(id));if(!a)throw new Error('No tab');return a;},async create(info){const aba={id:proximo++,...info};abas.push(aba);setTimeout(()=>ouvintes.forEach(f=>f(aba.id,{status:'complete'})),0);return aba;},
       async remove(id){removidas.push(id);},onUpdated:{addListener(f){ouvintes.add(f);},removeListener(f){ouvintes.delete(f);}}},
+    windows:{async get(id){return {id,state:'normal',focused:true};}},   // sem create: a guia abre na sua janela
     storage:{local:{async get(){return {...local};},async set(v){Object.assign(local,v);}},sync:{async get(){return {};}}},
   };
   const ouvintes=new Set();
@@ -216,4 +217,112 @@ test('2.4.0: encher reserva lê todas as páginas, tolera falha e para se a Amaz
     const {ROTINAS:JANELA}=await import('../../extensao/amazon/rotinas.js');
     assert.equal(typeof JANELA['encher-reserva'],'function');
   }finally{globalThis.fetch=fetchReal;}
+});
+
+// Navegador com janelas: a 1 é a sua, com uma guia; as do bot são criadas depois.
+function chromeComJanelas({nasce='minimized'}={}){
+  const janelas=new Map([[1,{id:1,state:'normal',focused:true}]]),abas=[{id:1,windowId:1,url:'https://exemplo.com/',active:true}],local={};
+  let aba=2,janela=2;
+  const achar=id=>abas.find(x=>x.id===id);
+  const c={
+    runtime:{getURL:nome=>`chrome-extension://bot/${nome}`},
+    windows:{
+      async create({url,state,focused}){assert.equal(state,'minimized');assert.equal(focused,false);const j={id:janela++,state:nasce,focused:false};janelas.set(j.id,j);abas.push({id:aba++,windowId:j.id,url,active:true});return {...j};},
+      async get(id){if(!janelas.has(id))throw new Error('No window');return {...janelas.get(id)};},
+      async update(id,info){if(!janelas.has(id))throw new Error('No window');Object.assign(janelas.get(id),info);},
+    },
+    tabs:{
+      async query({url,windowId}){return abas.filter(x=>(!url||x.url===url)&&(!windowId||x.windowId===windowId)).map(x=>({...x}));},
+      async get(id){if(!achar(id))throw new Error('No tab');return {...achar(id)};},
+      async create({url,active,windowId=1}){if(!janelas.has(windowId))throw new Error('No window');const nova={id:aba++,windowId,url,active};abas.push(nova);return {...nova};},
+      async remove(id){const x=achar(id);abas.splice(abas.indexOf(x),1);const resto=abas.filter(y=>y.windowId===x.windowId);if(!resto.length)janelas.delete(x.windowId);else if(x.active)resto[0].active=true;},
+    },
+    storage:{local:{async get(){return {...local};},async set(v){Object.assign(local,v);}}},
+  };
+  globalThis.chrome=c;
+  const fixas=()=>abas.filter(x=>x.url.endsWith('/trabalho.html'));
+  return {c,janelas,abas,fixas,fecharJanela(id){for(const x of abas.filter(y=>y.windowId===id))abas.splice(abas.indexOf(x),1);janelas.delete(id);}};
+}
+const ML_INICIO='https://www.mercadolivre.com.br/',AMZ_OFERTAS='https://www.amazon.com.br/deals';
+
+test('2.10.0: as guias abrem numa janela só do bot, minimizada, e nunca na sua',async()=>{
+  const {abrirGuia,fecharGuia,PAGINA_JANELA}=await import('../../extensao/comum.js?janela1');
+  assert.ok(existsSync(new URL(PAGINA_JANELA,pasta)));
+  assert.ok(existsSync(new URL('trabalho.js',pasta)));
+  const n=chromeComJanelas();
+  const guias=await Promise.all([abrirGuia(ML_INICIO),abrirGuia(AMZ_OFERTAS),abrirGuia(AMZ_OFERTAS)]);   // juntas: uma janela só
+  assert.deepEqual(guias.map(g=>[g.windowId,g.active]),[[2,false],[2,false],[2,false]]);
+  assert.equal(n.janelas.size,2);
+  assert.equal(n.janelas.get(2).state,'minimized');
+  for(const g of guias)await fecharGuia(g.id);
+  assert.equal(n.fixas().length,1);                    // a página fixa segura a janela aberta
+  assert.equal((await abrirGuia(ML_INICIO)).windowId,2);
+  assert.equal(n.janelas.size,2);
+  assert.equal(n.abas.filter(x=>x.windowId===1).length,1);
+});
+
+test('2.10.0: janela que nasce ou volta aberta é minimizada, menos se você estiver nela',async()=>{
+  const {abrirGuia}=await import('../../extensao/comum.js?janela2');
+  const n=chromeComJanelas({nasce:'normal'});
+  await abrirGuia(ML_INICIO);
+  assert.equal(n.janelas.get(2).state,'minimized');
+  Object.assign(n.janelas.get(2),{state:'normal',focused:true});
+  await abrirGuia(ML_INICIO);
+  assert.equal(n.janelas.get(2).state,'normal');
+  n.janelas.get(2).focused=false;
+  await abrirGuia(ML_INICIO);
+  assert.equal(n.janelas.get(2).state,'minimized');
+});
+
+test('2.10.0: janela fechada volta na leitura seguinte; com guia sua dentro, vira sua',async()=>{
+  const {abrirGuia,fecharGuia}=await import('../../extensao/comum.js?janela3');
+  const n=chromeComJanelas();
+  await fecharGuia((await abrirGuia(ML_INICIO)).id);
+  n.fecharJanela(2);
+  await fecharGuia((await abrirGuia(ML_INICIO)).id);
+  assert.deepEqual([...n.janelas.keys()],[1,3]);
+  n.abas.push({id:90,windowId:3,url:'https://exemplo.com/link',active:false});
+  n.janelas.get(3).state='normal';
+  assert.equal((await abrirGuia(ML_INICIO)).windowId,4);
+  assert.deepEqual(n.abas.filter(x=>x.windowId===3).map(x=>x.id),[90]);   // a sua guia fica
+  assert.equal(n.janelas.get(3).state,'normal');
+  assert.equal(n.fixas().length,1);
+});
+
+test('2.10.0: sem conseguir a janela do bot, a guia abre em segundo plano na sua',async()=>{
+  const {abrirGuia}=await import('../../extensao/comum.js?janela4');
+  const n=chromeComJanelas();
+  n.c.windows.create=async()=>{throw new Error('sem janela');};
+  const guia=await abrirGuia(ML_INICIO);
+  assert.deepEqual([guia.windowId,guia.active],[1,false]);
+  assert.equal(n.janelas.size,1);
+});
+
+test('2.10.0: guia que sobrou como a ativa da janela minimizada também é fechada',async()=>{
+  const {abrirGuia,GUIA_ESQUECIDA_MS}=await import('../../extensao/comum.js?janela5');
+  const {fecharEsquecidas}=await import('../../extensao/comum.js?janela5reiniciada');
+  const n=chromeComJanelas();
+  const guia=await abrirGuia(ML_INICIO);
+  await n.c.tabs.remove(n.fixas()[0].id);              // extensão recarregada: a página fixa some
+  assert.equal((await n.c.tabs.get(guia.id)).active,true);
+  assert.equal(await fecharEsquecidas(Date.now()+GUIA_ESQUECIDA_MS+1000),1);
+  assert.deepEqual([...n.janelas.keys()],[1]);
+});
+
+test('2.10.0: Brave reabre a janela do bot e a página fixa a minimiza; com guia sua, não',async()=>{
+  const abrirPagina=async(estado,guias)=>{
+    const feitas=[],botoes={};
+    globalThis.document={getElementById:id=>({addEventListener:(_,f)=>{botoes[id]=f;}})};
+    globalThis.chrome={windows:{async getCurrent(){return {id:7,state:estado,tabs:Array(guias).fill({})};},async update(id,info){feitas.push([id,info.state]);},async create(info){feitas.push(['nova',info.focused]);}}};
+    new Function(ler('trabalho.js'))();
+    await new Promise(r=>setTimeout(r,5));
+    return {feitas,botoes};
+  };
+  assert.deepEqual((await abrirPagina('normal',1)).feitas,[[7,'minimized']]);
+  assert.deepEqual((await abrirPagina('normal',2)).feitas,[]);
+  const {feitas,botoes}=await abrirPagina('minimized',1);
+  assert.deepEqual(feitas,[]);
+  await botoes.nova();
+  assert.deepEqual(feitas,[[7,'minimized'],['nova',true]]);
+  delete globalThis.document;
 });

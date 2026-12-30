@@ -35,7 +35,7 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
 `MERCADOLIVRE_COPIA_MAX_HORAS`; cada produto vale 90 min).
 
 - Lê 4 categorias por vez, com pausa de 4 s entre elas, dentro de uma aba do
-  Mercado Livre (a sua ou uma em segundo plano, fechada no fim).
+  Mercado Livre (a sua ou uma na janela do bot, fechada no fim).
 - Envia só dados do produto: nome, preços, foto, link, parcelas e loja.
 - Desde a 2.9.0, também o cupom de ativar que o anúncio mostra ("R$ 183 com
   Cupom"), no cartão da página de Ofertas e na página do produto lida antes do
@@ -75,7 +75,7 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
   - avisa o site de cada leitura, e o bot manda "Extensão (Amazon) sem ler"
     no Telegram quando ela para.
 - **Menos abas.** As rotinas do Mercado Livre que caem na mesma hora usam a
-  mesma aba de segundo plano.
+  mesma aba, na janela do bot.
 - **Encher reserva (2.4.0).** Antes de fechar o Mac, o botão "Agora" da linha
   "Amazon · encher reserva" lê as 12 páginas em sequência (uns 3 min). O site
   guarda as ofertas por 12 h e o bot as usa por até 24 h com o Mac fechado. Se
@@ -95,6 +95,13 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
   colou um link da Amazon ou do Mercado Livre em `/admin/conteudo`. Se colou, abre
   a página uma vez e devolve nome, foto e preço para a prévia. Sem pedido, não
   abre página nenhuma. Shopee e AliExpress não passam por aqui (vão pela API).
+- **Janela do bot (2.10.0).** As guias abrem numa janela só da extensão,
+  minimizada, e não na que você está usando. Ela fica aberta com uma página fixa
+  (`trabalho.html`). Se você fechar, a leitura seguinte cria outra; se abrir, ela
+  volta a minimizar na primeira leitura depois que você sair dela. Reaberta junto
+  com o navegador, minimiza sozinha. Uma guia sua aberta ali faz a janela
+  virar sua, e a extensão cria outra. Sem conseguir criar a janela, a guia abre em
+  segundo plano na sua, como antes.
 - **Guia esquecida (2.3.2).** Se a leitura for interrompida (Mac dormindo,
   extensão recarregada), a guia que sobrou é fechada na rotina seguinte,
   depois de 10 min. Guias suas nunca são fechadas, nem (2.3.3) uma guia que
@@ -130,12 +137,14 @@ novo. Em branco, a extensão usa as mesmas categorias do bot.
 
 - `fundo.js`: agenda os alarmes das duas lojas, despacha cada alarme e cada
   botão para a rotina certa e dispara o envio atrasado.
-- `comum.js`: token, envio ao site, aviso de status, trava e esperas.
+- `comum.js`: token, envio ao site, aviso de status, trava, esperas e a janela
+  do bot.
 - `mercadolivre/rotinas.js`: as quatro rotinas do Mercado Livre e a aba
   compartilhada. Os arquivos `leitura.js`, `cupons.js`, `campanha.js` e
   `monitor.js` são os leitores de página, sem mudança.
 - `amazon/rotinas.js`: a lista e a busca automática. `listagem.js` (checkbox
   e filtros), `limpeza.js` e `escolha.js` são os mesmos de antes.
 - `janela.html` e `janela.js`: a janela do ícone.
+- `trabalho.html` e `trabalho.js`: a página fixa da janela do bot.
 
 Depois de atualizar os arquivos, clique em **Recarregar** (↻) na extensão.
