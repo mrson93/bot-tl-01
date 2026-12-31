@@ -57,6 +57,7 @@ class RelatorioTest(unittest.TestCase):
             ("resumo_experimentos", []),
             ("falhas_consecutivas", 0),
             ("resumo_eventos", {}),
+            ("sem_confirmacao", {}),
         ):
             remendo = patch.object(getattr(relatorio, "store"), nome,
                                    return_value=retorno)
@@ -158,6 +159,17 @@ class RelatorioTest(unittest.TestCase):
             self.assertTrue(relatorio.enviar_se_devido(agora))
             self.assertFalse(relatorio.enviar_se_devido(agora))
             marcar.assert_called_once_with("2026-08-16")
+
+    def test_sem_confirmacao_sai_em_linha_propria(self):
+        linhas = [("X", 1, "Shopee", 44), ("X", 0, "Shopee", 1)]
+        eventos = {"por_tipo": {"publicacao_falha": 4}, "falhas_por_canal": {"X": 3, "Telegram": 1}}
+        texto = relatorio._texto(linhas, "30/12/2026", eventos=eventos,
+                                 sem_confirmacao={"X": 2, "Telegram": 1})
+        self.assertIn("✅ 44 entregas · ⚠️ 1 falhas\n"
+                      "❔ Sem confirmação: Telegram 1 · X 2 (a rede não respondeu; pode estar no ar)", texto)
+        self.assertIn("Falhas: X 1", texto)
+        self.assertNotIn("Falhas: Telegram", texto)
+        self.assertNotIn("Sem confirmação", relatorio._texto(linhas, "30/12/2026"))
 
     def test_texto_inclui_conversoes_tracking_e_comissao(self):
         conversoes = {

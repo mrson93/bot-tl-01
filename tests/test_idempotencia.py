@@ -115,6 +115,43 @@ class IdempotenciaTest(unittest.TestCase):
             self.assertEqual(100, store.quando_postada("produto"))
         self.assertEqual([1, 1], sorted(qtd for _, _, _, qtd in linhas))
 
+    def test_falha_sem_resposta_vira_sem_confirmacao_e_nao_publicada(self):
+        import tempfile
+        from pathlib import Path
+        # O Bluesky reservou depois da falha do X: "t" é dele, "o" é a 1ª reserva.
+        diario = {"v": 1, "ofertas": {"x": {
+            "i": "produto", "f": "Amazon", "p": 100, "t": 130, "o": 100,
+            "c": ["Telegram", "X", "Bluesky"],
+        }}, "bom_dia": {}}
+        store = idempotencia.store
+        with tempfile.TemporaryDirectory() as pasta, self._ambiente(), \
+             patch.object(store, "_DB", Path(pasta) / "estado.db"):
+            store.registrar_entrega("produto", "Telegram", True, 100, "Amazon", agora=110)
+            store.registrar_entrega("produto", "X", False, 100, "Amazon", "sem resposta", agora=120)
+            self.assertEqual(2, idempotencia.sincronizar(self._sessao(diario)))
+            self.assertEqual(0, idempotencia.sincronizar(self._sessao(diario)))
+            self.assertEqual({"X": 1}, store.sem_confirmacao(0, 1000))
+            # O Bluesky não tem falha anotada: publicou e só o registro local se perdeu.
+            self.assertEqual([("Bluesky", 1, "Amazon", 1), ("Telegram", 1, "Amazon", 1)],
+                             sorted(store.resumo_periodo(0, 1000)))
+            # Segue sem repetir o post e gastando a cota do canal.
+            self.assertFalse(store.canal_pendente("produto", "X"))
+            self.assertEqual(1, store.posts_canal_desde("X", 0))
+
+    def test_falha_antiga_nao_marca_a_repostagem(self):
+        import tempfile
+        from pathlib import Path
+        diario = {"v": 1, "ofertas": {"x": {
+            "i": "produto", "f": "Amazon", "p": 80, "t": 900, "o": 900, "c": ["X"],
+        }}, "bom_dia": {}}
+        store = idempotencia.store
+        with tempfile.TemporaryDirectory() as pasta, self._ambiente(), \
+             patch.object(store, "_DB", Path(pasta) / "estado.db"):
+            store.registrar_entrega("produto", "X", False, 100, "Amazon", "recusou", agora=120)
+            idempotencia.sincronizar(self._sessao(diario))
+            self.assertEqual({}, store.sem_confirmacao(0, 1000))
+            self.assertIn(("X", 1, "Amazon", 1), store.resumo_periodo(0, 1000))
+
     def test_completar_canal_depois_nao_traz_a_oferta_para_o_turno_atual(self):
         inicial = {"v": 1, "ofertas": {}, "bom_dia": {}}
         sessao = self._sessao(inicial)

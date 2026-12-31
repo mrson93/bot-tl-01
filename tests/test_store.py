@@ -165,6 +165,23 @@ class StoreTest(unittest.TestCase):
         store.registrar_entrega("c", "Telegram", False, agora=120)
         self.assertEqual(2, store.falhas_consecutivas("Telegram"))
 
+    def test_sem_confirmacao_nao_conta_como_publicada_nem_zera_as_falhas(self):
+        store.registrar_entrega("a", "X", True, 10, "Shopee", agora=100)
+        for i, oid in enumerate(("b", "c", "d")):
+            store.registrar_entrega(oid, "X", False, 10, "Shopee", "sem resposta", agora=110 + i * 10)
+            store.registrar_reservada(oid, "X", 10, "Shopee", agora=115 + i * 10)
+        self.assertEqual({"Shopee": 1}, store.publicacoes_por_fonte(0, 1000))
+        self.assertEqual({"Shopee": {"X": 1}}, store.publicacoes_por_fonte_canal(0, 1000))
+        self.assertEqual([("X", 1, "Shopee", 1)], store.resumo_periodo(0, 1000))
+        self.assertEqual({"X": 3}, store.sem_confirmacao(0, 1000))
+        # O canal que parou de responder continua aparecendo na saúde e no alerta.
+        self.assertEqual(3, store.falhas_consecutivas("X"))
+        canal = store.entregas_por_canal(0, 1000)["X"]
+        self.assertEqual((1, 3, "sem resposta"), (canal["ok"], canal["falhas"], canal["erro"]))
+        # A recusa clara continua sendo falha.
+        store.registrar_entrega("e", "X", False, 10, "Shopee", "recusou", agora=200)
+        self.assertIn(("X", 0, "Shopee", 1), store.resumo_periodo(0, 1000))
+
     def test_alerta_de_canal_e_rearmado_apos_recuperacao(self):
         self.assertFalse(store.falha_canal_ja_alertada("Facebook"))
         store.marcar_falha_canal_alertada("Facebook")

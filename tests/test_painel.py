@@ -31,6 +31,7 @@ class Banco:
             "publicacoes_por_fonte_canal": lambda i, f: {
                 "Shopee": {"Telegram": 4, "Instagram Stories": 2}, "Amazon": {"Telegram": 1}} if self.posts else {},
             "resumo_periodo": lambda i, f: [("X", 0, "Shopee", 2), ("X", 1, "Shopee", 9)],
+            "sem_confirmacao": lambda i, f: {"X": 1, "Telegram": 2},
             "metadados_ofertas": lambda ids: {"a": {"titulo": "Produto A", "fonte": "Shopee"},
                                               "b": {"titulo": "Produto B", "fonte": "Amazon"}},
             "metricas_do_dia": lambda data: {"Shopee": {
@@ -58,7 +59,7 @@ class MontarTest(unittest.TestCase):
     def test_junta_nomes_da_mesma_rede_e_nao_leva_ids(self):
         dados = self.montar(alertas=["X parou"])
         self.assertEqual({"Telegram": 5, "Instagram": 2}, dados["posts"]["redes"])
-        self.assertEqual((5, 2), (dados["posts"]["total"], dados["posts"]["falhas"]))
+        self.assertEqual((5, 2, 3), tuple(dados["posts"][c] for c in ("total", "falhas", "sem_confirmacao")))
         self.assertEqual({"Telegram": 3, "Bluesky": 1, "Site": 2, "Outros": 1}, dados["cliques"]["redes"])
         self.assertEqual(5, dados["cliques"]["descartados"])
         self.assertEqual({"google": 9}, dados["origens"])

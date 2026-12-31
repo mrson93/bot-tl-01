@@ -109,6 +109,7 @@ def montar(dia, *, cliques=None, horas=None, descartados=None, vendas=None,
             "parcial": bool(parcial),
         },
         "posts": {"total": sum(lojas.values()), "falhas": falhas,
+                  "sem_confirmacao": sum(store.sem_confirmacao(inicio, fim).values()),
                   "lojas": lojas, "redes": _por_rede(canais)},
         "horas": {str(hora): [item["links"], item["cliques"]]
                   for hora, item in (horas or {}).items()},

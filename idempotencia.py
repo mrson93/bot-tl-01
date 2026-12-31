@@ -126,8 +126,8 @@ def sincronizar(sessao=requests):
             # centenas de linhas no log e inflava o relatório diário.
             if not store.canal_pendente(oid, str(canal)):
                 continue
-            store.registrar_entrega(oid, str(canal), True, preco, fonte,
-                                    agora=momento)
+            store.registrar_reservada(oid, str(canal), preco, fonte,
+                                      desde=int(item.get("o") or momento), agora=momento)
             total += 1
         if store.ja_postada(oid):
             continue

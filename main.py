@@ -1201,9 +1201,7 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
             if not idempotencia.reservar_oferta(
                     oid, canal.NOME, preco, fonte.NOME, oferta=oferta,
                     repostar=repostar):
-                store.registrar_entrega(
-                    oid, canal.NOME, True, preco, fonte.NOME
-                )
+                store.registrar_reservada(oid, canal.NOME, preco, fonte.NOME)
                 resultados[canal.NOME] = "✅ já entregue"
                 print(f"   🛡️  {canal.NOME}: repetição evitada pelo diário remoto.")
                 continue
@@ -1241,7 +1239,7 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                 oid, "Site", preco, fonte.NOME, oferta=oferta, repostar=repostar
             )
             if not reservado:
-                store.registrar_entrega(oid, "Site", True, preco, fonte.NOME)
+                store.registrar_reservada(oid, "Site", preco, fonte.NOME)
                 resultados["Site"] = "✅ já entregue"
                 print("   🛡️  Site: repetição evitada pelo diário remoto.")
             else:

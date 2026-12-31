@@ -177,12 +177,32 @@ def sequencia_fonte_recente(limite=3):
     return primeira, consecutivas
 
 
+# Marca da entrega que ninguém confirmou: vale para a cota e para não repetir,
+# mas não conta como publicada nem como falha.
+SEM_CONFIRMACAO = "sem confirmação"
+
+
 def registrar_entrega(oferta_id, canal, sucesso, preco=None, fonte=None, erro=None, agora=None):
     momento = int(agora or time.time())
     with _conn() as con:
         dados = (str(oferta_id), canal, int(bool(sucesso)), preco, fonte, erro, momento)
         con.execute("INSERT INTO entregas(id,canal,sucesso,preco,fonte,tentativas,erro,entregue_em) VALUES(?,?,?,?,?,1,?,?) ON CONFLICT(id,canal) DO UPDATE SET sucesso=excluded.sucesso,preco=excluded.preco,fonte=excluded.fonte,tentativas=entregas.tentativas+1,erro=excluded.erro,entregue_em=excluded.entregue_em", dados)
         con.execute("INSERT INTO entregas_log(id,canal,sucesso,preco,fonte,erro,entregue_em) VALUES(?,?,?,?,?,?,?)", dados)
+
+
+def registrar_reservada(oferta_id, canal, preco=None, fonte=None, desde=0, agora=None):
+    """A reserva do diário existe, então o canal não tenta de novo.
+
+    Se a última tentativa desde a reserva falhou, o post pode ou não estar no
+    ar: entra como "sem confirmação". Sem falha anotada, a publicação deu certo
+    e só o registro local se perdeu.
+    """
+    with _conn() as con:
+        ultima = con.execute("SELECT sucesso,entregue_em FROM entregas WHERE id=? AND canal=?",
+                             (str(oferta_id), canal)).fetchone()
+    falhou = bool(ultima and not ultima[0] and ultima[1] >= int(desde or 0))
+    registrar_entrega(oferta_id, canal, True, preco, fonte,
+                      SEM_CONFIRMACAO if falhou else None, agora=agora)
 
 
 def buffer_post_info(oferta_id, canal):
@@ -264,12 +284,16 @@ def eventos_por_hora(inicio, fim):
 
 
 def entregas_por_canal(inicio, fim):
-    """Entregas certas e falhas de cada canal, a última certa e o último erro."""
+    """Entregas certas e falhas de cada canal, a última certa e o último erro.
+
+    A sem confirmação já está entre as falhas: aqui interessa o canal que não respondeu.
+    """
     canais = {}
     with _conn() as con:
         for canal, sucesso, total, ultimo in con.execute(
                 "SELECT canal,sucesso,COUNT(*),MAX(entregue_em) FROM entregas_log "
-                "WHERE entregue_em>=? AND entregue_em<? GROUP BY canal,sucesso", (int(inicio), int(fim))):
+                "WHERE entregue_em>=? AND entregue_em<? AND COALESCE(erro,'')<>? GROUP BY canal,sucesso",
+                (int(inicio), int(fim), SEM_CONFIRMACAO)):
             item = canais.setdefault(canal, {"ok": 0, "falhas": 0, "ultimo_em": None, "erro": None})
             if sucesso:
                 item.update(ok=int(total), ultimo_em=int(ultimo))
@@ -538,8 +562,22 @@ def marcar_resumo_cupons_enviado(data_hora):
 
 
 def resumo_periodo(inicio, fim):
+    """Publicadas e falhas por canal e loja; a sem confirmação fica fora das duas."""
     with _conn() as con:
-        return con.execute("SELECT canal,sucesso,fonte,COUNT(DISTINCT id) FROM entregas_log WHERE entregue_em>=? AND entregue_em<? GROUP BY canal,sucesso,fonte", (int(inicio), int(fim))).fetchall()
+        return con.execute(
+            "SELECT canal,sucesso,fonte,COUNT(DISTINCT id) FROM entregas_log AS e "
+            "WHERE entregue_em>=?1 AND entregue_em<?2 AND COALESCE(erro,'')<>?3 "
+            "AND (sucesso=1 OR NOT EXISTS (SELECT 1 FROM entregas_log AS s WHERE s.id=e.id AND s.canal=e.canal "
+            "AND s.erro=?3 AND s.entregue_em>=?1 AND s.entregue_em<?2)) "
+            "GROUP BY canal,sucesso,fonte", (int(inicio), int(fim), SEM_CONFIRMACAO)).fetchall()
+
+
+def sem_confirmacao(inicio, fim):
+    """{canal: posts} que a rede não confirmou: podem ou não estar no ar."""
+    with _conn() as con:
+        return dict(con.execute(
+            "SELECT canal,COUNT(DISTINCT id) FROM entregas_log WHERE entregue_em>=? AND entregue_em<? "
+            "AND erro=? GROUP BY canal", (int(inicio), int(fim), SEM_CONFIRMACAO)).fetchall())
 
 
 def publicacoes_por_fonte(inicio, fim):
@@ -547,7 +585,7 @@ def publicacoes_por_fonte(inicio, fim):
         return dict(con.execute(
             "SELECT COALESCE(fonte,'Desconhecida'),COUNT(DISTINCT id) "
             "FROM entregas_log WHERE sucesso=1 AND entregue_em>=? AND entregue_em<? "
-            "GROUP BY fonte", (int(inicio), int(fim))
+            "AND COALESCE(erro,'')<>? GROUP BY fonte", (int(inicio), int(fim), SEM_CONFIRMACAO)
         ).fetchall())
 
 
@@ -556,7 +594,7 @@ def publicacoes_por_fonte_canal(inicio, fim):
         linhas = con.execute(
             "SELECT COALESCE(fonte,'Desconhecida'),canal,COUNT(DISTINCT id) "
             "FROM entregas_log WHERE sucesso=1 AND entregue_em>=? AND entregue_em<? "
-            "GROUP BY fonte,canal", (int(inicio), int(fim))
+            "AND COALESCE(erro,'')<>? GROUP BY fonte,canal", (int(inicio), int(fim), SEM_CONFIRMACAO)
         ).fetchall()
     resultado = {}
     for fonte, canal, quantidade in linhas:
@@ -905,10 +943,11 @@ def historico_preco(fonte, oferta_id, agora=None):
 
 
 def falhas_consecutivas(canal, limite=20):
+    """A sem confirmação não é sucesso: não pode zerar a sequência de falhas."""
     with _conn() as con:
         linhas = con.execute(
-            "SELECT sucesso FROM entregas_log WHERE canal=? "
-            "ORDER BY entregue_em DESC LIMIT ?", (str(canal), int(limite))
+            "SELECT sucesso FROM entregas_log WHERE canal=? AND COALESCE(erro,'')<>? "
+            "ORDER BY entregue_em DESC LIMIT ?", (str(canal), SEM_CONFIRMACAO, int(limite))
         ).fetchall()
     total = 0
     for (sucesso,) in linhas:

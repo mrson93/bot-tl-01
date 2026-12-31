@@ -410,8 +410,9 @@ def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
            alertas=None, sem_conversao=None, cliques=None, tendencias=None,
            testes_ab=None, eventos=None, diario_ali=None, diario_shopee=None,
            cliques_dia=None, saude=None, posts_7d=None, funcionamento=None,
-           placar=None, horarios=None, cortar=True):
+           placar=None, horarios=None, cortar=True, sem_confirmacao=None):
     """Relatório curto, em blocos estáveis, para leitura rápida no Telegram."""
+    sem_confirmacao = sem_confirmacao or {}
     sucessos = sum(qtd for _, ok, _, qtd in linhas if ok)
     falhas = sum(qtd for _, ok, _, qtd in linhas if not ok)
     por_loja, por_canal = {}, {}
@@ -446,6 +447,10 @@ def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
               "Vendas = conversões válidas; inclui pendentes, exclui canceladas.",
               "", "📮 OPERAÇÃO DE ONTEM",
               f"✅ {sucessos} entregas · ⚠️ {falhas} falhas"]
+    if sem_confirmacao:
+        blocos.append("❔ Sem confirmação: " + " · ".join(
+            f"{canal} {qtd}" for canal, qtd in sorted(sem_confirmacao.items()))
+            + " (a rede não respondeu; pode estar no ar)")
     if cliques_lojas_dia:
         blocos.insert(6, "Cliques por loja: " + " · ".join(cliques_lojas_dia))
         blocos.insert(7, "Mercado Livre: só cliques do site; os das redes ficam no painel de afiliados.")
@@ -482,7 +487,9 @@ def _texto(linhas, data, conversoes=None, conversoes_shopee=None,
                 f"{rotulos_fallback.get(motivo, motivo.replace('_', ' '))} {qtd}"
                 for motivo, qtd in sorted(fallbacks.items())
             ))
-        falhas_canal = eventos.get("falhas_por_canal") or {}
+        falhas_canal = {canal: qtd - sem_confirmacao.get(canal, 0)
+                        for canal, qtd in (eventos.get("falhas_por_canal") or {}).items()
+                        if qtd > sem_confirmacao.get(canal, 0)}
         if falhas_canal:
             blocos.append("Falhas: " + " · ".join(
                 f"{canal} {qtd}" for canal, qtd in sorted(falhas_canal.items())
@@ -853,7 +860,8 @@ def enviar_se_devido(agora=None, forcar=False, so_painel=False):
                    cliques_dia=cliques_dia, saude=saude,
                    posts_7d=publicacoes,
                    funcionamento=funcionamento,
-                   placar=placar, horarios=horarios, cortar=False)
+                   placar=placar, horarios=horarios, cortar=False,
+                   sem_confirmacao=store.sem_confirmacao(inicio, fim))
     texto = _enviar_ao_painel(
         ontem, texto, conversoes, cliques_dia, cliques_links_dia, alertas,
         {"Shopee": diario_shopee, "AliExpress": diario_ali},
