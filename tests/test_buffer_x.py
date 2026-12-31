@@ -40,6 +40,10 @@ class BufferXTest(unittest.TestCase):
             for texto, ligado in (("", True), ("01/01/2027", False)):   # data mal escrita: parado
                 with patch.object(buffer_x.config, "X_ESTREIA_EM", texto):
                     self.assertEqual(ligado, buffer_x.esta_configurada(), texto)
+            with patch.object(buffer_x.config, "X_ESTREIA_EM", "2027-01-01T08:00"):
+                for hora, minuto, ligado in ((0, 5, False), (7, 59, False), (8, 0, True), (21, 0, True)):
+                    agora = datetime(2027, 1, 1, hora, minuto, tzinfo=buffer_x.turnos._FUSO)
+                    self.assertEqual(ligado, buffer_x._estreou(agora), hora)
             with patch.object(buffer_x.config, "X_ESTREIA_EM", (hoje + timedelta(days=1)).isoformat()), \
                  self.assertRaises(RuntimeError):
                 buffer_x.postar_cupom({"id": "c1"}, "https://canaltabarato.com.br/cupons")

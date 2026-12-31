@@ -11,7 +11,7 @@ import telegram_poster as fmt
 import store
 import turnos
 import time
-from datetime import date, datetime
+from datetime import datetime
 
 
 NOME = "X"
@@ -72,14 +72,14 @@ def _da_oferta(texto: str) -> str:
 
 
 def _estreou(agora=None) -> bool:
-    """Perfil novo com dia marcado para começar: antes dele, nada sai no X."""
+    """Perfil novo com dia (e hora) marcado para começar: antes, nada sai no X."""
     if not config.X_ESTREIA_EM:
         return True
     try:
-        inicio = date.fromisoformat(config.X_ESTREIA_EM)
+        inicio = datetime.fromisoformat(config.X_ESTREIA_EM).replace(tzinfo=turnos._FUSO)
     except ValueError:
         return False   # data mal escrita: melhor parado do que no dia errado
-    return (agora or datetime.now(turnos._FUSO)).date() >= inicio
+    return (agora or datetime.now(turnos._FUSO)) >= inicio
 
 
 def esta_configurada() -> bool:

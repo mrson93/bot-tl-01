@@ -99,8 +99,8 @@ BUFFER_MAX_CHAMADAS_DIA = max(0, _int("BUFFER_MAX_CHAMADAS_DIA", 90))
 # aceita até 50 de conta não verificada, então uma parte pequena fica de fora.
 BUFFER_NOTA_PERCENTIL = max(0.0, min(95.0, _float("BUFFER_NOTA_PERCENTIL", 20)))
 BUFFER_CANAIS = ("Facebook", "X")
-# Perfil novo no X: dia em que ele começa a postar (AAAA-MM-DD). Antes, nada sai
-# no X; do dia em diante, ritmo normal. Vazio: sem dia marcado.
+# Perfil novo no X: quando ele começa a postar (AAAA-MM-DD ou AAAA-MM-DDTHH:MM,
+# hora de Brasília). Antes, nada sai no X; depois, ritmo normal. Vazio: sem data.
 X_ESTREIA_EM = _get("X_ESTREIA_EM")
 # Oferta que teve cliques de verdade volta uma vez no dia seguinte, em outro
 # horário, se o preço não subiu.
