@@ -26,8 +26,8 @@ class CalculoTest(unittest.TestCase):
                   ["e", 50, 60, precos(100, dias=6)],                 # pouco histórico
                   ["f", 80, 60, precos(100, dias=6) + ";2027-01-03=80"],  # hoje não conta como histórico
                   ["g", 80, 60, ""]]
-        self.assertEqual({"total": 4, "caiu": 1, "igual": 2, "caro": 1, "anunciado": 35, "medido": 0},
-                         balanco.calcular(linhas, HOJE))
+        self.assertEqual({"total": 4, "caiu": 1, "igual": 2, "caro": 1, "anunciado": 35, "medido": 0,
+                          "faixas": {"20": [2, 0], "40": [2, 1], "60": [0, 0]}}, balanco.calcular(linhas, HOJE))
         self.assertIsNone(balanco.calcular([], HOJE))
 
     def test_produto_do_caderno_usa_o_ultimo_dia_como_preco(self):
@@ -35,6 +35,13 @@ class CalculoTest(unittest.TestCase):
         self.assertEqual((1, 1, 30), tuple(balanco.calcular([linha], HOJE)[k] for k in ("total", "caiu", "medido")))
         so_seis = ["amazon_B000000001", None, 30, precos(100, dias=6, ate=3) + ";2027-01-01=70"]
         self.assertIsNone(balanco.calcular([so_seis], HOJE))
+
+    def test_faixas_do_desconto_anunciado(self):
+        linhas = [[str(i), preco, anunciado, precos(100)] for i, (preco, anunciado) in enumerate(
+            ((80, 20), (100, 39.9), (100, 40), (80, 59.9), (80, 60), (130, 95)))]
+        n = balanco.calcular(linhas, HOJE)
+        self.assertEqual({"20": [2, 1], "40": [2, 1], "60": [2, 1]}, n["faixas"])
+        self.assertEqual((n["total"], n["caiu"]), tuple(sum(f[i] for f in n["faixas"].values()) for i in (0, 1)))
 
     def test_porcentagens_somam_cem(self):
         self.assertEqual({"caiu": 9, "igual": 73, "caro": 18}, balanco.porcentos(NUMEROS))
@@ -61,6 +68,13 @@ class PostTest(unittest.TestCase):
             imagem = Image.open(io.BytesIO(balanco.cartao(n, HOJE)))
             self.assertEqual((1080, 1080), imagem.size)
             self.assertTrue(all(c > 250 for c in imagem.getpixel((5, 5))))
+
+
+    def test_telegram_tem_o_botao_da_pagina(self):
+        with patch.object(balanco.post_com_arte, "no_telegram") as enviar, \
+             patch.object(balanco.config, "SITE_PUBLICO_URL", "https://canaltabarato.com.br/"):
+            balanco._no_telegram(NUMEROS, "https://canaltabarato.com.br/x.jpg", "k")
+        self.assertIn(("📊 Ver o Raio-X completo", "https://canaltabarato.com.br/raio-x"), enviar.call_args.args[2])
 
 
 class PublicacaoTest(unittest.TestCase):

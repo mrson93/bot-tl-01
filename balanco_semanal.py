@@ -24,8 +24,10 @@ CAMPANHA = "balanco_descontos"
 MIN_DIAS = 7           # dias de preço para existir um "normal"
 MARGEM = 0.05          # menos de 5% de diferença é o preço de sempre
 MIN_OFERTAS = 100      # abaixo disso o número não diz nada: a semana fica sem post
+FAIXAS = (20, 40, 60)  # % anunciada a partir da qual cada faixa começa (tabela da página)
 LADO = 1080
 PAGINA = "/quedas-de-hoje"
+PAGINA_RAIO_X = "/raio-x"
 CINZA_BARRA = "#C7C7CC"
 _CHAVE_NUMEROS = "balanco_descontos_numeros"
 _CHAVE_GUARDADO = "balanco_descontos_no_site"
@@ -51,9 +53,15 @@ def calcular(linhas, hoje):
         return None
     caiu = sum(m >= MARGEM for m in medidos)
     caro = sum(m < -MARGEM for m in medidos)
+    # O desconto anunciado de cada dia não fica guardado: o que a edição não anotar se perde.
+    faixas = {str(f): [0, 0] for f in FAIXAS}      # {"60": [ofertas, mais baratas]}
+    for medido, anunciado in zip(medidos, anunciados):
+        faixa = faixas[str(max((f for f in FAIXAS if anunciado >= f), default=FAIXAS[0]))]
+        faixa[0] += 1
+        faixa[1] += medido >= MARGEM
     return {"total": len(medidos), "caiu": caiu, "igual": len(medidos) - caiu - caro, "caro": caro,
             "anunciado": round(statistics.median(anunciados)),
-            "medido": round(statistics.median(medidos) * 100) + 0}
+            "medido": round(statistics.median(medidos) * 100) + 0, "faixas": faixas}
 
 
 def porcentos(n):
@@ -143,6 +151,7 @@ def cartao(n, hoje):
 def _no_telegram(n, url, chave):
     post_com_arte.no_telegram(texto_completo(n), url, [
         ("📉 O que caiu de verdade hoje", f"{config.SITE_PUBLICO_URL.rstrip('/')}{PAGINA}"),
+        ("📊 Ver o Raio-X completo", f"{config.SITE_PUBLICO_URL.rstrip('/')}{PAGINA_RAIO_X}"),
         ("🔔 Criar alerta de preço", config.ALERTA_BOT_URL)])
 
 

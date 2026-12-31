@@ -145,6 +145,12 @@ test('raio-x: guarda os números da semana, sem aceitar conta que não fecha',as
     [['2027-01-03',{total:1347,caiu:117,igual:981,caro:249,anunciado:48,medido:-2}]]);
   for(const numeros of [null,{...n,caiu:1},{...n,total:0,caiu:0,igual:0,caro:0},{...n,anunciado:'x'},{...n,medido:400}])
     assert.equal(await enviar({dia:'2027-01-10',numeros}),400);
+  // Faixas do desconto anunciado: entram só quando somam os números da semana.
+  const faixas={'20':[431,30],'40':[600,47],'60':[315,40]};
+  assert.equal(await enviar({dia:'2027-01-10',numeros:{...n,faixas:{...faixas,x:[1,1]}}}),201);
+  assert.deepEqual(JSON.parse(s.b.prepare("SELECT numeros FROM raio_x WHERE dia='2027-01-10'").get().numeros).faixas,faixas);
+  for(const ruim of [null,{},{...faixas,'60':[315,41]},{...faixas,'20':[430,30]},{...faixas,'20':[431,'x']},{'20':[1346,117]}])
+    assert.equal(await enviar({dia:'2027-01-17',numeros:{...n,faixas:ruim}}),400);
   assert.equal(await enviar({dia:'ontem',numeros:n}),400);
   assert.equal(await enviar({dia:'2027-01-10',numeros:n},EXT),401);
 });

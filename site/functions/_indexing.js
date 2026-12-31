@@ -9,6 +9,8 @@ export const MIN_COLLECTION_OFFERS=3;
 // entram. OFFERS_IN_INDEX=true volta ao critério antigo (7 dias de histórico).
 export const OFFERS_IN_INDEX=false;
 export const MIN_STORE_OFFERS=20;
+// Raio-X dos descontos: só entra na busca com 4 semanas para comparar.
+export const MIN_RAIO_X=4;
 
 export function indexableOffer(offer,observations,emIndice=OFFERS_IN_INDEX) {
   return Boolean(emIndice)&&offer?.availability==='active'&&Number(observations)>=MIN_PRICE_HISTORY_DAYS;
