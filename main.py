@@ -321,7 +321,7 @@ def publicar_assinaturas_se_preciso(agora=None, alertas_cupom=0):
 def publicar_thread_se_preciso(agora=None):
     """Thread semanal aprovada pelo dono (thread_semanal.py), com preço conferido agora."""
     agora = agora or datetime.now(FUSO_BRASILIA)
-    return thread_semanal.publicar_se_preciso(agora, lambda oferta: _conferir_na_loja(oferta, {}), etiquetas)
+    return thread_semanal.publicar_se_preciso(agora, _conferir_para_thread, etiquetas)
 
 
 def texto_post_do_dia(oferta, limite_titulo=110):
@@ -554,6 +554,38 @@ def _conferir_na_loja(oferta, medias):
     if dias >= DESCONTO_MEDIDO_DIAS:
         atual["_media_30d"] = media
     return atual, fonte
+
+
+def _conferir_para_thread(oferta):
+    """(oferta de agora, fonte) ou None, com o histórico: sem ele a arte mostraria o
+    desconto da loja mesmo quando o preço é o de sempre."""
+    par = _preco_para_thread(oferta)
+    if par:
+        try:
+            par[0]["_historico_preco"] = store.historico_preco(par[1].NOME, oferta["oferta_id"])
+        except Exception as erro:
+            print(f"   ⚠️  Thread sem o histórico de preço: {seguranca.redigir_segredos(erro)}")
+            par[0]["priceDiscountRate"], par[0]["precoOriginal"] = 0, None
+    return par
+
+
+def _preco_para_thread(oferta):
+    """Na Amazon e no Mercado Livre vale a página lida pela extensão na última hora;
+    sem leitura, segue o caminho das outras lojas."""
+    oid = oferta["oferta_id"]
+    lida = conferencia.leituras(thread_semanal.LEITURA_VALE).get(oid)
+    if not lida:
+        return _conferir_na_loja(oferta, {})
+    if not lida.get("disponivel") or lida.get("com_cupom"):   # o preço depende de ativar um cupom
+        return None
+    try:
+        atual = conteudo._da_leitura(oid, {"nome": oferta["productName"], "preco": lida["preco"],
+                                           "imagem": oferta["imageUrl"], "pix": lida.get("pix")})
+    except Exception as erro:
+        print(f"   ⚠️  {oid} fora da thread: {seguranca.redigir_segredos(erro)}")
+        return None
+    fonte = next((f for f in FONTES if f.NOME == oferta["fonte"]), None)
+    return ({**atual, "categoria": oferta.get("categoria")}, fonte) if fonte and atual.get("productUrl") else None
 
 
 def escolher_carrossel(agora):
@@ -1084,6 +1116,14 @@ def conferir_posts_do_telegram() -> int:
     except Exception as erro:
         print(f"   ⚠️  Conferência dos posts do Telegram adiada: {seguranca.redigir_segredos(erro)}")
         return 0
+
+
+def _paginas_da_thread() -> list:
+    try:
+        return thread_semanal.paginas_para_abrir(datetime.now(FUSO_BRASILIA))
+    except Exception as erro:
+        print(f"   ⚠️  Thread fora da conferência ao vivo: {seguranca.redigir_segredos(erro)}")
+        return []
 
 
 def _paginas_dos_posts() -> list:
@@ -2912,6 +2952,7 @@ def rodar_uma_vez() -> int:
     if restantes_turno <= 0:
         print(f"🛑 Cota do turno {turno} atingida. Outras redes continuam até o limite diário.")
         # As campanhas de assinatura têm hora marcada e não gastam a cota.
+        conferencia.pedir([], _oferta_diversa_da_rodada, antes=_paginas_da_thread())
         vip = publicar_assinaturas_se_preciso()
         observabilidade.evento("execucao_concluida", motivo="limite_turno", quantidade=vip)
         return vip
@@ -2920,6 +2961,7 @@ def rodar_uma_vez() -> int:
         restantes = config.MAX_POSTS_POR_DIA - store.posts_hoje()
         if restantes <= 0:
             print(f"🛑 Limite diário de {config.MAX_POSTS_POR_DIA} ofertas atingido.")
+            conferencia.pedir([], _oferta_diversa_da_rodada, antes=_paginas_da_thread())
             vip = publicar_assinaturas_se_preciso()
             observabilidade.evento("execucao_concluida", motivo="limite_diario",
                                     quantidade=vip)
@@ -2952,7 +2994,7 @@ def rodar_uma_vez() -> int:
         print(f"   ⚠️  Verificação de cupons encerrados falhou: {seguranca.redigir_segredos(erro)}")
     fila = _priorizar_campeao_no_pico(_ordenar_candidatos(candidatos))
     total = _publicar_fila(fila, limite)
-    conferencia.pedir(fila, _oferta_diversa_da_rodada, _paginas_dos_posts())
+    conferencia.pedir(fila, _oferta_diversa_da_rodada, _paginas_dos_posts(), _paginas_da_thread())
     vip = publicar_assinaturas_se_preciso(alertas_cupom=alertas_cupom)
     # Depois das ofertas: o guia do dia nunca atrasa a publicação nas redes.
     guias.gerar_guia_do_dia()

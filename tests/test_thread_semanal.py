@@ -11,7 +11,10 @@ from PIL import Image
 
 import bluesky
 import buffer_x
+import conferencia
 import config
+import design
+import main
 import store
 import thread_semanal as ts
 
@@ -23,6 +26,16 @@ def oferta(n, titulo, preco, loja="Loja"):
     return {"oferta_id": f"shopee_{n}_{n}", "productName": titulo, "price": preco, "shopName": f"{loja} {n}",
             "productUrl": f"https://shopee.com.br/p{n}", "imageUrl": f"https://cf.shopee.com.br/{n}.jpg",
             "fonte": "Shopee", "priceDiscountRate": 20}
+
+
+def do_site(oid, titulo, preco, fonte="Mercado Livre"):
+    codigo = oid.split("_", 1)[1]
+    ml = fonte == "Mercado Livre"
+    return {"oferta_id": oid, "productName": titulo, "price": preco, "fonte": fonte, "categoria": "Casa",
+            "priceDiscountRate": 20, "shopName": "",
+            "imageUrl": "https://http2.mlstatic.com/D_1.jpg" if ml else "https://m.media-amazon.com/images/I/1.jpg",
+            "productUrl": f"https://www.mercadolivre.com.br/p/{codigo}?matt_word=x" if ml
+            else f"https://www.amazon.com.br/dp/{codigo}?tag=x"}
 
 
 class DoseTest(unittest.TestCase):
@@ -129,6 +142,7 @@ class FluxoTest(unittest.TestCase):
         self.vitrine = [oferta(1, "Creatina Pura 300g", 39.9), oferta(2, "Creatina Pura 300g", 60.0),
                         oferta(3, "Creatina Pura 500g", 50.0), oferta(4, "Creatina 300g sabor uva", 10.0)]
         for p in (patch.object(store, "_DB", Path(self.tmp.name) / "estado.db"),
+                  patch.dict(ts._memo_site, clear=True),
                   patch.object(ts, "THREADS", (self.thread,)),
                   patch.multiple(config, TELEGRAM_ADMIN_ID="1", TELEGRAM_BOT_TOKEN="t", FACEBOOK_ATIVO=True,
                                  FACEBOOK_PAGE_ID="1", FACEBOOK_PAGE_ACCESS_TOKEN="t",
@@ -206,6 +220,12 @@ class FluxoTest(unittest.TestCase):
         self.assertEqual(["shopee_3_3", "shopee_1_1"], [o["oferta_id"] for o, _, _ in escolhidas])
         self.assertEqual("R$ 0,30 por dose", escolhidas[0][2])
 
+    def test_a_mesma_loja_nas_primeiras_nao_esconde_a_segunda(self):
+        self.vitrine[:] = [{**oferta(i, "Creatina Pura 300g", 30.0 + i / 10), "shopName": "Dark Lab"} for i in range(1, 9)]
+        self.vitrine.append(oferta(9, "Creatina Pura 300g", 45.0))
+        escolhidas = ts.escolher_produtos(self.thread, self.agora, lambda o: (o, self.fonte))
+        self.assertEqual(["shopee_1_1", "shopee_9_9"], [o["oferta_id"] for o, _, _ in escolhidas])
+
     def test_preco_da_loja_vale_mais_que_o_postado(self):
         def conferir(o):
             return None if o["oferta_id"] == "shopee_3_3" else ({**o, "price": 90.0} if o["oferta_id"] == "shopee_1_1" else o, self.fonte)
@@ -214,10 +234,64 @@ class FluxoTest(unittest.TestCase):
 
     def test_sem_produto_a_thread_sai_so_com_o_conteudo(self):
         self.vitrine.clear()
-        self.assertTrue(self._rodar())
+        self.assertTrue(self._rodar(self.agora.replace(hour=21)))
         self.assertEqual(6, len(self.registros))
         self.assertNotIn("#ad", self.album[0][1])
         self.assertEqual(1, len(self.album[0][0]))
+
+    def test_com_um_produto_so_espera_ate_as_21h_e_sai_sem_numero(self):
+        del self.vitrine[1:]
+        self.assertFalse(self._rodar())
+        self.assertFalse(self._rodar(self.agora.replace(minute=55)))
+        self.assertEqual(([], [], []), (self.privado, self.album, self.registros))
+        with patch.object(ts.carrossel_card, "slide_produto", wraps=ts.carrossel_card.slide_produto) as slide:
+            self.assertTrue(self._rodar(self.agora.replace(hour=21, minute=5)))
+        self.assertIsNone(slide.call_args.args[0])
+        self.assertIn("conferimos hoje:\n\nCreatina Pura 300g · R$ 0,40 por dose\n👉", self.registros[-1]["text"])
+        self.assertEqual(2, len(self.album[0][0]))
+
+    def test_se_uma_rede_ja_saiu_as_outras_nao_esperam(self):
+        self.falhar_no = 3
+        self._rodar()
+        self.vitrine.clear()
+        self.assertTrue(self._rodar(self.agora.replace(minute=20)))
+        self.assertEqual(6, len(self.registros))
+
+    def test_procura_tambem_no_site_inteiro_e_usa_o_preco_mais_novo(self):
+        site = [do_site("mercadolivre_MLB18725308", "Creatina Soldiers em pó Sem sabor x 500g", 44.9),
+                {**oferta(3, "Creatina Pura 500g", 80.0)}]
+        with patch.object(ts.site_publisher, "esta_configurado", return_value=True), \
+             patch.object(ts.site_publisher, "ler_tema", return_value=site) as ler:
+            escolhidas = ts.escolher_produtos(self.thread, self.agora, lambda o: (o, self.fonte))
+            ts.escolher_produtos(self.thread, self.agora, lambda o: (o, self.fonte))
+        ler.assert_called_once_with("creatina")                # uma leitura por rodada
+        self.assertEqual(["mercadolivre_MLB18725308", "shopee_1_1"], [o["oferta_id"] for o, _, _ in escolhidas])
+
+    def test_site_fora_segue_com_as_postadas(self):
+        with patch.object(ts.site_publisher, "esta_configurado", return_value=True), \
+             patch.object(ts.site_publisher, "ler_tema", side_effect=RuntimeError("500")):
+            self.assertEqual(2, len(ts.escolher_produtos(self.thread, self.agora, lambda o: (o, self.fonte))))
+
+    def test_pede_a_extensao_as_mais_baratas_da_amazon_e_do_ml(self):
+        ts._memo_site["creatina"] = [
+            do_site("mercadolivre_MLB18725308", "Creatina Soldiers 500g", 44.9),
+            do_site("mercadolivre_MLB19698479", "Creatina Dux 300g", 31.0),
+            do_site("amazon_B0ABCDEF12", "Creatina Max 300g", 33.0, "Amazon"),
+            do_site("mercadolivre_MLB11111111", "Creatina Esgotada 300g", 20.0),
+            {**do_site("mercadolivre_MLB22222222", "Creatina Anúncio 300g", 21.0),
+             "productUrl": "https://produto.mercadolivre.com.br/MLB-22222222"}]
+        agora = self.agora.timestamp()
+        lidas = {"mercadolivre_MLB11111111": {"disponivel": False, "lido_em": agora - 60},
+                 "mercadolivre_MLB19698479": {"disponivel": True, "preco": 31.0, "lido_em": agora - 600},
+                 "amazon_B0ABCDEF12": {"disponivel": True, "preco": 33.0, "lido_em": agora - 45 * 60}}
+        with patch.object(conferencia, "leituras", return_value=lidas):
+            pedidos = ts.paginas_para_abrir(self.agora)
+            self.assertEqual(["mercadolivre_MLB18725308", "amazon_B0ABCDEF12"], pedidos)
+            self.assertTrue(ts.paginas_para_abrir(self.agora.replace(hour=19)))
+            self.assertEqual([], ts.paginas_para_abrir(self.agora.replace(hour=18)))
+            self.assertEqual([], ts.paginas_para_abrir(self.agora.replace(day=29)))
+            self._rodar()
+            self.assertEqual([], ts.paginas_para_abrir(self.agora.replace(minute=40)))   # já saiu
 
     def test_falha_no_meio_continua_de_onde_parou(self):
         self.falhar_no = 3
@@ -258,6 +332,48 @@ class FluxoTest(unittest.TestCase):
                 self.assertFalse(buffer_x.pode_publicar())
             with patch.object(buffer_x, "vagas_reservadas", return_value=0):
                 self.assertTrue(buffer_x.pode_publicar())
+
+
+class ConferirTest(unittest.TestCase):
+    """Preço da Amazon e do Mercado Livre pela página que a extensão leu."""
+    historico = None
+
+    def conferir(self, o, lida):
+        with patch.object(conferencia, "leituras", return_value={o["oferta_id"]: lida} if lida else {}), \
+             patch.object(main, "_conferir_na_loja", side_effect=lambda oferta, _: (dict(oferta), main.shopee)), \
+             patch.object(store, "historico_preco", return_value=self.historico), patch("builtins.print"):
+            return main._conferir_para_thread(o)
+
+    def test_usa_o_preco_da_pagina_e_diz_quando_e_no_pix(self):
+        o = do_site("mercadolivre_MLB19533185", "Fritadeira Air Fryer 4,2L Cadence", 199.9)
+        atual, fonte = self.conferir(o, {"disponivel": True, "preco": 183.99, "pix": True})
+        self.assertEqual(("Mercado Livre", 183.99), (fonte.NOME, atual["price"]))
+        self.assertTrue(fonte.gerar_link(atual["productUrl"], "x", []).startswith("https://www.mercadolivre.com.br/p/MLB19533185"))
+        self.assertEqual("R$ 183,99 no Pix (4,2 L)", ts.PRODUTOS["air_fryer"]["mostrar"](atual["price"], atual))
+        atual, fonte = self.conferir(do_site("amazon_B0ABCDEF12", "Creatina Max 300g", 33.0, "Amazon"),
+                                     {"disponivel": True, "preco": 34.0})
+        self.assertEqual(("Amazon", 34.0), (fonte.NOME, atual["price"]))
+        self.assertEqual("R$ 0,34 por dose", ts.PRODUTOS["creatina"]["mostrar"](ts.dose_creatina(atual), atual))
+
+    def test_esgotado_ou_so_com_cupom_fica_fora(self):
+        o = do_site("mercadolivre_MLB19533185", "Air Fryer 4L", 199.9)
+        self.assertIsNone(self.conferir(o, {"disponivel": False, "preco": None}))
+        self.assertIsNone(self.conferir(o, {"disponivel": True, "preco": 150.0, "com_cupom": True}))
+        self.assertIsNone(self.conferir({**o, "imageUrl": "https://exemplo.com/x.jpg"}, {"disponivel": True, "preco": 199.9}))
+
+    def test_sem_leitura_segue_pela_loja(self):
+        atual, fonte = self.conferir(do_site("mercadolivre_MLB19533185", "Air Fryer 4L", 199.9), None)
+        self.assertEqual((199.9, main.shopee), (atual["price"], fonte))
+
+    def test_desconto_inflado_nao_aparece_na_arte(self):
+        o = {**oferta(1, "Air Fryer Britânia 4,2L", 209.9), "priceDiscountRate": 40}
+        self.assertEqual(40, design.queda(self.conferir(o, None)[0])["pct"])
+        self.historico = {"mediana": 209.9, "minimo": 199.9, "dias_observados": 20}
+        self.assertIsNone(design.queda(self.conferir(o, None)[0]))
+        with patch.object(store, "historico_preco", side_effect=RuntimeError("banco")), patch("builtins.print"), \
+             patch.object(conferencia, "leituras", return_value={}), \
+             patch.object(main, "_conferir_na_loja", return_value=(dict(o), main.shopee)):
+            self.assertIsNone(design.queda(main._conferir_para_thread(o)[0]))
 
 
 if __name__ == "__main__":

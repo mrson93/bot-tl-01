@@ -101,6 +101,12 @@ class ConferenciaTest(unittest.TestCase):
         self.assertEqual(6, conferencia.pedir(fila, lambda o, e: True))
         self.assertEqual([f"amazon_B00000001{i}" for i in range(5)] + ["mercadolivre_MLB1234567"], self.pedidos)
 
+    def test_produtos_da_thread_vem_antes_e_sem_repetir(self):
+        fila = [oferta(f"amazon_B00000001{i}") for i in range(3)]
+        conferencia.pedir(fila, lambda o, e: True, ["mercadolivre_MLB9999999"], ["amazon_B000000011", "mercadolivre_MLB1234567"])
+        self.assertEqual(["amazon_B000000011", "mercadolivre_MLB1234567", "amazon_B000000010", "amazon_B000000012",
+                          "mercadolivre_MLB9999999"], self.pedidos)
+
     def test_post_nao_sai_se_a_pagina_diz_esgotado(self):
         class Fonte:
             NOME, VALIDA_ANTES_PUBLICAR = "Amazon", True

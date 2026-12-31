@@ -7,7 +7,7 @@ import {html,money,offerPath,shorten,tituloLimpo} from './_site.js';
 import {nivelDoPreco} from './_veredito.js';
 
 const VALIDADE_S=12*3600;
-const PRECO_RECENTE_S=3*86400;
+export const PRECO_RECENTE_S=3*86400;
 const MAXIMO_IDS=60;
 export const MINIMO_NO_BLOCO=3;
 const MAXIMO_NO_BLOCO=6;

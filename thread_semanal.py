@@ -16,6 +16,7 @@ import bluesky
 import buffer_x
 import carrossel
 import carrossel_card
+import conferencia
 import config
 import design
 import facebook
@@ -32,9 +33,18 @@ import video_reel
 HORAS = (20, 21, 22)
 ATRASO_MAXIMO = 2      # dias em que ainda tenta, se a rede ou o site falhar
 TENTATIVAS = 3         # por rede; depois disso desiste e registra a falha
+QUANTIDADE = 2         # produtos no último post
+ESPERA_ATE = 21        # com menos produtos que isso, a thread espera até esta hora
+HORA_LEITURAS = 19     # a extensão começa a ler a Amazon e o Mercado Livre
+LEITURA_VALE = 3600    # segundos; é o que o site guarda
+RELER_DEPOIS = 40 * 60
+MAXIMO_LEITURAS = 8    # páginas pedidas à extensão por vez
+MAXIMO_CONSULTAS = 12  # ofertas conferidas por grupo
+BASTAM = 5             # confirmadas por grupo
 X, BLUESKY, FACEBOOK = "X Thread", "Bluesky Thread", "Facebook Thread"
 DOSE_CREATINA = 3      # gramas
 _CHAVE_DECISOES = "thread_decisoes"
+_memo_site = {}
 
 THREADS = (
     {
@@ -161,18 +171,22 @@ def tamanho_air_fryer(oferta):
     return "4" if 3.8 <= litros <= 4.6 else "6" if 5.8 <= litros <= 6.6 else None
 
 
+def _no_pix(oferta) -> str:
+    return " no Pix" if oferta.get("precoNoPix") else ""
+
+
 def _rotulo_air_fryer(preco, oferta):
     voltagens = set(re.findall(r"\b(110|127|220)\s*v", str(oferta.get("productName")), re.IGNORECASE))
     volts = f", {voltagens.pop()} V" if len(voltagens) == 1 else ""
     litros = f"{litros_air_fryer(oferta):g}".replace(".", ",")
-    return f"{reels._preco(preco)} ({litros} L{volts})"
+    return f"{reels._preco(preco)}{_no_pix(oferta)} ({litros} L{volts})"
 
 
 # Cada assunto diz como medir o produto (menor é melhor), como mostrar a medida,
 # os grupos (o melhor de cada um; None = os melhores entre todos) e quantos dias
-# de ofertas olhar. O preço é sempre conferido na loja na hora.
+# de ofertas postadas olhar, além das do site. O preço é sempre conferido na loja.
 PRODUTOS = {
-    "creatina": {"medir": dose_creatina, "mostrar": lambda valor, _: f"{reels._preco(valor)} por dose",
+    "creatina": {"medir": dose_creatina, "mostrar": lambda valor, o: f"{reels._preco(valor)} por dose{_no_pix(o)}",
                  "grupo": None, "dias": 7},
     "air_fryer": {"medir": lambda o: float(o["price"]) if tamanho_air_fryer(o) else None,
                   "mostrar": _rotulo_air_fryer, "grupo": tamanho_air_fryer, "dias": 14},
@@ -229,22 +243,70 @@ def vagas_no_x(agora) -> int:
     return next((len(t["posts"]) + 1 for t in THREADS if _no_prazo(t, agora, 1) and aprovada(t)), 0)
 
 
-def escolher_produtos(thread, agora, conferir, quantidade=2):
-    """[(oferta, fonte, rótulo)] das ofertas da semana, com o preço de agora na loja."""
+def _do_site(tema) -> list:
+    """Ofertas do site inteiro sobre o assunto; uma leitura por rodada."""
+    if tema not in _memo_site:
+        _memo_site[tema] = []
+        if site_publisher.esta_configurado():
+            try:
+                _memo_site[tema] = site_publisher.ler_tema(tema)
+            except Exception as erro:
+                print(f"   ⚠️  Thread sem as ofertas do site: {seguranca.redigir_segredos(erro)}")
+    return _memo_site[tema]
+
+
+def candidatas(thread, agora) -> list:
+    """Listas de ofertas do assunto, uma por grupo, da menor medida para a maior: as
+    que o bot postou nos últimos dias e as do site inteiro."""
+    regra = PRODUTOS[thread["produtos"]]
+    fim = agora.timestamp()
+    postadas = store.candidatas_reel(fim - regra["dias"] * 86400, fim, 0, limite=4000)
+    todas = {o["oferta_id"]: o for o in (*postadas, *_do_site(thread["produtos"]))}   # a do site tem o preço mais novo
+    medidas = sorted(((regra["medir"](o), o) for o in todas.values() if regra["medir"](o)), key=lambda par: par[0])
+    grupos = {}
+    for _, oferta in medidas:
+        grupos.setdefault(regra["grupo"](oferta) if regra["grupo"] else "", []).append(oferta)
+    return [grupos[g] for g in sorted(grupos)]
+
+
+def _faltam(thread) -> list:
+    return [r for r in _redes() if not store.campanha_enviada(thread["data"], f"thread_{thread['id']}", r[0])]
+
+
+def paginas_para_abrir(agora) -> list:
+    """Das 19h até a thread sair: as mais baratas da Amazon e do Mercado Livre, para a
+    extensão confirmar o preço. As da Shopee são conferidas pela API na hora."""
+    thread = da_vez(agora)
+    if thread is None or agora.hour not in (HORA_LEITURAS, *HORAS) or not _faltam(thread):
+        return []
+    lidas, pedidos = conferencia.leituras(LEITURA_VALE), []
+    grupos = candidatas(thread, agora)
+    for ofertas in grupos:
+        vivas = [o for o in ofertas if lidas.get(o["oferta_id"], {}).get("disponivel", True)
+                 and not lidas.get(o["oferta_id"], {}).get("com_cupom")]
+        for oferta in vivas[:MAXIMO_LEITURAS // len(grupos)]:
+            lida_em = float(lidas.get(oferta["oferta_id"], {}).get("lido_em") or 0)
+            if conferencia.conferivel(oferta) and agora.timestamp() - lida_em > RELER_DEPOIS:
+                pedidos.append(oferta["oferta_id"])
+    return pedidos
+
+
+def escolher_produtos(thread, agora, conferir, quantidade=QUANTIDADE):
+    """[(oferta, fonte, rótulo)] com o preço de agora na loja: o melhor de cada grupo ou,
+    sem grupos, os melhores de lojas diferentes."""
     regra = PRODUTOS[thread["produtos"]]
     medir, grupo = regra["medir"], regra["grupo"]
-    fim = agora.timestamp()
-    candidatas = [(medir(o), o) for o in store.candidatas_reel(fim - regra["dias"] * 86400, fim, 0, limite=4000)]
-    candidatas = sorted(((v, o) for v, o in candidatas if v), key=lambda par: par[0])
-    if grupo:  # as mais baratas de cada tamanho, para um deles não ocupar todas as consultas
-        candidatas = [par for g in sorted({grupo(o) for _, o in candidatas})
-                      for par in [c for c in candidatas if grupo(c[1]) == g][:5]]
     conferidas, usados = [], set()
-    for _, oferta in candidatas[:10]:
-        par = conferir(oferta)
-        valor = medir(par[0]) if par else None
-        if valor:
-            conferidas.append((valor, *par))
+    for ofertas in candidatas(thread, agora):
+        achadas = 0
+        for oferta in ofertas[:MAXIMO_CONSULTAS]:
+            par = conferir(oferta)
+            valor = medir(par[0]) if par else None
+            if valor:
+                conferidas.append((valor, *par))
+                achadas += 1
+            if grupo and achadas == BASTAM:   # sem grupos, as primeiras podem ser todas da mesma loja
+                break
     escolhidas = []
     for valor, oferta, fonte in sorted(conferidas, key=lambda c: c[0]):
         marca = grupo(oferta) if grupo else (fonte.NOME, str(oferta.get("shopName") or oferta["oferta_id"]).lower())
@@ -259,7 +321,7 @@ def ultimo_post(thread, itens, limite, medir=len, exibir=lambda link: link):
     fecho = thread["fecho"]
     while itens:
         for tamanho in (60, 50, 42, 36, 30, 24):
-            linhas = [f"{i}. {video_reel._titulo_curto(o, tamanho)} · {rotulo}\n👉 {exibir(link)}"
+            linhas = [f"{f'{i}. ' if len(itens) > 1 else ''}{video_reel._titulo_curto(o, tamanho)} · {rotulo}\n👉 {exibir(link)}"
                       for i, (o, rotulo, link) in enumerate(itens, 1)]
             texto = "\n\n".join([thread["abre_produtos"], "\n".join(linhas), f"{fecho} {fmt.com_ad()}"])
             if medir(texto) <= limite:
@@ -292,7 +354,7 @@ def capa(thread, foto=None):
 def imagens(thread, ofertas, baixar=None):
     """Capa e um cartão quadrado por produto, na ordem."""
     fotos = [(baixar or carrossel_card.card._baixar_imagem)(o.get("imageUrl")) for o in ofertas]
-    cartoes = [carrossel_card.jpeg(carrossel_card.slide_produto(i, o, f, carrossel_card.QUADRADO))
+    cartoes = [carrossel_card.jpeg(carrossel_card.slide_produto(i if len(ofertas) > 1 else None, o, f, carrossel_card.QUADRADO))
                for i, (o, f) in enumerate(zip(ofertas, fotos), 1)]
     return [capa(thread, fotos[0] if fotos else None), *cartoes]
 
@@ -371,11 +433,14 @@ def publicar_se_preciso(agora, conferir, etiquetas) -> bool:
     if thread is None:
         return False
     campanha = f"thread_{thread['id']}"
-    faltam = [r for r in _redes() if not store.campanha_enviada(thread["data"], campanha, r[0])]
+    faltam = _faltam(thread)
     if not faltam:
         return False
     try:
         escolhidas = escolher_produtos(thread, agora, conferir)
+        if len(escolhidas) < QUANTIDADE and agora.hour < ESPERA_ATE and len(faltam) == len(_redes()):
+            print(f"   ⏳ Thread com {len(escolhidas)} de {QUANTIDADE} produtos conferidos: espera até as {ESPERA_ATE}h.")
+            return False
         urls = carrossel._hospedar(imagens(thread, [o for o, _, _ in escolhidas]))
     except Exception as erro:
         print(f"   ⚠️  Thread adiada: {seguranca.redigir_segredos(erro)}")

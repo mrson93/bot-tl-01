@@ -203,6 +203,21 @@ def enviar_conteudo(corpo: dict) -> dict:
     return resposta.json() or {}
 
 
+def ler_tema(tema) -> list:
+    """Ofertas do site inteiro sobre o assunto da thread, lidas nos últimos 3 dias."""
+    resposta = requests.get(
+        _api_path("/api/tema-ofertas"), headers={"Authorization": f"Bearer {config.SITE_API_TOKEN}"},
+        params={"tema": tema}, timeout=20, allow_redirects=False,
+    )
+    if not 200 <= resposta.status_code < 300:
+        raise RuntimeError(f"Site recusou as ofertas do tema ({resposta.status_code})")
+    return [{"oferta_id": o["id"], "productName": str(o.get("title") or ""), "price": float(o["price"]),
+             "priceDiscountRate": o.get("discount") or 0, "fonte": o["source"], "categoria": o.get("category"),
+             "shopName": o.get("shop"), "imageUrl": o.get("image_url"), "productUrl": o.get("destination")}
+            for o in (resposta.json() or {}).get("ofertas") or []
+            if isinstance(o, dict) and o.get("id") and o.get("source") and o.get("price")]
+
+
 def pedir_conferencia(ids) -> None:
     """Diz à extensão quais produtos conferir ao vivo (próximas ofertas prováveis)."""
     resposta = requests.post(

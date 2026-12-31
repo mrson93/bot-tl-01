@@ -112,15 +112,16 @@ def conferivel(oferta) -> bool:
     return fonte == "Amazon"
 
 
-def pedir(fila, diversa, tambem=()) -> int:
+def pedir(fila, diversa, tambem=(), antes=()) -> int:
     """Pede a conferência das próximas ofertas prováveis de cada loja.
 
     `diversa(oferta, escolhidas)`: a mesma regra de variedade da rodada.
-    `tambem`: ids já postados que precisam de leitura nova (acompanha_post.py)."""
+    `tambem`: ids já postados que precisam de leitura nova (acompanha_post.py).
+    `antes`: ids da thread do dia, que não podem ficar fora do limite do site."""
     if not config.CONFERENCIA_ATIVA or not site_publisher.esta_configurado():
         return 0
     saiu = [o for o in fila if o.get("_saiu")]
-    pedidos = []
+    pedidos = list(antes)
     for fonte, limite in _LIMITES.items():
         escolhidas = []
         for oferta in fila:
@@ -129,7 +130,7 @@ def pedir(fila, diversa, tambem=()) -> int:
             if (oferta.get("fonte") == fonte and not oferta.get("_saiu") and conferivel(oferta)
                     and oferta.get("_motivo") != "canal_pendente" and diversa(oferta, saiu + escolhidas)):
                 escolhidas.append(oferta)
-        pedidos += [str(o["oferta_id"]) for o in escolhidas]
+        pedidos += [str(o["oferta_id"]) for o in escolhidas if str(o["oferta_id"]) not in pedidos]
     pedidos += [oid for oid in tambem if oid not in pedidos]
     if not pedidos:
         return 0

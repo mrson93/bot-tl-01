@@ -135,3 +135,27 @@ test('página de endereço inexistente: fora do Google e com o mesmo estilo do s
   assert.match(h,/noindex/);assert.match(h,/href="\/cupons"/);assert.doesNotMatch(h,/canonical/);
   assert.equal(h.match(/styles\.css\?v=[\d-]+/)[0],inicio.match(/styles\.css\?v=[\d-]+/)[0]);
 });
+
+test('thread semanal: o bot recebe as ofertas do site inteiro sobre o assunto, só as vivas e recentes',async()=>{
+  const {onRequestGet:rota}=await import('../functions/api/tema-ofertas.js');
+  const {db,env,oferta}=banco();
+  db.exec('ALTER TABLE offers ADD COLUMN destination TEXT;ALTER TABLE offers ADD COLUMN category TEXT');
+  env.PUBLISH_TOKEN='token-do-bot-0123456789';
+  oferta('ml1','Fritadeira Sem Óleo 4,2l Cadence',183.99,'Mercado Livre');
+  oferta('sh1','Air Fryer Britânia 4,2L',209.9,'Shopee');
+  oferta('velha','Air Fryer Philco 4L',150,'Amazon',{visto:AGORA-4*86400});
+  oferta('fora','Air Fryer Mondial 4L',150,'Amazon',{availability:'unavailable'});
+  oferta('ali','Air Fryer 4L',150,'AliExpress');
+  oferta('cre','Creatina 300g',30,'Shopee');
+  const pedir=(tema,token=env.PUBLISH_TOKEN)=>rota({env,request:new Request(`https://s/api/tema-ofertas?tema=${tema}`,{headers:{Authorization:`Bearer ${token}`}})});
+  assert.equal((await pedir('air_fryer','outro')).status,401);
+  assert.equal((await pedir('toString')).status,400);
+  const {ofertas}=await (await pedir('air_fryer')).json();
+  assert.deepEqual(ofertas.map(o=>o.id).sort(),['ml1','sh1']);
+  assert.ok('destination' in ofertas[0]);
+  assert.deepEqual((await (await pedir('creatina')).json()).ofertas.map(o=>o.id),['cre']);
+  // Todo assunto de thread do robô existe na rota.
+  const temas=[...ler('../../thread_semanal.py').matchAll(/^        "produtos": "(\w+)"/gm)].map(m=>m[1]);
+  assert.ok(temas.length>=2);
+  for(const tema of temas)assert.equal((await pedir(tema)).status,200,tema);
+});
