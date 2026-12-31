@@ -1,5 +1,6 @@
 import os
 import unittest
+from datetime import datetime
 from unittest.mock import patch
 
 import buffer_x
@@ -29,6 +30,36 @@ class BufferXTest(unittest.TestCase):
              patch.object(buffer_x.store, "posts_canal_desde", return_value=44), \
              patch.object(buffer_x, "vagas_reservadas", return_value=0):   # em dia de thread são menos
             self.assertTrue(buffer_x.pode_publicar())
+
+    def test_estreia_do_perfil_posta_pouco_por_duas_semanas(self):
+        def dia(d, mes=1, ano=2027):
+            return datetime(ano, mes, d, 15, tzinfo=buffer_x.turnos._FUSO)
+
+        def ritmo(agora):
+            return [buffer_x.cota_do_turno(t, agora) for t in ("manha", "tarde", "noite")]
+
+        with patch.object(buffer_x.config, "X_ESTREIA_EM", "2027-01-07"):
+            self.assertEqual([8, 15, 22], ritmo(dia(6)))        # ainda não estreou
+            for d, esperado, corte in ((7, [1, 2, 3], 80), (13, [1, 2, 3], 80),
+                                       (14, [3, 6, 7], 60), (20, [3, 6, 7], 60),
+                                       (21, [8, 15, 22], 0)):   # volta sozinho ao normal
+                self.assertEqual((esperado, corte), (ritmo(dia(d)), buffer_x.percentil_da_estreia(dia(d))), d)
+        with patch.object(buffer_x.config, "X_ESTREIA_EM", ""):
+            self.assertEqual(([8, 15, 22], 0), (ritmo(dia(7)), buffer_x.percentil_da_estreia(dia(7))))
+        # Data mal escrita: posta de menos, nunca 45 de uma vez.
+        with patch.object(buffer_x.config, "X_ESTREIA_EM", "07/01/2027"):
+            self.assertEqual([1, 2, 3], ritmo(dia(7)))
+
+    def test_estreia_segura_o_limite_do_turno(self):
+        hoje = datetime.now(buffer_x.turnos._FUSO).date().isoformat()
+        with patch.object(buffer_x.config, "X_ESTREIA_EM", hoje), \
+             patch.object(buffer_x, "esta_configurada", return_value=True), \
+             patch.object(buffer_x, "vagas_reservadas", return_value=0), \
+             patch.object(buffer_x.turnos, "janela", return_value=("tarde", 100, 200)), \
+             patch.object(buffer_x.store, "posts_canal_desde", return_value=2), \
+             patch.object(buffer_x.store, "posts_canal_entre", side_effect=[1, 2]):
+            self.assertTrue(buffer_x.pode_publicar())
+            self.assertFalse(buffer_x.pode_publicar())
 
     def configuracao(self):
         return patch.dict(os.environ, {

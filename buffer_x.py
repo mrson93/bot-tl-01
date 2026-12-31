@@ -3,6 +3,7 @@ import os
 import re
 
 import buffer_facebook as buffer_api
+import config
 import feed_card
 import seguranca
 import texto_curto
@@ -10,7 +11,7 @@ import telegram_poster as fmt
 import store
 import turnos
 import time
-from datetime import datetime
+from datetime import date, datetime
 
 
 NOME = "X"
@@ -74,6 +75,37 @@ def esta_configurada() -> bool:
     return bool(len(_chave()) >= 20 and _CHANNEL_ID.fullmatch(_canal()))
 
 
+# Ritmo da estreia de um perfil: (até o dia, ofertas por turno, percentil da nota).
+# Com os posts fixos do dia (cupons, oferta do dia e "Espere um pouco", uns 4),
+# dá perto de 10 por dia na 1ª semana e de 20 na 2ª.
+ESTREIA = (
+    (7, {"manha": 1, "tarde": 2, "noite": 3}, 80),
+    (14, {"manha": 3, "tarde": 6, "noite": 7}, 60),
+)
+
+
+def _estreia(agora=None):
+    """A fase da estreia de hoje, ou None no ritmo normal."""
+    if not config.X_ESTREIA_EM:
+        return None
+    try:
+        inicio = date.fromisoformat(config.X_ESTREIA_EM)
+    except ValueError:
+        return ESTREIA[0]   # data mal escrita: melhor postar de menos
+    dias = ((agora or datetime.now(turnos._FUSO)).date() - inicio).days
+    return next((fase for fase in ESTREIA if 0 <= dias < fase[0]), None)
+
+
+def cota_do_turno(turno, agora=None) -> int:
+    fase = _estreia(agora)
+    return fase[1][turno] if fase else turnos.COTAS[NOME][turno]
+
+
+def percentil_da_estreia(agora=None) -> float:
+    fase = _estreia(agora)
+    return fase[2] if fase else 0
+
+
 def vagas_reservadas() -> int:
     """No dia da thread, o dono posta à mão e os posts dele contam no limite do X."""
     import thread_semanal  # aqui dentro: ela também usa este módulo
@@ -83,7 +115,7 @@ def vagas_reservadas() -> int:
 def pode_publicar() -> bool:
     turno, inicio, fim = turnos.janela()
     return (esta_configurada()
-            and store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[NOME][turno]
+            and store.posts_canal_entre(NOME, inicio, fim) < cota_do_turno(turno)
             and store.posts_canal_desde(NOME, time.time() - 86400) < 45 - vagas_reservadas()
             and buffer_api.pode_chamar())
 

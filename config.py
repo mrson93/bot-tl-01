@@ -99,6 +99,9 @@ BUFFER_MAX_CHAMADAS_DIA = max(0, _int("BUFFER_MAX_CHAMADAS_DIA", 90))
 # aceita até 50 de conta não verificada, então uma parte pequena fica de fora.
 BUFFER_NOTA_PERCENTIL = max(0.0, min(95.0, _float("BUFFER_NOTA_PERCENTIL", 20)))
 BUFFER_CANAIS = ("Facebook", "X")
+# Perfil novo no X: dia da estreia (AAAA-MM-DD). Nas duas primeiras semanas o
+# bot posta pouco e só as melhores (buffer_x.ESTREIA). Vazio: ritmo normal.
+X_ESTREIA_EM = _get("X_ESTREIA_EM")
 # Oferta que teve cliques de verdade volta uma vez no dia seguinte, em outro
 # horário, se o preço não subiu.
 REPOST_CLICADAS_ATIVO = _bool("REPOST_CLICADAS_ATIVO", True)

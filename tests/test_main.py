@@ -885,6 +885,10 @@ class MainTest(unittest.TestCase):
              patch.object(main, "pontuacao", side_effect=lambda o: o["nota"]):
             self.assertTrue(main.merece_buffer({"nota": 80}))
             self.assertFalse(main.merece_buffer({"nota": 40}))
+            # Estreia do perfil no X: poucas vagas, corte mais alto.
+            with patch.object(main.buffer_x, "percentil_da_estreia", return_value=80):
+                self.assertFalse(main.merece_buffer({"nota": 80}))
+                self.assertTrue(main.merece_buffer({"nota": 95}))
         # Com pouco histórico, ninguém é barrado.
         with patch.object(main.store, "notas_publicadas", return_value=historico[:5]):
             self.assertTrue(main.merece_buffer({"nota": 1}))
