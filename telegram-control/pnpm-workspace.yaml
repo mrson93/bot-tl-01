@@ -1,3 +1,7 @@
 allowBuilds:
   esbuild: true
   workerd: true
+# O miniflare (dentro do wrangler) prende a ws numa versao com falha conhecida.
+# Tirar quando o wrangler passar a trazer a 8.23.4 ou mais nova.
+overrides:
+  ws: 8.23.4
