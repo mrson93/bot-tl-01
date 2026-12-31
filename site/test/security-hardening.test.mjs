@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {onRequestPost as feedback} from '../functions/api/feedback.js';
@@ -68,6 +69,15 @@ test('visualização exige JSON limitado e deduplica métricas',async()=>{
   assert.equal(first.status,202);
   assert.equal(duplicate.status,202);
   assert.equal(DB.state.metricBatches,1);
+});
+
+test('visualização conta as páginas de preço e recusa endereço desconhecido',async()=>{
+  const DB=database(),env={DB,ABUSE_HASH_SECRET:'s'.repeat(32)};
+  const ver=path=>view({request:publicRequest('/api/view',{path,source:'direct'}),env}).then(r=>r.status);
+  for(const path of ['/raio-x','/conferir','/precos','/quedas-de-hoje'])assert.equal(await ver(path),202,path);
+  assert.equal(await ver('/raio-x/outra'),400);
+  const inicio=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+  for(const link of ['/conferir','/raio-x'])assert.ok(inicio.includes(`<a href="${link}">`),link);
 });
 
 test('busca registra só o resultado agregado e deduplica por visitante',async()=>{

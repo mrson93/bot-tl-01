@@ -1,7 +1,7 @@
 import {claimPublicAction} from '../_abuse.js';
 import {json,readJsonLimited} from '../_lib.js';
 
-const ALLOWED=/^\/(?:$|stories$|blog(?:\/[^/?#]{1,100})?$|oferta\/[^/?#]{1,200}$|cupons$|quedas-de-preco$|menores-precos$|mais-acessadas$|mais-vendidos$|categorias\/[^/?#]{1,80}$|lojas\/[^/?#]{1,80}$|faixas-de-preco\/(?:ate-50|de-50-a-100|de-100-a-200|acima-de-200)$)/;
+const ALLOWED=/^\/(?:$|stories$|blog(?:\/[^/?#]{1,100})?$|oferta\/[^/?#]{1,200}$|cupons$|conferir$|raio-x$|precos$|quedas-de-hoje$|quedas-de-preco$|menores-precos$|mais-acessadas$|mais-vendidos$|categorias\/[^/?#]{1,80}$|lojas\/[^/?#]{1,80}$|faixas-de-preco\/(?:ate-50|de-50-a-100|de-100-a-200|acima-de-200)$)/;
 const SOURCES=new Set(['facebook','instagram','telegram','bluesky','x','whatsapp','google','bing','direct','other']);
 
 function saoPauloDay() {
