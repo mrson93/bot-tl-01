@@ -96,10 +96,12 @@ no seu navegador, logado, e o bot usa essa cópia (até 3 h de idade,
   a página uma vez e devolve nome, foto e preço para a prévia. Sem pedido, não
   abre página nenhuma. Shopee e AliExpress não passam por aqui (vão pela API).
 - **Janela do bot (2.10.0).** As guias abrem numa janela só da extensão,
-  minimizada, e não na que você está usando. Ela fica aberta com uma página fixa
-  (`trabalho.html`). Se você fechar, a leitura seguinte cria outra; se abrir, ela
-  volta a minimizar na primeira leitura depois que você sair dela. Reaberta junto
-  com o navegador, minimiza sozinha. Uma guia sua aberta ali faz a janela
+  minimizada, e não na que você está usando. Uma página fixa (`trabalho.html`)
+  segura a janela enquanto há leitura e (2.11.0) 15 s depois da última ela fecha
+  inteira, sem deixar nada minimizado. A janela em que você estiver não é fechada.
+  Recarregar a extensão com a janela aberta deixava uma guia em branco minimizada
+  (o navegador troca a página da extensão por ela): agora essa também é fechada.
+  Reaberta junto com o navegador, minimiza sozinha. Uma guia sua aberta ali faz a janela
   virar sua, e a extensão cria outra. Sem conseguir criar a janela, a guia abre em
   segundo plano na sua, como antes.
 - **Guia esquecida (2.3.2).** Se a leitura for interrompida (Mac dormindo,

@@ -4,7 +4,7 @@
 import * as ml from "./mercadolivre/rotinas.js";
 import * as amazon from "./amazon/rotinas.js";
 import * as conferencia from "./conferencia.js";
-import { conferirToken, fecharEsquecidas } from "./comum.js";
+import { conferirToken, fecharEsquecidas, fecharJanelaParada, fecharSobraDaRecarga } from "./comum.js";
 import { minhaVez } from "./vez.js";
 
 export const LOJAS = [ml, amazon, conferencia];
@@ -27,10 +27,11 @@ export async function garantirAgendamento(agora = Date.now()) {
 
 if (globalThis.chrome?.runtime?.onInstalled) {
   const iniciar = () => { garantirAgendamento(); amazon.mostrarEstadoDaBusca(); };
-  chrome.runtime.onInstalled.addListener(iniciar);
+  chrome.runtime.onInstalled.addListener(() => { iniciar(); fecharSobraDaRecarga().catch(() => {}); });
   chrome.runtime.onStartup.addListener(iniciar);
   chrome.alarms.onAlarm.addListener(async (alarme) => {
     await fecharEsquecidas();   // guia que sobrou de uma leitura interrompida
+    await fecharJanelaParada();   // e a janela, se a extensão foi suspensa antes de fechá-la
     if (ROTINAS[alarme.name] && await minhaVez()) ROTINAS[alarme.name](false);
   });
   // Toda vez que a extensão acorda (alarme, mensagem, aba): os alarmes existem?

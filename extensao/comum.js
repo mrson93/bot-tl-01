@@ -107,12 +107,14 @@ function anotarGuias(mudar) {
 
 // --- Janela do bot -----------------------------------------------------------
 // As guias abrem numa janela só da extensão, minimizada, e não na que você está
-// usando. Ela fica aberta o tempo todo, segura por uma página fixa: criar e fechar
-// uma janela por leitura repetiria a animação de minimizar o dia inteiro.
+// usando. Uma página fixa segura a janela entre uma leitura e a seguinte; sem
+// nenhuma leitura por ESPERA_FECHAR_MS, a janela inteira fecha.
 export const PAGINA_JANELA = "trabalho.html";
+export const ESPERA_FECHAR_MS = 15 * 1000;   // menos que os 30 s em que o navegador suspende a extensão
 let filaJanela = Promise.resolve();   // uma guia por vez: duas leituras juntas criariam duas janelas
+let relogioJanela = null;
 
-async function janelaDoBot() {
+async function abrirJanela() {
   const url = chrome.runtime.getURL(PAGINA_JANELA);
   const [fixa] = await chrome.tabs.query({ url });
   if (fixa) {
@@ -128,8 +130,48 @@ async function janelaDoBot() {
     await chrome.tabs.remove(fixa.id);
   }
   const nova = await chrome.windows.create({ url, state: "minimized", focused: false });
+  await chrome.storage.local.set({ janelaDoBot: nova.id }).catch(() => {});
   if (nova.state !== "minimized") await minimizar(nova.id);
   return nova.id;
+}
+
+// Fecha a janela do bot se nenhuma leitura usa uma guia dela. Fica para a próxima
+// vez se você estiver nela ou se sobrou guia de uma leitura interrompida.
+export function fecharJanelaParada() {
+  const vez = filaJanela.then(async () => {
+    if (emUso.size) return false;
+    const [fixa] = await chrome.tabs.query({ url: chrome.runtime.getURL(PAGINA_JANELA) });
+    if (!fixa) return false;
+    const janela = await chrome.windows.get(fixa.windowId);
+    if (janela.focused && janela.state !== "minimized") return false;
+    const { guiasAbertas = {} } = await chrome.storage.local.get("guiasAbertas");
+    const outras = (await chrome.tabs.query({ windowId: fixa.windowId })).filter(({ id }) => id !== fixa.id);
+    if (outras.some(({ id }) => guiasAbertas[id])) return false;
+    await chrome.tabs.remove(fixa.id);   // era a última guia: a janela fecha junto; com guia sua, ela fica
+    return true;
+  });
+  filaJanela = vez.catch(() => {});
+  return vez.catch(() => false);
+}
+
+function agendarFechamento() {
+  clearTimeout(relogioJanela);
+  if (!emUso.size) relogioJanela = setTimeout(fecharJanelaParada, ESPERA_FECHAR_MS);
+  relogioJanela?.unref?.();   // só existe nos testes (Node)
+}
+
+// Ao recarregar a extensão, o navegador não fecha a janela do bot: troca a página
+// fixa por uma nova guia em branco. Só essa janela, ainda minimizada e com uma guia
+// só, é fechada.
+export async function fecharSobraDaRecarga() {
+  const { janelaDoBot: id } = await chrome.storage.local.get("janelaDoBot");
+  const [fixa] = await chrome.tabs.query({ url: chrome.runtime.getURL(PAGINA_JANELA) });
+  if (!id || fixa?.windowId === id) return false;   // a página fixa está lá: é a janela de uma leitura de agora
+  await chrome.storage.local.set({ janelaDoBot: 0 });
+  const janela = await chrome.windows.get(id, { populate: true }).catch(() => null);
+  if (janela?.state !== "minimized" || janela.tabs?.length !== 1) return false;
+  await chrome.windows.remove(id);
+  return true;
 }
 
 const minimizar = (id) => chrome.windows.update(id, { state: "minimized" }).catch(() => {});
@@ -137,7 +179,8 @@ const minimizar = (id) => chrome.windows.update(id, { state: "minimized" }).catc
 // Sem a janela do bot, a guia abre em segundo plano na sua: a leitura não para.
 function criarGuia(url) {
   const vez = filaJanela.then(async () => {
-    const windowId = await janelaDoBot().catch(() => null);
+    clearTimeout(relogioJanela);
+    const windowId = await abrirJanela().catch(() => null);
     const naJanela = windowId && await chrome.tabs.create({ url, active: false, windowId }).catch(() => null);
     const aba = naJanela || await chrome.tabs.create({ url, active: false });
     emUso.add(aba.id);
@@ -157,6 +200,7 @@ export async function fecharGuia(id) {
   await chrome.tabs.remove(id).catch(() => {});
   emUso.delete(id);
   await anotarGuias((guias) => { delete guias[id]; }).catch(() => {});
+  agendarFechamento();
 }
 
 // A guia foi aberta pela extensão? Se sim, renova o prazo (vai ser usada agora).

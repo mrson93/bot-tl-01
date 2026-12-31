@@ -228,7 +228,8 @@ function chromeComJanelas({nasce='minimized'}={}){
     runtime:{getURL:nome=>`chrome-extension://bot/${nome}`},
     windows:{
       async create({url,state,focused}){assert.equal(state,'minimized');assert.equal(focused,false);const j={id:janela++,state:nasce,focused:false};janelas.set(j.id,j);abas.push({id:aba++,windowId:j.id,url,active:true});return {...j};},
-      async get(id){if(!janelas.has(id))throw new Error('No window');return {...janelas.get(id)};},
+      async get(id,{populate}={}){if(!janelas.has(id))throw new Error('No window');return {...janelas.get(id),...(populate?{tabs:abas.filter(x=>x.windowId===id).map(({id})=>({id}))}:{})};},
+      async remove(id){for(const x of abas.filter(y=>y.windowId===id))abas.splice(abas.indexOf(x),1);janelas.delete(id);},
       async update(id,info){if(!janelas.has(id))throw new Error('No window');Object.assign(janelas.get(id),info);},
     },
     tabs:{
@@ -307,6 +308,63 @@ test('2.10.0: guia que sobrou como a ativa da janela minimizada também é fecha
   assert.equal((await n.c.tabs.get(guia.id)).active,true);
   assert.equal(await fecharEsquecidas(Date.now()+GUIA_ESQUECIDA_MS+1000),1);
   assert.deepEqual([...n.janelas.keys()],[1]);
+});
+
+test('2.11.0: acabou a leitura, a janela do bot fecha inteira; com leitura em andamento, não',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const passar=async ms=>{t.mock.timers.tick(ms);for(let i=0;i<30;i++)await Promise.resolve();};
+  const {abrirGuia,fecharGuia,fecharJanelaParada,ESPERA_FECHAR_MS}=await import('../../extensao/comum.js?janela6');
+  assert.ok(ESPERA_FECHAR_MS<30000);                   // o navegador suspende a extensão parada aos 30 s
+  const n=chromeComJanelas();
+  const [a,b]=await Promise.all([abrirGuia(ML_INICIO),abrirGuia(AMZ_OFERTAS)]);
+  await fecharGuia(a.id);await passar(ESPERA_FECHAR_MS+1);
+  assert.equal(await fecharJanelaParada(),false);
+  assert.equal(n.janelas.size,2);                      // a outra guia ainda está sendo lida
+  await fecharGuia(b.id);await passar(ESPERA_FECHAR_MS-1000);
+  const c=await abrirGuia(ML_INICIO);                  // leitura em seguida usa a mesma janela
+  assert.equal(c.windowId,2);await passar(ESPERA_FECHAR_MS+1);
+  assert.equal(n.janelas.size,2);
+  await fecharGuia(c.id);await passar(ESPERA_FECHAR_MS+1);
+  assert.deepEqual([...n.janelas.keys()],[1]);         // só a sua
+  assert.deepEqual(n.abas.map(x=>x.id),[1]);
+});
+
+test('2.11.0: a janela em que você está e a guia sua não são fechadas',async()=>{
+  const {abrirGuia,fecharGuia,fecharJanelaParada}=await import('../../extensao/comum.js?janela7');
+  const n=chromeComJanelas();
+  await fecharGuia((await abrirGuia(ML_INICIO)).id);
+  Object.assign(n.janelas.get(2),{state:'normal',focused:true});
+  assert.equal(await fecharJanelaParada(),false);
+  n.janelas.get(2).focused=false;
+  n.abas.push({id:90,windowId:2,url:'https://exemplo.com/link',active:false});
+  assert.equal(await fecharJanelaParada(),true);       // sai só a página fixa
+  assert.deepEqual(n.abas.map(x=>x.id),[1,90]);
+  assert.equal(await fecharJanelaParada(),false);
+  // Guia de uma leitura interrompida: espera os 10 min de fecharEsquecidas.
+  const outra=await import('../../extensao/comum.js?janela7reiniciada');
+  const guia=await abrirGuia(AMZ_OFERTAS);
+  assert.equal(await outra.fecharJanelaParada(),false);
+  assert.equal(await outra.fecharEsquecidas(Date.now()+outra.GUIA_ESQUECIDA_MS+1000),1);
+  assert.equal(await outra.fecharJanelaParada(),true);
+  assert.deepEqual([...n.janelas.keys()],[1,2]);
+  assert.ok(guia.windowId===3);
+});
+
+test('2.11.0: recarregar a extensão não deixa guia em branco minimizada',async()=>{
+  const {abrirGuia,fecharGuia,fecharSobraDaRecarga}=await import('../../extensao/comum.js?janela8');
+  const n=chromeComJanelas(),recarregar=()=>{n.fixas()[0].url='chrome://newtab/';};   // é o que o navegador faz
+  assert.equal(await fecharSobraDaRecarga(),false);
+  await fecharGuia((await abrirGuia(ML_INICIO)).id);
+  assert.equal(await fecharSobraDaRecarga(),false);    // a página fixa ainda está lá
+  recarregar();
+  assert.equal(await fecharSobraDaRecarga(),true);
+  assert.deepEqual([...n.janelas.keys()],[1]);
+  assert.equal(await fecharSobraDaRecarga(),false);
+  for(const mudar of [()=>{n.janelas.get(3).state='normal';},()=>{n.abas.push({id:91,windowId:4,url:'https://exemplo.com/',active:false});}]){
+    await fecharGuia((await abrirGuia(ML_INICIO)).id);recarregar();mudar();
+    assert.equal(await fecharSobraDaRecarga(),false);  // você abriu a janela ou pôs guia nela: é sua
+  }
+  assert.deepEqual([...n.janelas.keys()],[1,3,4]);
 });
 
 test('2.10.0: Brave reabre a janela do bot e a página fixa a minimiza; com guia sua, não',async()=>{
