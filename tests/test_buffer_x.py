@@ -1,6 +1,6 @@
 import os
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import buffer_x
@@ -39,7 +39,6 @@ class BufferXTest(unittest.TestCase):
             return [buffer_x.cota_do_turno(t, agora) for t in ("manha", "tarde", "noite")]
 
         with patch.object(buffer_x.config, "X_ESTREIA_EM", "2027-01-07"):
-            self.assertEqual([8, 15, 22], ritmo(dia(6)))        # ainda não estreou
             for d, esperado, corte in ((7, [1, 2, 3], 80), (13, [1, 2, 3], 80),
                                        (14, [3, 6, 7], 60), (20, [3, 6, 7], 60),
                                        (21, [8, 15, 22], 0)):   # volta sozinho ao normal
@@ -49,6 +48,18 @@ class BufferXTest(unittest.TestCase):
         # Data mal escrita: posta de menos, nunca 45 de uma vez.
         with patch.object(buffer_x.config, "X_ESTREIA_EM", "07/01/2027"):
             self.assertEqual([1, 2, 3], ritmo(dia(7)))
+
+    def test_nada_sai_no_x_antes_da_estreia(self):
+        hoje = datetime.now(buffer_x.turnos._FUSO).date()
+        with self.configuracao():
+            for data, ligado in ((hoje + timedelta(days=1), False), (hoje, True), (hoje - timedelta(days=30), True)):
+                with patch.object(buffer_x.config, "X_ESTREIA_EM", data.isoformat()):
+                    self.assertEqual(ligado, buffer_x.esta_configurada(), data)
+            with patch.object(buffer_x.config, "X_ESTREIA_EM", ""):
+                self.assertTrue(buffer_x.esta_configurada())
+            with patch.object(buffer_x.config, "X_ESTREIA_EM", (hoje + timedelta(days=1)).isoformat()), \
+                 self.assertRaises(RuntimeError):
+                buffer_x.postar_cupom({"id": "c1"}, "https://canaltabarato.com.br/cupons")
 
     def test_estreia_segura_o_limite_do_turno(self):
         hoje = datetime.now(buffer_x.turnos._FUSO).date().isoformat()

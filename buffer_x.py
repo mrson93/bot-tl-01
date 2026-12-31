@@ -71,8 +71,21 @@ def _da_oferta(texto: str) -> str:
     return f"{texto.rstrip()}\n\n{fmt.com_ad(HASHTAG)}"
 
 
+def _dias_de_estreia(agora=None):
+    """Dias desde a estreia do perfil (negativo antes dela); None sem data marcada."""
+    if not config.X_ESTREIA_EM:
+        return None
+    try:
+        inicio = date.fromisoformat(config.X_ESTREIA_EM)
+    except ValueError:
+        return 0   # data mal escrita: melhor postar de menos
+    return ((agora or datetime.now(turnos._FUSO)).date() - inicio).days
+
+
 def esta_configurada() -> bool:
-    return bool(len(_chave()) >= 20 and _CHANNEL_ID.fullmatch(_canal()))
+    """Antes do dia da estreia nada sai no X: nem oferta, nem cupom, nem campanha."""
+    return bool(len(_chave()) >= 20 and _CHANNEL_ID.fullmatch(_canal())
+                and (_dias_de_estreia() or 0) >= 0)
 
 
 # Ritmo da estreia de um perfil: (até o dia, ofertas por turno, percentil da nota).
@@ -86,14 +99,8 @@ ESTREIA = (
 
 def _estreia(agora=None):
     """A fase da estreia de hoje, ou None no ritmo normal."""
-    if not config.X_ESTREIA_EM:
-        return None
-    try:
-        inicio = date.fromisoformat(config.X_ESTREIA_EM)
-    except ValueError:
-        return ESTREIA[0]   # data mal escrita: melhor postar de menos
-    dias = ((agora or datetime.now(turnos._FUSO)).date() - inicio).days
-    return next((fase for fase in ESTREIA if 0 <= dias < fase[0]), None)
+    dias = _dias_de_estreia(agora)
+    return None if dias is None else next((fase for fase in ESTREIA if 0 <= dias < fase[0]), None)
 
 
 def cota_do_turno(turno, agora=None) -> int:
