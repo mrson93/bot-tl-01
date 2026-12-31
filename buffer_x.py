@@ -71,46 +71,19 @@ def _da_oferta(texto: str) -> str:
     return f"{texto.rstrip()}\n\n{fmt.com_ad(HASHTAG)}"
 
 
-def _dias_de_estreia(agora=None):
-    """Dias desde a estreia do perfil (negativo antes dela); None sem data marcada."""
+def _estreou(agora=None) -> bool:
+    """Perfil novo com dia marcado para começar: antes dele, nada sai no X."""
     if not config.X_ESTREIA_EM:
-        return None
+        return True
     try:
         inicio = date.fromisoformat(config.X_ESTREIA_EM)
     except ValueError:
-        return 0   # data mal escrita: melhor postar de menos
-    return ((agora or datetime.now(turnos._FUSO)).date() - inicio).days
+        return False   # data mal escrita: melhor parado do que no dia errado
+    return (agora or datetime.now(turnos._FUSO)).date() >= inicio
 
 
 def esta_configurada() -> bool:
-    """Antes do dia da estreia nada sai no X: nem oferta, nem cupom, nem campanha."""
-    return bool(len(_chave()) >= 20 and _CHANNEL_ID.fullmatch(_canal())
-                and (_dias_de_estreia() or 0) >= 0)
-
-
-# Ritmo da estreia de um perfil: (até o dia, ofertas por turno, percentil da nota).
-# Com os posts fixos do dia (cupons, oferta do dia e "Espere um pouco", uns 4),
-# dá perto de 10 por dia na 1ª semana e de 20 na 2ª.
-ESTREIA = (
-    (7, {"manha": 1, "tarde": 2, "noite": 3}, 80),
-    (14, {"manha": 3, "tarde": 6, "noite": 7}, 60),
-)
-
-
-def _estreia(agora=None):
-    """A fase da estreia de hoje, ou None no ritmo normal."""
-    dias = _dias_de_estreia(agora)
-    return None if dias is None else next((fase for fase in ESTREIA if 0 <= dias < fase[0]), None)
-
-
-def cota_do_turno(turno, agora=None) -> int:
-    fase = _estreia(agora)
-    return fase[1][turno] if fase else turnos.COTAS[NOME][turno]
-
-
-def percentil_da_estreia(agora=None) -> float:
-    fase = _estreia(agora)
-    return fase[2] if fase else 0
+    return bool(len(_chave()) >= 20 and _CHANNEL_ID.fullmatch(_canal()) and _estreou())
 
 
 def vagas_reservadas() -> int:
@@ -122,7 +95,7 @@ def vagas_reservadas() -> int:
 def pode_publicar() -> bool:
     turno, inicio, fim = turnos.janela()
     return (esta_configurada()
-            and store.posts_canal_entre(NOME, inicio, fim) < cota_do_turno(turno)
+            and store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[NOME][turno]
             and store.posts_canal_desde(NOME, time.time() - 86400) < 45 - vagas_reservadas()
             and buffer_api.pode_chamar())
 

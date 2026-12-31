@@ -1984,13 +1984,12 @@ def merece_buffer(oferta: dict) -> bool:
 
     Compara a nota com as das últimas publicadas da mesma loja, para cada rede
     receber as melhores de todas (a nota da Shopee, com comissão, é sempre
-    maior). Com pouco histórico (menos de 20), todas passam. Na estreia de um
-    perfil do X o corte sobe: são poucas vagas por dia.
+    maior). Com pouco histórico (menos de 20), todas passam.
     """
     if "_buffer" in oferta:
         return oferta["_buffer"]
     notas = sorted(store.notas_publicadas(oferta.get("fonte")))
-    percentil = max(config.BUFFER_NOTA_PERCENTIL, buffer_x.percentil_da_estreia())
+    percentil = config.BUFFER_NOTA_PERCENTIL
     if percentil <= 0 or len(notas) < 20:
         oferta["_buffer"] = True
     else:
