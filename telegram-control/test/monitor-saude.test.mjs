@@ -101,6 +101,16 @@ test("/cupom: valida loja, código, data e link de afiliado", () => {
   assert.match(parseCupom("Shopee | <b> | algo bom | 30/11 | https://shopee.com.br/x", agora).erro, /Código inválido/);
 });
 
+test("/cupom: validade sem ano escrita em dezembro vale para o janeiro seguinte", () => {
+  const em = (dia) => Math.floor(Date.parse(`${dia}T15:00:00-03:00`) / 1000);
+  const ler = (validade, dia) => parseCupom(`Shopee | X1 | algo bom | ${validade} | https://shopee.com.br/x`, em(dia));
+  assert.equal(ler("05/01", "2026-12-31").expira, em("2027-01-05") + 32399);   // 23h59min59 do dia 5
+  assert.equal(ler("31/12", "2026-12-31").expira, em("2026-12-31") + 32399);
+  assert.equal(ler("05/01", "2027-01-02").expira, em("2027-01-05") + 32399);
+  assert.match(ler("30/12", "2026-12-31").erro, /já passou/);
+  assert.match(ler("05/01/2026", "2026-12-31").erro, /já passou/);
+});
+
 test("/cupom grava no banco; /cupons lista; /cupom_apagar tira", async () => {
   const consultas = [];
   const db = { prepare(sql) { return { args: [], bind(...a) { this.args = a; return this; },
@@ -109,7 +119,7 @@ test("/cupom grava no banco; /cupons lista; /cupom_apagar tira", async () => {
     async first() { return null; } }; } };
   const respostas = [];
   const rodar = (name, rawText) => handleMonitorCommand({ name, rawText, env: { MONITOR_DB: db }, reply: async (t) => respostas.push(t), dispatch: async () => {} });
-  await rodar("cupom", "/cupom Shopee | BLACK20 | R$ 20 off acima de R$ 100 | 30/12 | https://s.shopee.com.br/abc");
+  await rodar("cupom", "/cupom Shopee | BLACK20 | R$ 20 off acima de R$ 100 | 30/12/2099 | https://s.shopee.com.br/abc");
   const insert = consultas.find(([sql]) => sql.includes("INSERT INTO coupons"));
   assert.deepEqual(insert[1].slice(1, 7), ["Shopee", "BLACK20", "R$ 20 off acima de R$ 100", "code", "R$ 20 off acima de R$ 100", "https://s.shopee.com.br/abc"]);
   assert.match(respostas[0], /✅ Cupom [a-z0-9]{6} no site/);

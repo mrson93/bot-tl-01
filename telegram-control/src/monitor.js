@@ -278,6 +278,7 @@ const LOJAS_CUPOM = {
   aliexpress: { nome: "AliExpress", hosts: ["s.click.aliexpress.com"] },
 };
 
+const VIRADA_S = 90 * 86400;   // até onde uma validade sem ano pode cair no ano seguinte
 export function parseCupom(texto, agora, aleatorio = () => crypto.getRandomValues(new Uint32Array(1))[0]) {
   const partes = String(texto || "").split("|").map((p) => p.trim());
   if (partes.length !== 5) return { erro: "Faltam campos: são 5, separados por |." };
@@ -290,9 +291,12 @@ export function parseCupom(texto, agora, aleatorio = () => crypto.getRandomValue
   const data = validade.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
   if (!data) return { erro: "Validade no formato dd/mm (ou dd/mm/aaaa)." };
   const hoje = new Date(agora * 1000);
-  const ano = Number(data[3]) || Number(diaBrasilia(hoje).slice(0, 4));
+  const anoAtual = Number(diaBrasilia(hoje).slice(0, 4));
   // Fim do dia em Brasília (UTC-3).
-  const expira = Math.floor(Date.UTC(ano, Number(data[2]) - 1, Number(data[1]), 23, 59, 59) / 1000) + 3 * 3600;
+  const fimDoDia = (ano) => Math.floor(Date.UTC(ano, Number(data[2]) - 1, Number(data[1]), 23, 59, 59) / 1000) + 3 * 3600;
+  let expira = fimDoDia(Number(data[3]) || anoAtual);
+  // Sem ano, "05/01" escrito em dezembro é o janeiro que vem, não o que passou.
+  if (!data[3] && expira <= agora && fimDoDia(anoAtual + 1) - agora < VIRADA_S) expira = fimDoDia(anoAtual + 1);
   const conferida = new Date((expira - 3 * 3600) * 1000);
   if (conferida.getUTCDate() !== Number(data[1]) || conferida.getUTCMonth() !== Number(data[2]) - 1) return { erro: "Essa data não existe." };
   if (expira <= agora) return { erro: "Essa validade já passou." };
