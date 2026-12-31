@@ -6,8 +6,8 @@ import buffer_x
 
 class HashtagXTest(unittest.TestCase):
     def test_hashtag_no_fim_e_texto_dentro_de_280(self):
-        self.assertEqual("oferta\n\n#SDV #ofertas", buffer_x._com_hashtag("oferta\n"))
-        self.assertEqual("já tem\n\n#SDV #ofertas", buffer_x._com_hashtag("já tem\n\n#SDV #ofertas"))
+        self.assertEqual("oferta\n\n#ofertas", buffer_x._com_hashtag("oferta\n"))
+        self.assertEqual("já tem\n\n#ofertas", buffer_x._com_hashtag("já tem\n\n#ofertas"))
         oferta = {"oferta_id": "o1", "productName": "Produto com nome enorme " * 20, "price": 99.9,
                   "priceDiscountRate": 40, "fonte": "Amazon"}
         with patch.object(buffer_x, "esta_configurada", return_value=True), \
@@ -21,8 +21,8 @@ class HashtagXTest(unittest.TestCase):
         for chamada in no_canal.call_args_list:
             texto = chamada.args[0]
             self.assertLessEqual(buffer_x._comprimento_x(texto), 280)
-        self.assertTrue(no_canal.call_args_list[0].args[0].endswith("\n\n#SDV #ofertas #ad"))
-        self.assertTrue(no_canal.call_args_list[1].args[0].endswith("\n\n#SDV #ofertas"))
+        self.assertTrue(no_canal.call_args_list[0].args[0].endswith("\n\n#ofertas #ad"))
+        self.assertTrue(no_canal.call_args_list[1].args[0].endswith("\n\n#ofertas"))
 
     def test_vazio_desliga(self):
         with patch.object(buffer_x, "_SUFIXO", ""):
