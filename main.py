@@ -250,7 +250,7 @@ def publicar_assinatura_se_preciso(chave, agora=None, alertas_cupom=0, forcar=Fa
         destinos.append(("Telegram", getattr(telegram_poster, item["postar"])))
     if "Bluesky" in canais and bluesky.esta_configurada():
         destinos.append(("Bluesky", getattr(bluesky, item["postar"])))
-    if "X" in canais and buffer_x.esta_configurada() and hasattr(buffer_x, item["postar"]):
+    if "X" in canais and buffer_x.aceita_campanhas() and hasattr(buffer_x, item["postar"]):
         destinos.append(("X", getattr(buffer_x, item["postar"])))
     if (not getattr(config, item["ativo"]) or not getattr(config, item["url"])
             or not destinos):
@@ -352,8 +352,8 @@ def escolher_post_do_dia(agora):
 
 
 def publicar_post_do_dia_se_preciso(agora=None, forcar=False):
-    """Uma vez por dia, a melhor oferta vai ao Bluesky e ao X com o convite do
-    canal: quem quiser o link entra no Telegram."""
+    """Uma vez por dia, a melhor oferta vai ao Bluesky (e ao X, se ligado) com o
+    convite do canal: quem quiser o link entra no Telegram."""
     agora = agora or datetime.now(FUSO_BRASILIA)
     agora = (agora.replace(tzinfo=FUSO_BRASILIA) if agora.tzinfo is None
              else agora.astimezone(FUSO_BRASILIA))
@@ -365,7 +365,7 @@ def publicar_post_do_dia_se_preciso(agora=None, forcar=False):
     destinos = []
     if bluesky.esta_configurada():
         destinos.append(("Bluesky", bluesky.postar_post_do_dia))
-    if buffer_x.esta_configurada():
+    if buffer_x.aceita_campanhas():
         destinos.append(("X", buffer_x.postar_post_do_dia))
     data = agora.date().isoformat()
     if not forcar:

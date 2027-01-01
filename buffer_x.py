@@ -87,6 +87,11 @@ def esta_configurada() -> bool:
     return bool(len(_chave()) >= 20 and _CHANNEL_ID.fullmatch(_canal()) and _estreou())
 
 
+def aceita_campanhas() -> bool:
+    """Posts que não são oferta nem cupom (Raio-X, convites...) só com o dono ligando."""
+    return esta_configurada() and not config.X_SO_OFERTAS_E_CUPONS
+
+
 def vagas_reservadas() -> int:
     """No dia da thread, o dono posta à mão e os posts dele contam no limite do X."""
     import thread_semanal  # aqui dentro: ela também usa este módulo

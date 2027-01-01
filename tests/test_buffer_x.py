@@ -32,6 +32,32 @@ class BufferXTest(unittest.TestCase):
              patch.object(buffer_x, "vagas_reservadas", return_value=0):   # em dia de thread são menos
             self.assertTrue(buffer_x.pode_publicar())
 
+    def test_x_recebe_so_ofertas_e_cupons(self):
+        """Pedido do dono em 01/01/2027: sem Espere um pouco, Raio-X, oferta do dia e convite."""
+        import balanco_semanal
+        import espere
+        import main
+        quinta = datetime(2027, 1, 7, 18, 30, tzinfo=buffer_x.turnos._FUSO)
+        for so_ofertas in (True, False):
+            no_x = []
+            with self.subTest(so_ofertas), \
+                 patch.object(buffer_x.config, "X_SO_OFERTAS_E_CUPONS", so_ofertas), \
+                 patch.object(buffer_x, "esta_configurada", return_value=True), \
+                 patch.object(main.bluesky, "esta_configurada", return_value=False), \
+                 patch.object(main, "escolher_post_do_dia", return_value={
+                     "oferta_id": "a", "productName": "Fone", "price": 50, "priceDiscountRate": 40, "fonte": "Shopee"}), \
+                 patch.object(main.store, "campanha_enviada", return_value=False), \
+                 patch.object(main.store, "marcar_campanha_enviada"), \
+                 patch.object(buffer_x, "postar_post_do_dia", side_effect=lambda *a: no_x.append("dia")), \
+                 patch.object(buffer_x, "postar_convite_telegram", side_effect=lambda *a: no_x.append("convite")):
+                redes = [nome for m in (espere, balanco_semanal) for nome, _ in m._redes()]
+                main.publicar_post_do_dia_se_preciso(quinta.replace(hour=21))
+                main.publicar_assinatura_se_preciso("convite_telegram", quinta)
+                self.assertEqual(0 if so_ofertas else 2, redes.count("X"))
+                self.assertEqual([] if so_ofertas else ["dia", "convite"], no_x)
+                self.assertTrue(buffer_x.esta_configurada())   # ofertas e cupons seguem saindo
+        self.assertNotIn("X", main.config.CUPOM_REDES_RESUMO)
+
     def test_cupom_divide_as_vagas_com_as_ofertas_mas_nao_espera_o_turno(self):
         import store
         agora = int(time.time())

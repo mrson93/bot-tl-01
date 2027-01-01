@@ -102,6 +102,9 @@ BUFFER_CANAIS = ("Facebook", "X")
 # Perfil novo no X: quando ele começa a postar (AAAA-MM-DD ou AAAA-MM-DDTHH:MM,
 # hora de Brasília). Antes, nada sai no X; depois, ritmo normal. Vazio: sem data.
 X_ESTREIA_EM = _get("X_ESTREIA_EM")
+# Decisão do dono (01/01/2027): no X só ofertas e cupons. Ficam fora o "Espere um
+# pouco", o Raio-X, a oferta do dia e o convite do Telegram ("false" traz de volta).
+X_SO_OFERTAS_E_CUPONS = _bool("X_SO_OFERTAS_E_CUPONS", True)
 # Oferta que teve cliques de verdade volta uma vez no dia seguinte, em outro
 # horário, se o preço não subiu.
 REPOST_CLICADAS_ATIVO = _bool("REPOST_CLICADAS_ATIVO", True)

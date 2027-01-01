@@ -1,4 +1,4 @@
-"""Post próprio do canal (arte e texto) no Telegram, no Bluesky e no X.
+"""Post próprio do canal (arte e texto) no Telegram e no Bluesky (no X, só se o dono ligar).
 
 Serve ao Raio-X dos descontos e ao "Espere um pouco": sai uma vez por data em
 cada rede, e uma falha só repete na rede que falhou. Sem Facebook: por decisão
@@ -41,7 +41,7 @@ def redes(telegram, no_bsky, x):
     """[(nome, função(conteúdo, url, chave))] das redes ligadas."""
     todas = ((fmt.NOME, telegram, fmt.esta_configurada()),
              (bluesky.NOME, no_bsky, bluesky.esta_configurada()),
-             (buffer_x.NOME, x, buffer_x.esta_configurada()))
+             (buffer_x.NOME, x, buffer_x.aceita_campanhas()))
     return [rede[:2] for rede in todas if rede[2]]
 
 

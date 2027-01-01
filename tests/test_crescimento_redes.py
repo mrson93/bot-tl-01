@@ -72,6 +72,7 @@ class PostDoDiaTest(unittest.TestCase):
         enviados = []
         with patch.object(main.bluesky, "esta_configurada", return_value=True), \
              patch.object(main.buffer_x, "esta_configurada", return_value=True), \
+             patch.object(config, "X_SO_OFERTAS_E_CUPONS", False), \
              patch.object(main.bluesky, "postar_post_do_dia",
                           side_effect=lambda t, l, i: enviados.append(("Bluesky", l, i))), \
              patch.object(main.buffer_x, "postar_post_do_dia",

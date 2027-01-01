@@ -107,6 +107,7 @@ jobs:
       BUFFER_FACEBOOK_CHANNEL_ID: ${{ vars.BUFFER_FACEBOOK_CHANNEL_ID }}
       BUFFER_X_CHANNEL_ID: ${{ vars.BUFFER_X_CHANNEL_ID }}
       X_ESTREIA_EM: ${{ vars.X_ESTREIA_EM }}
+      X_SO_OFERTAS_E_CUPONS: ${{ vars.X_SO_OFERTAS_E_CUPONS || 'true' }}
       INSTAGRAM_STORIES_ATIVO: ${{ vars.INSTAGRAM_STORIES_ATIVO || 'false' }}
       INSTAGRAM_TRACKING_ID: "instagram"
       INSTAGRAM_USERNAME: "ofertascanaltabarato"

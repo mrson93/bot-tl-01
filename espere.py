@@ -1,6 +1,6 @@
 """Quadro "Espere um pouco": um produto conhecido que hoje está acima do preço normal dele.
 
-Uma vez por dia no Telegram, no Bluesky e no X, com o botão que cria o alerta
+Uma vez por dia no Telegram, no Bluesky (e no X, se ligado), com o botão que cria o alerta
 para quando ele voltar ao normal. Sem link de compra e sem nome da loja. Só a
 Shopee: é a loja que o bot confere ao vivo, na hora do post.
 """
