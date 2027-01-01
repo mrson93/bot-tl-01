@@ -303,7 +303,7 @@ class CuponsNasRedesTest(unittest.TestCase):
                    "CUPOM_REDES_RESUMO": {"Facebook"}, **config}
         with patch.multiple(main.config, **ajustes), \
              patch.object(main.site_publisher, "esta_configurado", return_value=False), \
-             patch.object(main, "canais_ativos", return_value=[x]):
+             patch.object(main, "CANAIS", [x]):
             return [main.publicar_cupons(cupons) for _ in range(rodadas)]
 
     @staticmethod
@@ -326,6 +326,28 @@ class CuponsNasRedesTest(unittest.TestCase):
         x.postar_cupom.assert_not_called()
         x.cabe_cupom.return_value = True
         self.assertEqual([1], self._publicar_no_x([self._cupom("C1")], x))
+
+    def test_cupom_sai_no_x_com_as_cotas_de_ofertas_do_canal_e_do_x_cheias(self):
+        """01/01/2027, 11h43: 10 ofertas no canal e 8 no X; o cupom ficou barrado até o meio-dia."""
+        import buffer_x
+        agora = int(main.time.time())
+        with patch.object(main, "CANAIS", [buffer_x]), \
+             patch.object(main.turnos, "janela", return_value=("manha", agora - 3600, agora + 3600)), \
+             patch.object(store, "posts_entre", return_value=10), \
+             patch.object(store, "posts_canal_entre", return_value=8), \
+             patch.object(store, "posts_canal_desde", return_value=9), \
+             patch.object(buffer_x, "esta_configurada", return_value=True), \
+             patch.object(buffer_x, "vagas_reservadas", return_value=0), \
+             patch.object(buffer_x.buffer_api, "pode_chamar", return_value=True), \
+             patch.object(buffer_x, "postar_cupom") as postar, \
+             patch.object(main, "cupons_do_radar", return_value=[self._cupom("C1"), self._cupom("C2")]), \
+             patch.object(main.site_publisher, "esta_configurado", return_value=False), \
+             patch.object(main.config, "CUPOM_ALERTA_SEPARADO", True), \
+             patch.object(main.conferencia, "pedir"), \
+             patch.object(main, "publicar_assinaturas_se_preciso", return_value=0):
+            self.assertEqual([], main.canais_ativos())       # oferta espera o próximo turno
+            self.assertEqual(1, main.rodar_uma_vez())        # cupom não espera
+            self.assertEqual("C1", postar.call_args.args[0]["codigo"])
 
     def test_cupom_recusado_duas_vezes_no_x_nao_gasta_mais_a_cota(self):
         x = Mock(NOME="X", TRACKING_ID="x", DUAS_TENTATIVAS=True)

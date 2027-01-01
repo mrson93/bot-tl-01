@@ -102,12 +102,15 @@ def fontes_ativas():
     return [f for f in FONTES if f.esta_configurada() and config.loja_ativa(f.NOME)]
 
 
-def canais_ativos():
+def canais_ativos(cupom=False):
+    """Canais com vaga agora. Com "cupom", o X usa a regra dele para cupons, que
+    não espera o próximo turno de ofertas (cabe_cupom)."""
     ativos = []
     for canal in CANAIS:
         if not canal.esta_configurada():
             continue
-        pode_publicar = getattr(canal, "pode_publicar", None)
+        pode_publicar = ((cupom and getattr(canal, "cabe_cupom", None))
+                         or getattr(canal, "pode_publicar", None))
         if callable(pode_publicar) and not pode_publicar():
             continue
         ativos.append(canal)
@@ -1547,14 +1550,13 @@ def publicar_cupons(cupons) -> int:
             continue
         # Poucos cupons por canal a cada rodada, até o teto do dia. As redes do
         # resumo (CUPOM_REDES_RESUMO) recebem um post só com vários cupons.
-        pendentes = [canal for canal in canais_ativos()
+        pendentes = [canal for canal in canais_ativos(cupom=True)
                      if hasattr(canal, "postar_cupom")
                      and canal.NOME not in redes_do_resumo()
                      and nesta_rodada.get(canal.NOME, 0) < limite_da_rodada(canal.NOME)
                      and (limite_do_canal(canal.NOME) is None
                           or ja_feitos(canal.NOME) < limite_do_canal(canal.NOME))
-                     and store.cupom_pendente(cupom["id"], canal.NOME)
-                     and getattr(canal, "cabe_cupom", lambda: True)()]
+                     and store.cupom_pendente(cupom["id"], canal.NOME)]
         for canal in pendentes:
             try:
                 link = cupom["_fonte_obj"].gerar_link(
