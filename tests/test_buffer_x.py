@@ -1,4 +1,5 @@
 import os
+import time
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -30,6 +31,38 @@ class BufferXTest(unittest.TestCase):
              patch.object(buffer_x.store, "posts_canal_desde", return_value=44), \
              patch.object(buffer_x, "vagas_reservadas", return_value=0):   # em dia de thread são menos
             self.assertTrue(buffer_x.pode_publicar())
+
+    def test_cupom_divide_as_vagas_com_as_ofertas_mas_nao_espera_o_turno(self):
+        import store
+        agora = int(time.time())
+        for i in range(3):
+            store.registrar_buffer_post(f"radar_c{i}", "X", f"{i:024x}")
+            store.registrar_entrega_cupom(f"radar_c{i}", "X", True)
+        store.registrar_entrega_cupom("radar_resumo", "X", True)   # saiu no resumo: não teve post próprio
+        self.assertEqual(3, store.cupons_avulsos("X", agora - 86400))
+        self.assertEqual(0, store.cupons_avulsos("X", agora - 86400, agora - 60))
+        with patch.object(buffer_x, "esta_configurada", return_value=True), \
+             patch.object(buffer_x, "vagas_reservadas", return_value=0), \
+             patch.object(buffer_x.turnos, "janela", return_value=("manha", agora - 3600, agora + 3600)), \
+             patch.object(buffer_x.buffer_api, "pode_chamar", return_value=True):
+            for no_turno, em_24h, oferta, cupom in ((4, 41, True, True), (5, 20, False, True), (4, 42, False, False)):
+                with patch.object(buffer_x.store, "posts_canal_entre", return_value=no_turno), \
+                     patch.object(buffer_x.store, "posts_canal_desde", return_value=em_24h):
+                    self.assertEqual((oferta, cupom), (buffer_x.pode_publicar(), buffer_x.cabe_cupom()), (no_turno, em_24h))
+
+    def test_cupom_cabe_no_x_com_codigo_link_e_ad(self):
+        link = "https://canaltabarato.com.br/cupom/radar_shopee_resgate-100reais-20270101?c=x"
+        sem_codigo = buffer_x.montar_cupom({"fonte": "Shopee", "titulo": "R$ 100 OFF",
+                                            "condicao": "compra mínima R$ 999 · Só em Tecnologia"}, link)
+        self.assertEqual("🎟 CUPOM · SHOPEE\n\n🏷 R$ 100 OFF\n🛒 Compra mínima R$ 999\n💳 Só em Tecnologia\n\n"
+                         f"⏳ Pode acabar a qualquer momento.\n\n👉 Não tem código, é só ativar aqui:\n{link}\n\n#ofertas #ad",
+                         sem_codigo)
+        longo = buffer_x.montar_cupom({"fonte": "Mercado Livre", "codigo": "C" * 30, "titulo": "desconto " * 30,
+                                       "condicao": " · ".join(["regra bem comprida do cupom " * 3] * 4)}, link)
+        self.assertLessEqual(buffer_x._comprimento_x(longo), 280)
+        self.assertIn("C" * 30, longo)
+        self.assertIn(link, longo)
+        self.assertTrue(longo.endswith("#ofertas #ad"))
 
     def test_nada_sai_no_x_antes_da_estreia(self):
         hoje = datetime.now(buffer_x.turnos._FUSO).date()

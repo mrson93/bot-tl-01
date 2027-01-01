@@ -466,7 +466,9 @@ def salvar_cupom(cupom: dict, agora=None):
              str(cupom.get("titulo") or cupom.get("codigo") or "Voucher"),
              str(cupom.get("tipo") or ("codigo" if cupom.get("codigo") else "voucher")),
              str(cupom.get("condicao") or ""), str(cupom["destino"]),
-             cupom.get("ativo_em"), cupom.get("expira_em"), momento),
+             # "vale_ate" é a nossa estimativa (radar): serve para parar de
+             # divulgar, mas nunca aparece no post como validade da loja.
+             cupom.get("ativo_em"), cupom.get("expira_em") or cupom.get("vale_ate"), momento),
         )
     return str(cupom["id"])
 
@@ -478,12 +480,14 @@ def cupom_pendente(cupom_id, canal):
     return not row or not bool(row[0])
 
 
-def registrar_entrega_cupom(cupom_id, canal, sucesso, agora=None):
+def registrar_entrega_cupom(cupom_id, canal, sucesso, agora=None, desistir=False):
+    """Com "desistir", a segunda falha seguida grava -1: o cupom não volta à fila."""
     with _conn() as con:
         con.execute(
             "INSERT INTO entregas_cupom(id,canal,sucesso,entregue_em) VALUES(?,?,?,?) "
-            "ON CONFLICT(id,canal) DO UPDATE SET sucesso=excluded.sucesso,entregue_em=excluded.entregue_em",
-            (str(cupom_id), str(canal), int(bool(sucesso)), int(agora or time.time())),
+            "ON CONFLICT(id,canal) DO UPDATE SET entregue_em=excluded.entregue_em,sucesso="
+            "CASE WHEN ? AND excluded.sucesso=0 AND entregas_cupom.sucesso=0 THEN -1 ELSE excluded.sucesso END",
+            (str(cupom_id), str(canal), int(bool(sucesso)), int(agora or time.time()), int(bool(desistir))),
         )
 
 
@@ -545,9 +549,12 @@ def cupons_ativos(limite=5, agora=None):
     with _conn() as con:
         linhas = con.execute(
             "SELECT id,fonte,codigo,titulo,tipo,condicao,destino,ativo_em,expira_em FROM cupons_ativos "
-            "WHERE expira_em IS NULL OR expira_em>? ORDER BY "
-            "CASE WHEN expira_em IS NULL THEN 1 ELSE 0 END, expira_em ASC, visto_em DESC LIMIT ?",
-            (momento, int(limite)),
+            # Cupom do radar gravado sem validade (antes de 01/01/2027): vale 12 h.
+            "WHERE expira_em>? OR (expira_em IS NULL AND (substr(id,1,6)<>'radar_' OR visto_em>?)) ORDER BY "
+            # A validade do radar é estimada: não passa na frente das datas oficiais.
+            "CASE WHEN expira_em IS NULL OR substr(id,1,6)='radar_' THEN 1 ELSE 0 END, "
+            "expira_em ASC, visto_em DESC LIMIT ?",
+            (momento, momento - 12 * 3600, int(limite)),
         ).fetchall()
     campos = ("id", "fonte", "codigo", "titulo", "tipo", "condicao", "destino", "ativo_em", "expira_em")
     return [dict(zip(campos, linha)) for linha in linhas]
@@ -688,6 +695,16 @@ def posts_canal_entre(canal, inicio, fim):
             "SELECT COUNT(DISTINCT id) FROM entregas_log WHERE canal=? "
             "AND sucesso=1 AND entregue_em>=? AND entregue_em<?",
             (str(canal), int(inicio), int(fim))
+        ).fetchone()[0])
+
+
+def cupons_avulsos(canal, inicio, fim=None):
+    """Cupons que saíram pelo Buffer com post próprio (os do resumo não contam)."""
+    with _conn() as con:
+        return int(con.execute(
+            "SELECT COUNT(*) FROM entregas_cupom e JOIN buffer_posts b ON b.id=e.id AND b.canal=e.canal "
+            "WHERE e.canal=? AND e.sucesso=1 AND b.criado_em>=? AND b.criado_em<?",
+            (str(canal), int(inicio), int(fim if fim is not None else time.time() + 60)),
         ).fetchone()[0])
 
 

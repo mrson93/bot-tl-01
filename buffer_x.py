@@ -16,6 +16,7 @@ from datetime import datetime
 
 NOME = "X"
 TRACKING_ID = "x"
+DUAS_TENTATIVAS = True   # cupom recusado duas vezes não volta (ver main.publicar_cupons)
 _CHANNEL_ID = re.compile(r"^[0-9a-f]{24}$", re.IGNORECASE)
 # Hashtags no fim de todo post do X (só no X), separadas por espaço. Vazio desliga.
 HASHTAG = " ".join(os.getenv("X_HASHTAG", "#ofertas").split())
@@ -92,12 +93,25 @@ def vagas_reservadas() -> int:
     return thread_semanal.vagas_no_x(datetime.now(turnos._FUSO))
 
 
+def _cabe_em_24h() -> bool:
+    """O X aceita 50 posts em 24 h: ofertas e cupons dividem as mesmas 45 vagas."""
+    desde = time.time() - 86400
+    return (store.posts_canal_desde(NOME, desde) + store.cupons_avulsos(NOME, desde)
+            < 45 - vagas_reservadas())
+
+
 def pode_publicar() -> bool:
     turno, inicio, fim = turnos.janela()
     return (esta_configurada()
-            and store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[NOME][turno]
-            and store.posts_canal_desde(NOME, time.time() - 86400) < 45 - vagas_reservadas()
+            and (store.posts_canal_entre(NOME, inicio, fim) + store.cupons_avulsos(NOME, inicio, fim)
+                 < turnos.COTAS[NOME][turno])
+            and _cabe_em_24h()
             and buffer_api.pode_chamar())
+
+
+def cabe_cupom() -> bool:
+    """Cupom não espera a vez do turno (acaba rápido); só respeita o limite do X e do Buffer."""
+    return esta_configurada() and _cabe_em_24h() and buffer_api.pode_chamar()
 
 
 def conferir_entregas() -> list:
@@ -139,19 +153,36 @@ def postar(oferta: dict, link_afiliado: str) -> None:
     )
 
 
+def montar_cupom(cupom: dict, link_afiliado: str) -> str:
+    """Um cupom num post. Se faltar espaço, saem os detalhes; o código e o link, nunca."""
+    link = seguranca.validar_url_https_publica(link_afiliado, "Link do cupom")
+    codigo = str(cupom.get("codigo") or "").strip()
+    titulo = " ".join(str(cupom.get("titulo") or "").split())[:80]
+    principal = [f"🔑 Código: {codigo}"] if codigo else []
+    if titulo and titulo != codigo:
+        principal.append(f"🏷 {titulo}")
+    detalhes = fmt.linhas_do_cupom(cupom)
+    chamada = "👉 Copie o código e compre por aqui:" if codigo else "👉 Não tem código, é só ativar aqui:"
+
+    def juntar():
+        blocos = [f"🎟 CUPOM · {str(cupom.get('fonte') or 'loja').upper()}", "\n".join(principal + detalhes),
+                  "⏳ Pode acabar a qualquer momento.", f"{chamada}\n{link}"]
+        return _da_oferta("\n\n".join(b for b in blocos if b))
+
+    while detalhes and _comprimento_x(juntar()) > 280:
+        detalhes.pop()
+    return juntar()
+
+
 def postar_cupom(cupom: dict, link_afiliado: str) -> None:
-    """Cupom em texto (sem card) na mesma conta das ofertas."""
+    """Cupom com a imagem da loja, na mesma conta das ofertas."""
     if not esta_configurada():
         raise RuntimeError("Buffer não configurado para o X")
-    corpo = fmt.texto_cupom(cupom, html_ok=False)
-    # O X conta cada link como 23 caracteres.
-    while _comprimento_x(corpo + "\n🔗 " + link_afiliado) > _LIMITE_TEXTO and "\n" in corpo:
-        corpo = corpo.rsplit("\n", 1)[0]
-    texto = corpo + "\n🔗 " + link_afiliado
+    texto = montar_cupom(cupom, link_afiliado)
     chave = _chave()
     buffer_api.publicar_confirmado(
         str(cupom.get("id") or ""), NOME,
-        lambda: buffer_api.publicar_no_canal(_com_hashtag(texto), None, fmt.imagem_cupom(cupom.get("fonte")), _canal(), api_key=chave),
+        lambda: buffer_api.publicar_no_canal(texto, None, fmt.imagem_cupom(cupom.get("fonte")), _canal(), api_key=chave),
         api_key=chave,
     )
 

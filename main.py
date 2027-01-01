@@ -1545,15 +1545,16 @@ def publicar_cupons(cupons) -> int:
                       f"{seguranca.redigir_segredos(erro)}")
         if not config.CUPOM_ALERTA_SEPARADO:
             continue
-        # Poucos cupons por canal a cada rodada, até o teto do dia. X e
-        # Facebook ficam para o resumo (um post com vários cupons).
+        # Poucos cupons por canal a cada rodada, até o teto do dia. As redes do
+        # resumo (CUPOM_REDES_RESUMO) recebem um post só com vários cupons.
         pendentes = [canal for canal in canais_ativos()
                      if hasattr(canal, "postar_cupom")
                      and canal.NOME not in redes_do_resumo()
                      and nesta_rodada.get(canal.NOME, 0) < limite_da_rodada(canal.NOME)
                      and (limite_do_canal(canal.NOME) is None
                           or ja_feitos(canal.NOME) < limite_do_canal(canal.NOME))
-                     and store.cupom_pendente(cupom["id"], canal.NOME)]
+                     and store.cupom_pendente(cupom["id"], canal.NOME)
+                     and getattr(canal, "cabe_cupom", lambda: True)()]
         for canal in pendentes:
             try:
                 link = cupom["_fonte_obj"].gerar_link(
@@ -1569,7 +1570,9 @@ def publicar_cupons(cupons) -> int:
                 feitos_hoje[canal.NOME] = ja_feitos(canal.NOME) + 1
                 store._definir_estado(f"cupom_alertas:{dia}:{canal.NOME}", feitos_hoje[canal.NOME])
             except Exception as erro:
-                store.registrar_entrega_cupom(cupom["id"], canal.NOME, False)
+                # No X, cada tentativa gasta a cota do Buffer: duas e desiste.
+                store.registrar_entrega_cupom(cupom["id"], canal.NOME, False,
+                                              desistir=getattr(canal, "DUAS_TENTATIVAS", False) is True)
                 print(f"   ⚠️  Alerta de cupom falhou no {canal.NOME}: "
                       f"{seguranca.redigir_segredos(erro)}")
     return publicados
@@ -1586,8 +1589,12 @@ class _LinkPronto:
         return f"{url}?c={codigo}"
 
 
+# O bot para das 23h59 às 8h: a janela precisa alcançar os cupons da meia-noite.
+JANELA_RADAR_S = 12 * 3600
+
+
 def cupons_do_radar(agora=None) -> list:
-    """Cupons que o radar (Worker) publicou nas últimas 6 h, para levar às redes."""
+    """Cupons que o radar (Worker) publicou nas últimas 12 h e ainda valem, para levar às redes."""
     momento = int(agora or time.time())
     try:
         resposta = requests.get(site_publisher._api_path("/api/coupons"), timeout=15,
@@ -1599,7 +1606,7 @@ def cupons_do_radar(agora=None) -> list:
     resultado = []
     for item in lista:
         cid = str(item.get("id") or "")
-        if not cid.startswith("radar_") or int(item.get("published_at") or 0) < momento - 6 * 3600:
+        if not cid.startswith("radar_") or int(item.get("published_at") or 0) < momento - JANELA_RADAR_S:
             continue
         if item.get("expires_at") and int(item["expires_at"]) <= momento:
             continue
@@ -1608,7 +1615,10 @@ def cupons_do_radar(agora=None) -> list:
             # Cupom de resgate não tem código: o título é o desconto.
             "titulo": str(item.get("code") or item.get("title") or ""),
             "tipo": "code" if item.get("code") else "voucher", "condicao": str(item.get("condition") or ""),
+            # A validade do radar é estimada por nós (12 h): guarda para parar de
+            # divulgar, mas não vira "Válido até" no post.
             "destino": f"https://canaltabarato.com.br/cupom/{cid}", "ativo_em": None, "expira_em": None,
+            "vale_ate": int(item["expires_at"]) if item.get("expires_at") else None,
             "_fonte_obj": _LinkPronto, "_radar": True,
         })
     return resultado
@@ -1703,6 +1713,8 @@ def cupons_valendo(agora, limite=200) -> list:
             if not atual:
                 continue
             cupom = {**cupom, **{c: atual.get(c) for c in ("codigo", "titulo", "tipo", "condicao", "produtos")}}
+        elif cid.startswith("radar_"):
+            cupom = {**cupom, "expira_em": None}   # estimada: não vai escrita no post
         codigo = str(cupom.get("codigo") or "").upper()
         # O mesmo código pode vir da página da loja e do radar.
         if codigo and (fonte, codigo) in vistos:

@@ -589,8 +589,9 @@ CUPOM_ALERTAS_POR_RODADA = max(0, _int("CUPOM_ALERTAS_POR_RODADA", 1))
 # Bluesky: todo cupom novo, sem teto por dia, até N por rodada.
 CUPOM_BLUESKY_POR_RODADA = max(0, _int("CUPOM_BLUESKY_POR_RODADA", 3))
 # Redes que recebem os cupons juntos num post só (nas CUPOM_RESUMO_HORAS),
-# em vez de um post por cupom: poupa a cota do Buffer.
-CUPOM_REDES_RESUMO = {x.strip() for x in (_get("CUPOM_REDES_RESUMO") or "X,Facebook").split(",") if x.strip()}
+# em vez de um post por cupom. O X saiu daqui em 01/01/2027: cupom acaba rápido,
+# então sai na hora, até CUPOM_REDES_POR_DIA ("X,Facebook" volta ao resumo).
+CUPOM_REDES_RESUMO = {x.strip() for x in (_get("CUPOM_REDES_RESUMO") or "Facebook").split(",") if x.strip()}
 # Bluesky: tudo sai nas horas fortes; nas fracas, só as melhores, e as outras
 # esperam (bluesky_fila.py). Os cupons viram um resumo por dia. Desligado,
 # volta a sair tudo na hora e um post por cupom.
