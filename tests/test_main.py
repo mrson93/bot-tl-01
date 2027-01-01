@@ -1561,9 +1561,32 @@ class MainTest(unittest.TestCase):
     def test_limite_diario_evitar_busca_desnecessaria(self):
         with patch.object(main.store, "posts_hoje", return_value=50), \
              patch.object(main.config, "MAX_POSTS_POR_DIA", 50), \
+             patch.object(main, "cupons_do_radar", return_value=[]), \
              patch.object(main, "fontes_ativas") as fontes:
             self.assertEqual(0, main.rodar_uma_vez())
             fontes.assert_not_called()
+
+    def test_cupom_do_radar_sai_mesmo_com_a_cota_de_ofertas_esgotada(self):
+        """Em 01/01/2027, às 11h25, a cota da manhã encerrou a rodada antes dos cupons."""
+        cupom = {"id": "radar_shopee_A", "codigo": "A"}
+        casos = (("turno", {"posts_entre": 10, "posts_hoje": 10}), ("dia", {"posts_entre": 0, "posts_hoje": 50}))
+        for nome, contagens in casos:
+            with self.subTest(nome), \
+                 patch.object(main.turnos, "janela", return_value=("manha", 0, 1)), \
+                 patch.object(main.store, "posts_entre", return_value=contagens["posts_entre"]), \
+                 patch.object(main.store, "posts_hoje", return_value=contagens["posts_hoje"]), \
+                 patch.object(main.config, "MAX_POSTS_POR_DIA", 50), \
+                 patch.object(main.conferencia, "pedir"), \
+                 patch.object(main, "cupons_do_radar", return_value=[cupom]), \
+                 patch.object(main, "publicar_cupons", return_value=1) as publicar, \
+                 patch.object(main, "publicar_assinaturas_se_preciso", return_value=0) as assinaturas, \
+                 patch.object(main, "fontes_ativas") as fontes:
+                self.assertEqual(1, main.rodar_uma_vez())
+                publicar.assert_called_once_with([cupom])
+                assinaturas.assert_called_once_with(alertas_cupom=1)
+                fontes.assert_not_called()
+        with patch.object(main, "cupons_do_radar", side_effect=RuntimeError("fora do ar")):
+            self.assertEqual(0, main.publicar_cupons_sem_ofertas())   # cupom nunca derruba a rodada
 
     def test_desconto_baixo_exige_prova_comercial_forte(self):
         fraca = {"price": 50, "priceDiscountRate": 20, "ratingStar": 4.7,

@@ -1624,6 +1624,19 @@ def cupons_do_radar(agora=None) -> list:
     return resultado
 
 
+def publicar_cupons_sem_ofertas() -> int:
+    """Rodada com a cota de ofertas esgotada: o cupom do radar acaba rápido e
+    não espera o próximo turno. Os das lojas têm data e ficam para depois."""
+    try:
+        alertas = publicar_cupons(_deduplicar_cupons(cupons_do_radar()))
+    except Exception as erro:
+        print(f"   ⚠️  Cupons fora da cota de ofertas falharam: {seguranca.redigir_segredos(erro)}")
+        return 0
+    if alertas:
+        print(f"🎟 {alertas} cupom(ns) publicado(s) sem oferta nesta rodada.")
+    return alertas
+
+
 def encerrar_cupons(cupons_atuais, agora=None) -> int:
     """Cupom vencido, ou que sumiu da página de cupons do Mercado Livre numa
     cópia nova da extensão: a mensagem do Telegram vira "encerrado" e o site
@@ -2963,19 +2976,21 @@ def rodar_uma_vez() -> int:
         print(f"🛑 Cota do turno {turno} atingida. Outras redes continuam até o limite diário.")
         # As campanhas de assinatura têm hora marcada e não gastam a cota.
         conferencia.pedir([], _oferta_diversa_da_rodada, antes=_paginas_da_thread())
-        vip = publicar_assinaturas_se_preciso()
-        observabilidade.evento("execucao_concluida", motivo="limite_turno", quantidade=vip)
-        return vip
+        alertas_cupom = publicar_cupons_sem_ofertas()
+        vip = publicar_assinaturas_se_preciso(alertas_cupom=alertas_cupom)
+        observabilidade.evento("execucao_concluida", motivo="limite_turno", quantidade=alertas_cupom + vip)
+        return alertas_cupom + vip
     limite = min(limite, restantes_turno)
     if config.MAX_POSTS_POR_DIA:
         restantes = config.MAX_POSTS_POR_DIA - store.posts_hoje()
         if restantes <= 0:
             print(f"🛑 Limite diário de {config.MAX_POSTS_POR_DIA} ofertas atingido.")
             conferencia.pedir([], _oferta_diversa_da_rodada, antes=_paginas_da_thread())
-            vip = publicar_assinaturas_se_preciso()
+            alertas_cupom = publicar_cupons_sem_ofertas()
+            vip = publicar_assinaturas_se_preciso(alertas_cupom=alertas_cupom)
             observabilidade.evento("execucao_concluida", motivo="limite_diario",
-                                    quantidade=vip)
-            return vip
+                                    quantidade=alertas_cupom + vip)
+            return alertas_cupom + vip
         limite = min(limite, restantes)
     lojas = fontes_ativas()
     sincronizar_links_lojas_site(lojas)
