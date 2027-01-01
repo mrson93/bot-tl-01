@@ -304,7 +304,8 @@ class CuponsNasRedesTest(unittest.TestCase):
         with patch.multiple(main.config, **ajustes), \
              patch.object(main.site_publisher, "esta_configurado", return_value=False), \
              patch.object(main, "CANAIS", [x]):
-            return [main.publicar_cupons(cupons) for _ in range(rodadas)]
+            noite = main.datetime(2027, 1, 1, 21, 0, tzinfo=main.FUSO_BRASILIA)   # todas as vagas do dia abertas
+            return [main.publicar_cupons(cupons, noite) for _ in range(rodadas)]
 
     @staticmethod
     def _cupom(codigo, **extra):

@@ -609,7 +609,8 @@ TELEGRAM_MELHORES_ATE = _get("TELEGRAM_MELHORES_ATE") or ""
 # Teto de alertas de cupom por dia nos canais (os cupons do Mercado Livre são
 # dezenas: sem teto, sairia um a cada rodada).
 CUPOM_ALERTAS_POR_DIA = max(0, _int("CUPOM_ALERTAS_POR_DIA", 8))
-# Cupons por dia nas redes das ofertas (Bluesky, Facebook, X).
+# Cupons por dia nas redes das ofertas (hoje só o X; o Bluesky não tem teto e o
+# Facebook usa o resumo). As vagas são liberadas por turno: cupom_fila.py.
 CUPOM_REDES_POR_DIA = max(0, _int("CUPOM_REDES_POR_DIA", 6))
 # Canal do Telegram só de cupons.
 TELEGRAM_CANAL_CUPONS = _get("TELEGRAM_CANAL_CUPONS") or "@CanalTaBaratoCupons"

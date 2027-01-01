@@ -29,8 +29,13 @@ export async function onRequestGet(context) {
     destination=(variante&&safeUrl(variante.destination,env.ALLOWED_DESTINATION_HOSTS))
       ||safeUrl(comCanal(destination,c),env.ALLOWED_DESTINATION_HOSTS)||destination;
   }
-  context.waitUntil(recordPublicMetric(context,'coupon-click',id,()=>env.DB.prepare(
-    'INSERT INTO clicks(offer_id,clicked_at) VALUES(?,?)',
-  ).bind(`coupon:${id}`,now).run()));
+  context.waitUntil(recordPublicMetric(context,'coupon-click',id,async()=>{
+    await env.DB.prepare('INSERT INTO clicks(offer_id,clicked_at) VALUES(?,?)').bind(`coupon:${id}`,now).run();
+    // De qual rede veio, para comparar cupom com oferta. Se falhar, o clique já está contado.
+    await env.DB.prepare(`INSERT INTO cupom_cliques_diarios(dia,canal,cupom_id,quantidade)
+      VALUES(date(?,'unixepoch','-3 hours'),?,?,1)
+      ON CONFLICT(dia,canal,cupom_id) DO UPDATE SET quantidade=quantidade+1`).bind(now,c||'site',id).run()
+      .catch(error=>console.warn(JSON.stringify({event:'coupon_channel_click_failed',reason:String(error?.message||error).slice(0,120)})));
+  }));
   return Response.redirect(destination,302);
 }

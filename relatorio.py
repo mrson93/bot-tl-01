@@ -53,13 +53,13 @@ def _resumo_editorial(cliques, limite=3):
 
 def _somar_cliques(resumos):
     total = {"total": 0, "visitas": 0, "por_canal": {}, "por_fonte": {},
-             "por_fonte_canal": {}, "por_oferta": {}, "por_origem": {},
+             "por_fonte_canal": {}, "por_oferta": {}, "por_origem": {}, "cupons_por_canal": {},
              "editorial": {"visitas": 0, "cliques": 0, "por_materia": {},
                            "por_produto": {}, "por_loja": {}, "por_origem": {}}}
     for resumo in resumos:
         total["total"] += int(resumo.get("total") or 0)
         total["visitas"] += int(resumo.get("visitas") or 0)
-        for campo in ("por_canal", "por_fonte", "por_oferta", "por_origem"):
+        for campo in ("por_canal", "por_fonte", "por_oferta", "por_origem", "cupons_por_canal"):
             for chave, valor in (resumo.get(campo) or {}).items():
                 total[campo][chave] = total[campo].get(chave, 0) + int(valor or 0)
         for fonte, canais in (resumo.get("por_fonte_canal") or {}).items():
@@ -356,6 +356,26 @@ def placar_redes(cliques, posts_por_fonte_canal, minimo_posts=20):
         linhas.append(linha)
     return linhas
 
+
+def placar_cupons(cliques, posts_por_canal):
+    """Os mesmos números, só dos cupons, para comparar com as ofertas da rede.
+
+    O Telegram fica de fora: lá o cupom sai no canal próprio, com link direto.
+    """
+    por_clique, posts = {}, {}
+    for destino, origem in ((por_clique, (cliques or {}).get("cupons_por_canal")), (posts, posts_por_canal)):
+        for canal, qtd in (origem or {}).items():
+            rede = _rede(canal)
+            if rede and rede not in ("Site", "Telegram"):
+                destino[rede] = destino.get(rede, 0) + int(qtd or 0)
+    linhas = []
+    for rede in sorted(set(posts) | set(por_clique), key=lambda r: (-por_clique.get(r, 0), r)):
+        qtd_posts, qtd_cliques = posts.get(rede, 0), por_clique.get(rede, 0)
+        linha = f"🎟 Cupons no {rede}: " + (f"{qtd_posts} posts · " if qtd_posts else "") + f"{qtd_cliques} cliques"
+        if qtd_posts:
+            linha += f" · {_numero(100 * qtd_cliques / qtd_posts)} a cada 100 posts"
+        linhas.append(linha)
+    return linhas
 
 
 FAIXAS_HORARIO = ((6, 9), (9, 12), (12, 15), (15, 18), (18, 21), (21, 24), (0, 6))
@@ -847,6 +867,7 @@ def enviar_se_devido(agora=None, forcar=False, so_painel=False):
     # Placar das redes: uma vez por semana, no relatório de segunda-feira.
     placar = (placar_redes(cliques, store.publicacoes_por_fonte_canal(
         inicio_7d.timestamp(), agora.timestamp()))
+        + placar_cupons(cliques, store.cupons_por_canal(inicio_7d.timestamp(), agora.timestamp()))
         if forcar or agora.weekday() == 0 else None)
     horarios = (linhas_horario((links_7d or {}).get("por_hora_post"))
                 if placar is not None else None)

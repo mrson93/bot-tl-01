@@ -898,6 +898,8 @@ def resumo_cliques(inicio, fim):
                        (dados.get("by_offer") or {}).items()},
         "por_origem": {str(k): int(v) for k, v in
                        (dados.get("by_traffic_source") or {}).items()},
+        "cupons_por_canal": {str(k): int(v) for k, v in
+                             (dados.get("coupon_clicks_by_channel") or {}).items()},
         "editorial": {
             "visitas": int((dados.get("editorial") or {}).get("views") or 0),
             "cliques": int((dados.get("editorial") or {}).get("clicks") or 0),

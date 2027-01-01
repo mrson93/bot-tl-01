@@ -41,9 +41,14 @@ export async function onRequestGet({request,env}) {
       catalogSearch[row.outcome]+=quantity;(catalogSearch.by_source[row.source]??={results:0,empty:0})[row.outcome]+=quantity;
       (catalogSearch.by_device[row.device]??={results:0,empty:0})[row.outcome]+=quantity;}
   }catch(error){if(!String(error?.message||error).toLowerCase().includes('no such table'))throw error;}
+  const couponsByChannel={};
+  try{const result=await env.DB.prepare(`SELECT canal,SUM(quantidade) quantity FROM cupom_cliques_diarios
+    WHERE dia>=date(?,'unixepoch','-3 hours') AND dia<date(?,'unixepoch','-3 hours') GROUP BY canal`).bind(start,end).all();
+    for(const row of result.results||[]) couponsByChannel[row.canal]=Number(row.quantity)||0;
+  }catch(error){if(!String(error?.message||error).toLowerCase().includes('no such table'))throw error;}
   return json({total,views,outbound_clicks:total,ctr:clickPerView,clicks_per_view_percent:clickPerView,
     by_channel:{site:total},by_source:bySource,by_channel_source:byChannelSource,by_offer:byOffer,by_traffic_source:byTrafficSource,
-    catalog_search:catalogSearch,
+    catalog_search:catalogSearch,coupon_clicks_by_channel:couponsByChannel,
     editorial:{views:editorialViews,clicks:editorialClicks,clicks_per_view_percent:editorialRate,
       by_post:editorialByPost,by_product:editorialByProduct,by_store:editorialByStore,by_placement:editorialByPlacement,by_source:editorialBySource}});
 }

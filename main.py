@@ -74,6 +74,7 @@ import radar_cupons
 import post_fixado
 import idempotencia
 import conteudo
+import cupom_fila
 
 # Lojas de onde vem as ofertas.
 FONTES = [shopee, aliexpress, amazon, mercadolivre]
@@ -1497,15 +1498,17 @@ def _deduplicar_cupons(cupons):
     return list(unicos.values())
 
 
-def publicar_cupons(cupons) -> int:
+def publicar_cupons(cupons, agora=None) -> int:
     """Registra e alerta uma vez por canal sobre cupons oficiais novos."""
+    cupons = list(cupons)
+    agora = agora or datetime.now(FUSO_BRASILIA)
     site_ativo = site_publisher.esta_configurado()
     if not config.CUPOM_ALERTA_SEPARADO and not site_ativo:
         return 0
     publicados = 0
     limite_site = config.CUPOM_RESUMO_MAX_ITENS if site_ativo else 0
     publicados_site = 0
-    dia = datetime.now(FUSO_BRASILIA).date().isoformat()
+    dia = agora.date().isoformat()
     # Teto por canal e por dia: no canal de cupons cabem mais; nas redes das
     # ofertas (Bluesky, Facebook, X) poucos, para não abafar as ofertas.
     feitos_hoje, nesta_rodada = {}, {}
@@ -1520,10 +1523,54 @@ def publicar_cupons(cupons) -> int:
     def limite_da_rodada(nome):
         return config.CUPOM_BLUESKY_POR_RODADA if nome == "Bluesky" else config.CUPOM_ALERTAS_POR_RODADA
 
+    def com_fila(nome):
+        """Redes com poucas vagas por dia: a vaga vai para o maior desconto."""
+        return nome not in (telegram_poster.NOME, "Bluesky")
+
+    def tem_vaga(nome, cupom):
+        limite = limite_do_canal(nome)
+        if limite is None:
+            return True
+        if com_fila(nome):
+            limite = cupom_fila.vagas(limite, agora, cupom)
+        return ja_feitos(nome) < limite
+
     def ja_feitos(nome):
         if nome not in feitos_hoje:
             feitos_hoje[nome] = int(store._estado(f"cupom_alertas:{dia}:{nome}") or 0)
         return feitos_hoje[nome]
+
+    def entregar(cupom, fila):
+        nonlocal publicados
+        # Poucos cupons por canal a cada rodada, até o teto do dia. As redes do
+        # resumo (CUPOM_REDES_RESUMO) recebem um post só com vários cupons.
+        pendentes = [canal for canal in canais_ativos(cupom=True)
+                     if hasattr(canal, "postar_cupom")
+                     and canal.NOME not in redes_do_resumo()
+                     and nesta_rodada.get(canal.NOME, 0) < limite_da_rodada(canal.NOME)
+                     and com_fila(canal.NOME) is fila
+                     and tem_vaga(canal.NOME, cupom)
+                     and store.cupom_pendente(cupom["id"], canal.NOME)]
+        for canal in pendentes:
+            try:
+                link = cupom["_fonte_obj"].gerar_link(
+                    cupom["destino"], getattr(canal, "TRACKING_ID", "") or None,
+                    ["cupom", "resgate"],
+                )
+                mensagem_id = canal.postar_cupom(cupom, link)
+                store.registrar_entrega_cupom(cupom["id"], canal.NOME, True)
+                if mensagem_id and canal.NOME == telegram_poster.NOME:
+                    store.registrar_mensagem_cupom(cupom["id"], canal.NOME, mensagem_id)
+                publicados += 1
+                nesta_rodada[canal.NOME] = nesta_rodada.get(canal.NOME, 0) + 1
+                feitos_hoje[canal.NOME] = ja_feitos(canal.NOME) + 1
+                store._definir_estado(f"cupom_alertas:{dia}:{canal.NOME}", feitos_hoje[canal.NOME])
+            except Exception as erro:
+                # No X, cada tentativa gasta a cota do Buffer: duas e desiste.
+                store.registrar_entrega_cupom(cupom["id"], canal.NOME, False,
+                                              desistir=getattr(canal, "DUAS_TENTATIVAS", False) is True)
+                print(f"   ⚠️  Alerta de cupom falhou no {canal.NOME}: "
+                      f"{seguranca.redigir_segredos(erro)}")
 
     for cupom in cupons:
         store.salvar_cupom(cupom)
@@ -1546,37 +1593,11 @@ def publicar_cupons(cupons) -> int:
                 store.registrar_entrega_cupom(cupom["id"], "Site", False)
                 print("   ⚠️  Cupom recusado pelo Site: "
                       f"{seguranca.redigir_segredos(erro)}")
-        if not config.CUPOM_ALERTA_SEPARADO:
-            continue
-        # Poucos cupons por canal a cada rodada, até o teto do dia. As redes do
-        # resumo (CUPOM_REDES_RESUMO) recebem um post só com vários cupons.
-        pendentes = [canal for canal in canais_ativos(cupom=True)
-                     if hasattr(canal, "postar_cupom")
-                     and canal.NOME not in redes_do_resumo()
-                     and nesta_rodada.get(canal.NOME, 0) < limite_da_rodada(canal.NOME)
-                     and (limite_do_canal(canal.NOME) is None
-                          or ja_feitos(canal.NOME) < limite_do_canal(canal.NOME))
-                     and store.cupom_pendente(cupom["id"], canal.NOME)]
-        for canal in pendentes:
-            try:
-                link = cupom["_fonte_obj"].gerar_link(
-                    cupom["destino"], getattr(canal, "TRACKING_ID", "") or None,
-                    ["cupom", "resgate"],
-                )
-                mensagem_id = canal.postar_cupom(cupom, link)
-                store.registrar_entrega_cupom(cupom["id"], canal.NOME, True)
-                if mensagem_id and canal.NOME == telegram_poster.NOME:
-                    store.registrar_mensagem_cupom(cupom["id"], canal.NOME, mensagem_id)
-                publicados += 1
-                nesta_rodada[canal.NOME] = nesta_rodada.get(canal.NOME, 0) + 1
-                feitos_hoje[canal.NOME] = ja_feitos(canal.NOME) + 1
-                store._definir_estado(f"cupom_alertas:{dia}:{canal.NOME}", feitos_hoje[canal.NOME])
-            except Exception as erro:
-                # No X, cada tentativa gasta a cota do Buffer: duas e desiste.
-                store.registrar_entrega_cupom(cupom["id"], canal.NOME, False,
-                                              desistir=getattr(canal, "DUAS_TENTATIVAS", False) is True)
-                print(f"   ⚠️  Alerta de cupom falhou no {canal.NOME}: "
-                      f"{seguranca.redigir_segredos(erro)}")
+        if config.CUPOM_ALERTA_SEPARADO:
+            entregar(cupom, fila=False)
+    if config.CUPOM_ALERTA_SEPARADO:
+        for cupom in cupom_fila.ordenar(cupons):
+            entregar(cupom, fila=True)
     return publicados
 
 
@@ -1621,7 +1642,7 @@ def cupons_do_radar(agora=None) -> list:
             # divulgar, mas não vira "Válido até" no post.
             "destino": f"https://canaltabarato.com.br/cupom/{cid}", "ativo_em": None, "expira_em": None,
             "vale_ate": int(item["expires_at"]) if item.get("expires_at") else None,
-            "_fonte_obj": _LinkPronto, "_radar": True,
+            "_fonte_obj": _LinkPronto, "_radar": True, "_chegou_em": int(item.get("published_at") or 0),
         })
     return resultado
 

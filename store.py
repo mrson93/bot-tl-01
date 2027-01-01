@@ -708,6 +708,14 @@ def cupons_avulsos(canal, inicio, fim=None):
         ).fetchone()[0])
 
 
+def cupons_por_canal(inicio, fim):
+    """Cupons com post próprio em cada rede no período."""
+    with _conn() as con:
+        return {str(canal): int(total) for canal, total in con.execute(
+            "SELECT canal,COUNT(*) FROM entregas_cupom WHERE sucesso=1 AND entregue_em>=? AND entregue_em<? GROUP BY canal",
+            (int(inicio), int(fim)))}
+
+
 def posts_por_loja_hoje(agora=None):
     with _conn() as con:
         linhas = con.execute(
