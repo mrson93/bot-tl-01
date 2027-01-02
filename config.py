@@ -606,6 +606,9 @@ BLUESKY_RESUMO_CUPONS_HORAS = _horas("BLUESKY_RESUMO_CUPONS_HORAS", "19")
 # desliga) e até que dia, inclusive (vazio = sem fim).
 TELEGRAM_MELHORES_DIA = max(0, _int("TELEGRAM_MELHORES_DIA", 0))
 TELEGRAM_MELHORES_ATE = _get("TELEGRAM_MELHORES_ATE") or ""
+# Lista única (lista_do_dia.py): quantas ofertas por dia têm vaga garantida no X e
+# nos Stories. No teste do Telegram vale a meta dele. 0 desliga.
+LISTA_DO_DIA = max(0, _int("LISTA_DO_DIA", 28))
 # Teto de alertas de cupom por dia nos canais (os cupons do Mercado Livre são
 # dezenas: sem teto, sairia um a cada rodada).
 CUPOM_ALERTAS_POR_DIA = max(0, _int("CUPOM_ALERTAS_POR_DIA", 8))

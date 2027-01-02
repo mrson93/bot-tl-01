@@ -27,18 +27,30 @@ def esta_configurada() -> bool:
     )
 
 
+def _cabe(reserva=0, folga=0) -> bool:
+    """Ainda cabe um Story no turno e em 24 h, deixando livres "reserva" e "folga"?"""
+    cota, teto = (("Instagram Stories com Top 5", 45 - 7 * len(config.TOP5_HORAS))
+                  if config.TOP5_ATIVO else (NOME, 45))
+    turno, inicio, fim = turnos.janela()
+    return (store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[cota][turno] - reserva
+            and store.posts_canal_desde(NOME, time.time() - 86400) < teto - folga)
+
+
 def pode_publicar() -> bool:
     # A sequência numerada substitui os Stories avulsos, salvo se os dois estiverem ligados.
     if config.TOP5_ATIVO and not config.STORIES_OFERTAS_ATIVO:
         return False
     limite = config.INSTAGRAM_MAX_STORIES_DIA
-    cota, teto = (("Instagram Stories com Top 5", 45 - 7 * len(config.TOP5_HORAS))
-                  if config.TOP5_ATIVO else (NOME, 45))
-    turno, inicio, fim = turnos.janela()
     return esta_configurada() and (
         limite == 0 or store.posts_canal_hoje(NOME) < limite
-    ) and (store.posts_canal_entre(NOME, inicio, fim) < turnos.COTAS[cota][turno]
-           and store.posts_canal_desde(NOME, time.time() - 86400) < teto)
+    ) and _cabe()
+
+
+def sobra(reserva) -> bool:
+    """Cabe uma oferta fora da lista do dia sem tirar a vaga da lista?"""
+    # O teto de 24 h quase não tem sobra (31): sem esta folga, o que sai à noite
+    # tira a vaga das melhores do dia seguinte (medido em simulação).
+    return _cabe(reserva, folga=5)
 
 
 def _endpoint(recurso: str) -> str:

@@ -899,9 +899,11 @@ class MainTest(unittest.TestCase):
 
         telegram = unittest.mock.Mock(NOME="Telegram", TRACKING_ID="telegram")
         x = unittest.mock.Mock(NOME="X", TRACKING_ID="x")
+        facebook = unittest.mock.Mock(NOME="Facebook", TRACKING_ID="fb")
         oferta = {"oferta_id": "o1", "productUrl": "https://produto.test",
                   "price": 50, "_buffer": False}
-        with patch.object(main, "canais_ativos", return_value=[telegram, x]), \
+        with patch.object(main, "canais_ativos", return_value=[telegram, facebook, x]), \
+             patch.object(main, "_na_lista_do_dia", return_value=False) as lista, \
              patch.object(main.store, "canal_pendente", return_value=True), \
              patch.object(main.store, "registrar_entrega"), \
              patch.object(main.shortlinks, "esta_configurado", return_value=False), \
@@ -909,8 +911,14 @@ class MainTest(unittest.TestCase):
              patch.object(main.monitor, "avisar_falha_total_publicacao"), \
              patch.object(main.idempotencia, "reservar_oferta", return_value=True):
             self.assertEqual(1, main.publicar(Fonte, oferta))
-        telegram.postar.assert_called_once()
-        x.postar.assert_not_called()
+            x.postar.assert_not_called()
+            facebook.postar.assert_not_called()
+            # Na lista do dia, vai para o X; o Facebook segue a regra dele.
+            lista.return_value = True
+            self.assertEqual(2, main.publicar(Fonte, oferta))
+        self.assertEqual(2, telegram.postar.call_count)
+        x.postar.assert_called_once()
+        facebook.postar.assert_not_called()
 
     def test_falha_do_link_proprio_usa_afiliado_oficial(self):
         class Fonte:

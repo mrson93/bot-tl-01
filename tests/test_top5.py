@@ -85,9 +85,9 @@ class PublicacaoTest(unittest.TestCase):
                                 posts_canal_entre=lambda *_: no_turno,
                                 posts_canal_desde=lambda *_: em_24h):
                 return instagram_stories.pode_publicar()
-        self.assertTrue(pode(4, 30))
-        self.assertFalse(pode(5, 30))
-        self.assertFalse(pode(4, 31))
+        self.assertTrue(pode(5, 30))
+        self.assertFalse(pode(6, 30))
+        self.assertFalse(pode(5, 31))
         self.assertLess(31 + 2 * top5.TOTAL_STORIES, 50)
 
 

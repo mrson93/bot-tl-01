@@ -54,8 +54,8 @@ def esquecer(oid, agora=None):
         store._definir_estado(_CHAVE, json.dumps(fora))
 
 
-def cota_do_turno(turno) -> int:
-    return max(1, round(config.TELEGRAM_MELHORES_DIA * PARTES[turno]))
+def cota_do_turno(turno, meta=None) -> int:
+    return max(1, round((config.TELEGRAM_MELHORES_DIA if meta is None else meta) * PARTES[turno]))
 
 
 def _percentil(feitos, esperado) -> float:
@@ -65,22 +65,28 @@ def _percentil(feitos, esperado) -> float:
     return 0.15 if feitos <= esperado - 1 else 0.40
 
 
+def cortada(oferta, nota, agora, meta, feitos) -> bool:
+    """A oferta fica fora das "meta" melhores do dia, com "feitos" já escolhidas no turno?"""
+    turno, inicio, fim = turnos.janela(agora)
+    cota = cota_do_turno(turno, meta)
+    if feitos >= cota:
+        return True
+    notas = sorted(store.notas_publicadas(oferta.get("fonte")))
+    if len(notas) < 20:
+        return False
+    decorrido = min(1.0, max(0.0, (agora.timestamp() - inicio) / (fim - inicio)))
+    return nota < notas[int(len(notas) * _percentil(feitos, cota * decorrido))]
+
+
 def deixar_fora(oferta, nota, agora=None) -> bool:
     """Anota e devolve True quando a oferta não deve sair no Telegram."""
     agora = _agora(agora)
     if not ativo(agora):
         return False
-    turno, inicio, fim = turnos.janela(agora)
-    cota = cota_do_turno(turno)
-    feitos = store.posts_canal_entre(CANAL, inicio, fim)
-    if feitos < cota:
-        notas = sorted(store.notas_publicadas(oferta.get("fonte")))
-        if len(notas) < 20:
-            return False
-        decorrido = min(1.0, max(0.0, (agora.timestamp() - inicio) / (fim - inicio)))
-        corte = notas[int(len(notas) * _percentil(feitos, cota * decorrido))]
-        if nota >= corte:
-            return False
+    _, inicio, fim = turnos.janela(agora)
+    if not cortada(oferta, nota, agora, config.TELEGRAM_MELHORES_DIA,
+                   store.posts_canal_entre(CANAL, inicio, fim)):
+        return False
     fora = _ler(agora)
     fora[str(oferta["oferta_id"])] = int(agora.timestamp())
     store._definir_estado(_CHAVE, json.dumps(fora))

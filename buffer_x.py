@@ -98,11 +98,11 @@ def vagas_reservadas() -> int:
     return thread_semanal.vagas_no_x(datetime.now(turnos._FUSO))
 
 
-def _cabe_em_24h() -> bool:
+def _cabe_em_24h(folga=0) -> bool:
     """O X aceita 50 posts em 24 h: ofertas e cupons dividem as mesmas 45 vagas."""
     desde = time.time() - 86400
     return (store.posts_canal_desde(NOME, desde) + store.cupons_avulsos(NOME, desde)
-            < 45 - vagas_reservadas())
+            < 45 - vagas_reservadas() - folga)
 
 
 def pode_publicar() -> bool:
@@ -112,6 +112,18 @@ def pode_publicar() -> bool:
                  < turnos.COTAS[NOME][turno])
             and _cabe_em_24h()
             and buffer_api.pode_chamar())
+
+
+# Vagas de cada turno que os cupons costumam usar (cupom_fila: 6 por dia).
+CUPONS_POR_TURNO = 2
+
+
+def sobra(reserva) -> bool:
+    """Cabe uma oferta fora da lista do dia sem tirar a vaga da lista nem dos cupons?"""
+    turno, inicio, fim = turnos.janela()
+    livres = (turnos.COTAS[NOME][turno] - store.posts_canal_entre(NOME, inicio, fim)
+              - max(CUPONS_POR_TURNO, store.cupons_avulsos(NOME, inicio, fim)))
+    return livres > reserva and _cabe_em_24h(folga=1)
 
 
 def cabe_cupom() -> bool:

@@ -47,6 +47,7 @@ import espere
 import bluesky
 import bluesky_fila
 import telegram_ritmo
+import lista_do_dia
 import boas_vindas
 import facebook
 import botize
@@ -1165,8 +1166,13 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
         if somente is None and canal not in ativos and canal.esta_configurada():
             resultados[canal.NOME] = ("⏭ só o Top 5" if canal is facebook and config.FACEBOOK_SO_TOP5
                                       else "⏸ limite do turno ou de 24 h")
+    na_lista = None
     for canal in ativos:
-        if canal.NOME in config.BUFFER_CANAIS and not merece_buffer(oferta):
+        # O Telegram vem primeiro em CANAIS: a escolha dele vale para as outras redes.
+        if na_lista is None and somente is None and canal.NOME != telegram_ritmo.CANAL:
+            na_lista = _na_lista_do_dia(oferta, resultados)
+        garantida = na_lista and canal.NOME in lista_do_dia.REDES
+        if canal.NOME in config.BUFFER_CANAIS and not garantida and not merece_buffer(oferta):
             resultados[canal.NOME] = "⏭ fora das melhores do dia"
             continue
         if not store.canal_pendente(oid, canal.NOME, preco_pendencia, **repeticao):
@@ -1183,6 +1189,12 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
         if (_story_acompanha_o_telegram(canal)
                 and resultados.get(telegram_poster.NOME) not in ("✅ publicado", FORA_DO_TELEGRAM)):
             resultados[canal.NOME] = "⏭ só na hora do post"
+            continue
+        if (canal.NOME in lista_do_dia.REDES and lista_do_dia.ativa() and somente is None
+                and not garantida and not canal.sobra(lista_do_dia.reserva())):
+            resultados[canal.NOME] = "⏭ vaga guardada para as melhores do dia"
+            observabilidade.evento("publicacao_ignorada", oferta_id=oid,
+                                   canal=canal.NOME, motivo="vaga_da_lista")
             continue
         if somente is None and _espera_no_bluesky(canal, oferta):
             resultados[canal.NOME] = "⏳ espera o horário forte"
@@ -1302,6 +1314,36 @@ def _fora_do_telegram(oferta) -> str:
     observabilidade.evento("publicacao_ignorada", oferta_id=oid,
                            canal=telegram_ritmo.CANAL, motivo="fora_das_melhores")
     return FORA_DO_TELEGRAM
+
+
+def _na_lista_do_dia(oferta, resultados) -> bool:
+    """A oferta tem vaga garantida no X e nos Stories? (ver lista_do_dia)"""
+    if not lista_do_dia.ativa():
+        return False
+    oid = str(oferta["oferta_id"])
+    if lista_do_dia.contem(oid):
+        return True
+    if oferta.get("_manual"):
+        escolhida = True
+    elif oferta.get("_motivo") == "canal_pendente":
+        return False                 # atrasada: fica com a sobra
+    elif telegram_ritmo.ativo() and telegram_poster.NOME in resultados:
+        escolhida = resultados[telegram_poster.NOME] != FORA_DO_TELEGRAM
+    else:
+        escolhida = lista_do_dia.escolher(oferta, pontuacao(oferta))
+    if escolhida:
+        lista_do_dia.entrou(oid)
+    return escolhida
+
+
+def _completa_no_buffer(oferta, canal, cabe_atrasada) -> bool:
+    """A oferta que já saiu nas outras redes ainda deve ir para o X (ou o Facebook)?"""
+    if canal in lista_do_dia.REDES and lista_do_dia.ativa():
+        if lista_do_dia.contem(oferta["oferta_id"]):
+            return True
+        if not cabe_atrasada():
+            return False
+    return merece_buffer(oferta)
 
 
 def _story_acompanha_o_telegram(canal) -> bool:
@@ -2413,6 +2455,8 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
     # O que espera o horário forte do Bluesky não é entrega que falhou.
     retidas_bluesky = bluesky_fila.ids_retidos()
     fora_do_telegram = telegram_ritmo.ids_fora()
+    cabe_atrasada = functools.cache(
+        lambda: lista_do_dia.hora_das_sobras() and buffer_x.sobra(lista_do_dia.reserva()))
     candidatos = []
     comerciais = []
     rejeicoes = {
@@ -2494,9 +2538,9 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
         if str(oid) in fora_do_telegram:
             gerais = [c for c in gerais if c != telegram_ritmo.CANAL]
         pendente = (store.ha_canal_pendente(oid, gerais, preco_pendente)
-                    or (canais_buffer
-                        and store.ha_canal_pendente(oid, canais_buffer, preco_pendente)
-                        and merece_buffer(oferta)))
+                    or any(store.ha_canal_pendente(oid, [canal], preco_pendente)
+                           and _completa_no_buffer(oferta, canal, cabe_atrasada)
+                           for canal in canais_buffer))
         if motivo or pendente:
             oferta["_motivo"] = motivo or "canal_pendente"
             if motivo == "queda_preco":

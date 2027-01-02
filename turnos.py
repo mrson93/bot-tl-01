@@ -13,7 +13,8 @@ COTAS = {
     "X": {"manha": 8, "tarde": 15, "noite": 22},
     "Instagram Stories": {"manha": 8, "tarde": 15, "noite": 22},
     # Com os 14 Stories do Top 5, o total fica abaixo do teto do Instagram (50/24 h).
-    "Instagram Stories com Top 5": {"manha": 5, "tarde": 10, "noite": 15},
+    # Em cada turno cabe a parte da lista do dia (6, 9 e 13).
+    "Instagram Stories com Top 5": {"manha": 6, "tarde": 10, "noite": 15},
 }
 
 
