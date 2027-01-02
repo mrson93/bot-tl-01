@@ -139,11 +139,15 @@ export async function checkUsageLimit({ env, scheduledTime, fetchImpl, getVariab
   const token = String(env.GITHUB_BILLING_TOKEN || "").trim();
   const owner = String(env.GITHUB_OWNER || "").trim();
   const repo = String(env.GITHUB_REPO || "").trim();
-  if (!token || !owner || !repo) throw new Error("github_usage_not_configured");
+  // Repositório público não tem limite de minutos: a visibilidade é lida com a
+  // chave de uso geral (sem validade), e a de faturamento só importa se for privado.
+  const visibilityToken = String(env.GITHUB_TOKEN || "").trim() || token;
+  if (!visibilityToken || !owner || !repo) throw new Error("github_usage_not_configured");
   const repoUrl = githubUrl(owner, repo, "");
-  const metadata = await githubJson(fetchImpl, repoUrl, token);
+  const metadata = await githubJson(fetchImpl, repoUrl, visibilityToken);
   if (metadata.private === false) return false;
   if (metadata.private !== true) throw new Error("github_usage_invalid_visibility");
+  if (!token) throw new Error("github_usage_not_configured");
 
   const period = monthKey(now);
   const start = Math.max(monthStart(now), PRIVATE_SINCE);

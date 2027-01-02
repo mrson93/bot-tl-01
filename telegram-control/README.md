@@ -77,8 +77,12 @@ da conta e publica o repositório quando a estimativa chega a 1.980 de 2.000
 minutos. O valor inicial de 236 minutos públicos de outubro/2026 é descontado;
 nos meses seguintes o desconto é zero. Erros são notificados ao administrador,
 mas a troca automática não garante ausência de cobrança: relatórios, jobs e
-agendamentos podem atrasar. Revise a validade do token de faturamento antes de
-01/01/2027.
+agendamentos podem atrasar.
+
+Com o repositório público não há limite de minutos: o monitor lê a visibilidade
+com o `GITHUB_TOKEN` e para ali. O `GITHUB_BILLING_TOKEN` deixou de ser aceito
+(401) em 01/2027 e só precisa ser criado de novo se o repositório voltar a ser
+privado; nesse caso o administrador recebe o aviso a cada hora até a troca.
 
 Nunca coloque os seis secrets no `wrangler.jsonc`, em commits, prints ou
 mensagens. O arquivo `.dev.vars` é ignorado pelo Git.

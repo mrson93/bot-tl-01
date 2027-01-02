@@ -173,3 +173,28 @@ test("falha explicitamente se o relatório não puder ser lido", async () => {
   await assert.rejects(broken, /github_usage_http_403/);
   assert.equal(subject.privateRepo, true);
 });
+
+test("repositório público não depende da chave de faturamento", async () => {
+  // 02/01/2027: a chave venceu e o aviso chegava a cada hora com o repositório público.
+  const verifica = (privado, extra = {}) => {
+    const chaves = [];
+    return { chaves, resultado: checkUsageLimit({
+      env: { ...env, GITHUB_TOKEN: "geral", ...extra }, scheduledTime: time,
+      fetchImpl: async (_url, options) => {
+        const chave = options.headers.Authorization;
+        chaves.push(chave);
+        return chave === "Bearer geral" ? Response.json({ private: privado })
+          : new Response("expirada", { status: 401 });
+      },
+      getVariables: async () => ({}), setVariable: async () => {}, notify: async () => {},
+    }) };
+  };
+  for (const extra of [{}, { GITHUB_BILLING_TOKEN: "" }]) {
+    const publico = verifica(false, extra);
+    assert.equal(await publico.resultado, false);
+    assert.deepEqual(publico.chaves, ["Bearer geral"]);
+  }
+  // Privado de novo: a chave vencida volta a ser problema e precisa avisar.
+  await assert.rejects(verifica(true).resultado, /github_usage_http_401/);
+  await assert.rejects(verifica(true, { GITHUB_BILLING_TOKEN: "" }).resultado, /not_configured/);
+});
