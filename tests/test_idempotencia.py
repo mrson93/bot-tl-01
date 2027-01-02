@@ -79,6 +79,27 @@ class IdempotenciaTest(unittest.TestCase):
             self.assertFalse(idempotencia.reservar_oferta(
                 "produto", "Telegram", 80, "Shopee", self._sessao(salvo), repostar=True))
 
+    def test_repostagem_vale_para_todas_mesmo_se_a_primeira_rede_tinha_ficado_fora(self):
+        # 01/01/2027: saiu no Telegram pela primeira vez e o Bluesky e os Stories foram barrados.
+        dia = 86400
+        salvo = {"v": 1, "ofertas": {idempotencia._chave("produto", "Shopee"): {
+            "i": "produto", "f": "Shopee", "p": 100, "t": 3 * dia, "o": 3 * dia,
+            "c": ["Bluesky", "Instagram Stories", "Site"]}}, "bom_dia": {}}
+        with self._ambiente(), patch.object(idempotencia.time, "time", return_value=12 * dia):
+            for canal in ("Telegram", "Bluesky", "Instagram Stories", "Site"):
+                sessao = self._sessao(salvo)
+                self.assertTrue(idempotencia.reservar_oferta(
+                    "produto", canal, 80, "Shopee", sessao, repostar=True), canal)
+                salvo = json.loads(sessao.patch.call_args.kwargs["json"]["body"])
+            item = next(iter(salvo["ofertas"].values()))
+            self.assertEqual((["Telegram", "Bluesky", "Instagram Stories", "Site"], 12 * dia),
+                             (item["c"], item["o"]))
+            for canal in item["c"]:
+                self.assertFalse(idempotencia.reservar_oferta(
+                    "produto", canal, 80, "Shopee", self._sessao(salvo), repostar=True), canal)
+            # Completar uma rede que faltou não é repostagem: as outras seguem reservadas.
+            self.assertTrue(idempotencia.reservar_oferta("produto", "X", 80, "Shopee", self._sessao(salvo)))
+
     def test_sincroniza_reservas_no_sqlite_local(self):
         diario = {"v": 1, "ofertas": {"x": {
             "i": "produto", "f": "Amazon", "p": 100, "t": 123,

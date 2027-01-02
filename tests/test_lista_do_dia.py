@@ -81,15 +81,63 @@ class ListaDoDia(unittest.TestCase):
             self.assertFalse(main._na_lista_do_dia(oferta("z"), {"Telegram": "✅ publicado"}))
             self.assertTrue(main._na_lista_do_dia(oferta("m", _manual=True), {}))
 
-    def publicar(self, item, sobra, telegram_fora=False):
+    def test_repetida_que_achou_o_x_cheio_volta_para_ele(self):
+        agora = main.datetime.now(main.FUSO_BRASILIA)
+        antes = int((agora - timedelta(days=22)).timestamp())
+        for canal in ("Telegram", "Bluesky", "X", "Instagram Stories"):
+            store.registrar_entrega("a", canal, True, 50.0, "Shopee", agora=antes)
+        volta = {"_motivo": "repescagem_boa"}
+        self.assertEqual(["Telegram", "Bluesky", "Instagram Stories"],
+                         self.publicar(oferta("a", **volta), sobra=False, x_cheio=True))
+        self.assertTrue(lista_do_dia.falta_no_x("a"))
+        self.assertEqual("canal_pendente", self.buscar("a")["_motivo"])
+        # Com vaga, só o X recebe; depois disso, a oferta não volta mais.
+        self.assertEqual(["X"], self.publicar(oferta("a", _motivo="canal_pendente"), sobra=False))
+        self.assertFalse(lista_do_dia.falta_no_x("a"))
+        self.assertIsNone(self.buscar("a"))
+        self.assertEqual([], self.publicar(oferta("a", _motivo="canal_pendente"), sobra=True))
+
+    def test_so_volta_para_o_x_o_que_ele_ainda_devia_receber(self):
+        # Fora da lista: o X cheio não cria pendência.
+        store.registrar_entrega("b", "X", True, 50.0, "Shopee", agora=1)
+        self.publicar(oferta("b", _motivo="repescagem_boa"), sobra=False, telegram_fora=True, x_cheio=True)
+        self.assertFalse(lista_do_dia.falta_no_x("b"))
+        # Queda de preço que o X já recebeu por este preço também não.
+        store.registrar_entrega("c", "X", True, 50.0, "Shopee")
+        self.publicar(oferta("c", _motivo="queda_preco"), sobra=False, x_cheio=True)
+        self.assertFalse(lista_do_dia.falta_no_x("c"))
+        # A pendência acaba no fim do dia e com a lista desligada.
+        lista_do_dia.faltou_no_x("d", hora(15))
+        self.assertTrue(lista_do_dia.falta_no_x("d", hora(23)))
+        self.assertFalse(lista_do_dia.falta_no_x("d", hora(8, dia=29)))
+        with patch.object(main.config, "LISTA_DO_DIA", 0):
+            self.assertFalse(lista_do_dia.falta_no_x("d", hora(23)))
+
+    def buscar(self, oid):
+        fonte = Mock(NOME="Shopee")
+        fonte.buscar_ofertas.return_value = [oferta(oid, priceDiscountRate=40)]
+        store.marcar_postada(oid, 50.0, 40, "Shopee")
+        canais = [Mock(NOME=n) for n in ("Telegram", "Bluesky", "X", "Instagram Stories")]
+        with patch.object(main, "canais_ativos", return_value=canais), \
+             patch.object(main, "motivo_rejeicao_filtro", return_value=None), \
+             patch.object(main, "aplicar_desconto_medido"), \
+             patch.object(main, "completar_historicos"), \
+             patch.object(main, "_ofertas_da_reserva", return_value=[]), \
+             patch.object(main, "ofertas_mais_clicadas", return_value={}), \
+             patch.object(main.site_publisher, "esta_configurado", return_value=False):
+            achadas = main.buscar_candidatos(fonte)
+        return achadas[0] if achadas else None
+
+    def publicar(self, item, sobra, telegram_fora=False, x_cheio=False):
         fonte = Mock(NOME="Shopee")
         fonte.gerar_link.return_value = "https://s.shopee.com.br/x"
         canais = {n: Mock(NOME=n, TRACKING_ID="") for n in ("Telegram", "Bluesky", "X", "Instagram Stories")}
         for nome in lista_do_dia.REDES:
             canais[nome].sobra.return_value = sobra
         lista = list(canais.values())
+        ativos = [c for c in lista if not (x_cheio and c.NOME == "X")]
         with patch.object(main, "_revalidar_antes_de_publicar", side_effect=lambda f, o: o), \
-             patch.object(main, "canais_ativos", return_value=lista), patch.object(main, "CANAIS", lista), \
+             patch.object(main, "canais_ativos", return_value=ativos), patch.object(main, "CANAIS", lista), \
              patch.object(main.config, "STORIES_OFERTAS_ATIVO", True), \
              patch.object(main, "_espera_no_bluesky", return_value=False), \
              patch.object(main, "_mandar_story_pronto"), \

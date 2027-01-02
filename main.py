@@ -1165,7 +1165,7 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
     for canal in CANAIS:
         if somente is None and canal not in ativos and canal.esta_configurada():
             resultados[canal.NOME] = ("⏭ só o Top 5" if canal is facebook and config.FACEBOOK_SO_TOP5
-                                      else "⏸ limite do turno ou de 24 h")
+                                      else SEM_VAGA)
     na_lista = None
     for canal in ativos:
         # O Telegram vem primeiro em CANAIS: a escolha dele vale para as outras redes.
@@ -1175,7 +1175,8 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
         if canal.NOME in config.BUFFER_CANAIS and not garantida and not merece_buffer(oferta):
             resultados[canal.NOME] = "⏭ fora das melhores do dia"
             continue
-        if not store.canal_pendente(oid, canal.NOME, preco_pendencia, **repeticao):
+        if (not store.canal_pendente(oid, canal.NOME, preco_pendencia, **repeticao)
+                and not (canal.NOME == buffer_x.NOME and lista_do_dia.falta_no_x(oid))):
             observabilidade.evento("publicacao_ignorada", oferta_id=oid,
                                   canal=canal.NOME, motivo="entrega_ja_concluida")
             resultados[canal.NOME] = "✅ já entregue"
@@ -1244,6 +1245,9 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
                 _liberar_reserva(oid, canal.NOME, fonte.NOME, e)
     if somente is not None:
         return ok
+    if (na_lista and resultados.get(buffer_x.NOME) == SEM_VAGA
+            and store.canal_pendente(oid, buffer_x.NOME, preco_pendencia, **repeticao)):
+        lista_do_dia.faltou_no_x(oid)
     # O site funciona como o feed próprio: toda oferta escolhida para uma
     # nova rodada deve atualizar sua data de publicação, mesmo que o produto
     # já exista no catálogo.
@@ -1297,6 +1301,7 @@ def publicar(fonte, oferta: dict, somente=None) -> int:
 
 
 FORA_DO_TELEGRAM = "⏭ fora das melhores do dia"
+SEM_VAGA = "⏸ limite do turno ou de 24 h"
 
 
 def _fora_do_telegram(oferta) -> str:
@@ -2538,7 +2543,8 @@ def buscar_candidatos(fonte, so_reserva=False) -> list:
         if str(oid) in fora_do_telegram:
             gerais = [c for c in gerais if c != telegram_ritmo.CANAL]
         pendente = (store.ha_canal_pendente(oid, gerais, preco_pendente)
-                    or any(store.ha_canal_pendente(oid, [canal], preco_pendente)
+                    or any((store.ha_canal_pendente(oid, [canal], preco_pendente)
+                            or (canal == buffer_x.NOME and lista_do_dia.falta_no_x(oid)))
                            and _completa_no_buffer(oferta, canal, cabe_atrasada)
                            for canal in canais_buffer))
         if motivo or pendente:

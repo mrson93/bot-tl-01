@@ -351,6 +351,14 @@ def canal_pendente(oferta_id, canal, preco=None, repetir_apos_dias=None, agora=N
     return _caiu_o_bastante(preco, row[1])
 
 
+def entregue_em(oferta_id, canal) -> int:
+    """Quando a oferta saiu na rede pela última vez (0 se nunca saiu)."""
+    with _conn() as con:
+        row = con.execute("SELECT entregue_em FROM entregas WHERE id=? AND canal=? AND sucesso=1",
+                          (str(oferta_id), canal)).fetchone()
+    return int(row[0]) if row else 0
+
+
 def ha_canal_pendente(oferta_id, canais, preco=None):
     if not canais:
         return False

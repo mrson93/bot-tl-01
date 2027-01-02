@@ -22,6 +22,7 @@ import turnos
 REDES = {"X", "Instagram Stories"}
 _FUSO = ZoneInfo("America/Sao_Paulo")
 _CHAVE = "lista_do_dia"
+_CHAVE_X = "lista_do_dia_falta_x"
 GUARDA = 2 * 86400
 RODADAS_POR_HORA = 4
 
@@ -34,27 +35,46 @@ def ativa() -> bool:
     return config.LISTA_DO_DIA > 0
 
 
-def _ler(agora=None) -> dict:
+def _ler(agora=None, chave=_CHAVE) -> dict:
     momento = _agora(agora).timestamp()
     try:
-        return {oid: em for oid, em in dict(json.loads(store._estado(_CHAVE) or "{}")).items()
+        return {oid: em for oid, em in dict(json.loads(store._estado(chave) or "{}")).items()
                 if momento - float(em) <= GUARDA}
     except (TypeError, ValueError):
         return {}
 
 
-def entrou(oid, agora=None):
+def _anotar(oid, agora, chave):
     agora = _agora(agora)
-    itens = _ler(agora)
+    itens = _ler(agora, chave)
     itens[str(oid)] = int(agora.timestamp())
-    store._definir_estado(_CHAVE, json.dumps(itens))
+    store._definir_estado(chave, json.dumps(itens))
+
+
+def _hoje(oid, agora, chave) -> bool:
+    agora = _agora(agora)
+    em = _ler(agora, chave).get(str(oid))
+    return em is not None and datetime.fromtimestamp(float(em), _FUSO).date() == agora.astimezone(_FUSO).date()
+
+
+def entrou(oid, agora=None):
+    _anotar(oid, agora, _CHAVE)
 
 
 def contem(oid, agora=None) -> bool:
     """A oferta é da lista de hoje (a de ontem já é atrasada)."""
-    agora = _agora(agora)
-    em = _ler(agora).get(str(oid))
-    return em is not None and datetime.fromtimestamp(float(em), _FUSO).date() == agora.astimezone(_FUSO).date()
+    return _hoje(oid, agora, _CHAVE)
+
+
+def faltou_no_x(oid, agora=None):
+    """O X estava cheio na hora do post. Anota porque, numa oferta repetida, a
+    entrega antiga faria o bot achar que o X já a recebeu."""
+    _anotar(oid, agora, _CHAVE_X)
+
+
+def falta_no_x(oid, agora=None) -> bool:
+    return (ativa() and _hoje(oid, agora, _CHAVE_X)
+            and store.entregue_em(oid, "X") < int(_ler(agora, _CHAVE_X)[str(oid)]))
 
 
 def _no_turno(agora) -> int:

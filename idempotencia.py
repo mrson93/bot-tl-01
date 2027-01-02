@@ -163,11 +163,12 @@ def reservar_oferta(oferta_id, canal, preco, fonte, sessao=requests, oferta=None
     item = diario["ofertas"].get(chave, {})
     canais = list(item.get("c") or [])
     agora = int(time.time())
-    if canal in canais:
-        if not repostar or int(item.get("t") or agora) >= store._inicio_do_dia(agora):
-            return False
-        # Nova rodada da mesma oferta: os canais voltam a reservar um a um.
+    if repostar and int(item.get("t") or agora) < store._inicio_do_dia(agora):
+        # Nova rodada da mesma oferta: os canais voltam a reservar um a um, mesmo
+        # que o primeiro deles tenha ficado fora da outra vez (Telegram só com as melhores).
         item, canais = {}, []
+    if canal in canais:
+        return False
     canais.append(canal)
     oferta = oferta or {}
     diario["ofertas"][chave] = {
