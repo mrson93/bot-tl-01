@@ -66,7 +66,8 @@ class ListaDoDia(unittest.TestCase):
             self.assertFalse(main._na_lista_do_dia(oferta("c"), {"Telegram": main.FORA_DO_TELEGRAM}))
         # Volta para completar outra rede: a da lista mantém a vaga, a outra não ganha uma.
         self.assertTrue(main._na_lista_do_dia(oferta("a", _motivo="canal_pendente"), {}))
-        self.assertFalse(main._na_lista_do_dia(oferta("c", _motivo="canal_pendente"), {"Telegram": "✅ publicado"}))
+        for situacao in ("✅ já entregue", "⏭ já tinha ficado fora", main.FORA_DO_TELEGRAM):
+            self.assertFalse(main._na_lista_do_dia(oferta("c", _motivo="canal_pendente"), {"Telegram": situacao}))
 
     def test_depois_do_teste_a_lista_escolhe_sozinha(self):
         depois = datetime(2027, 1, 12, 15, tzinfo=main.FUSO_BRASILIA)
@@ -163,6 +164,16 @@ class ListaDoDia(unittest.TestCase):
         self.assertEqual(todas[1:], self.publicar(oferta("c"), sobra=True, telegram_fora=True))
         with patch.object(main.config, "LISTA_DO_DIA", 0):          # desligada: como antes
             self.assertEqual(todas[1:], self.publicar(oferta("d"), sobra=False, telegram_fora=True))
+
+    def test_pendente_que_sai_agora_no_telegram_tambem_tem_vaga(self):
+        # 02/01/2027, 12h07: creatina no Telegram, no Bluesky e no X, e sem vaga nos Stories.
+        self.relogio(hora(12, 7))
+        self.assertEqual(["Telegram", "Bluesky", "X", "Instagram Stories"],
+                         self.publicar(oferta("a", _motivo="canal_pendente"), sobra=False))
+        self.assertTrue(lista_do_dia.contem("a"))
+        # A que o Telegram já tinha recebido continua atrasada.
+        store.registrar_entrega("b", "Telegram", True, 50.0, "Shopee")
+        self.assertEqual(["Bluesky"], self.publicar(oferta("b", _motivo="canal_pendente"), sobra=False))
 
     def test_atrasadas_esperam_a_sobra(self):
         self.relogio(hora(15))

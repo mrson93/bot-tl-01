@@ -1330,7 +1330,8 @@ def _na_lista_do_dia(oferta, resultados) -> bool:
         return True
     if oferta.get("_manual"):
         escolhida = True
-    elif oferta.get("_motivo") == "canal_pendente":
+    elif (oferta.get("_motivo") == "canal_pendente"
+          and resultados.get(telegram_poster.NOME) != "✅ publicado"):
         return False                 # atrasada: fica com a sobra
     elif telegram_ritmo.ativo() and telegram_poster.NOME in resultados:
         escolhida = resultados[telegram_poster.NOME] != FORA_DO_TELEGRAM
